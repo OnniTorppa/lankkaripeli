@@ -1,0 +1,9 @@
+# Godotin väliaikaiset tiedostot, syntyvät itsestään uudelleen
+.godot/
+
+# Valmiit paketit ja lokit
+*.exe
+*.pck
+*.zip
+*.log
+*.tmp

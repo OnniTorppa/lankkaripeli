@@ -1,0 +1,744 @@
+extends RefCounted
+## Seikkailun tila taisteluiden välillä: raha, kokemus, perkit, vammat, tehtävät ja tallennus.
+## Luvut ovat tiedoston rules.json kohdissa "campaign", "perks", "gear", "shop" ja "injuries".
+
+const Rules := preload("res://scripts/rules.gd")
+const Maps := preload("res://scripts/maps.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+
+const PLACES: Array[String] = ["Kuivapuro", "Korppikallio", "Hopeasola", "Käärmenotko", "Tuulihauta", "Vanha Fort",
+	"Punahiekka", "Susilaakso", "Kolmen ristin mäki", "Hirttopuu", "Suolajärvi", "Kojootinkulma"]
+
+static var save_path := "user://seikkailu.json"
+static var grave_path := "user://hautausmaa.json"
+static var active := false
+static var state: Dictionary = {}
+
+
+# --- Aloitus ja tallennus ---
+
+## person: aseenkantolupa {"first", "last", "woman"}.
+static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -> void:
+	var rules := Rules.section("campaign")
+	var player := Rules.unit("player")
+	state = {
+		"ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
+		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(player["tnt"]), "bandages": 1,
+		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
+		"arms": {"one": "revolver", "one2": "", "two": "shotgun", "melee": ""}, "stash": [], "knives": [new_knife()],
+		"tally": {}, "earned": 0,
+		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [],
+	}
+	sign_license(person)
+	active = true
+	restock()
+	roll_missions()
+	save()
+
+
+static func save() -> void:
+	var file := FileAccess.open(save_path, FileAccess.WRITE)
+	if file == null:
+		push_error("Tallennus ei onnistunut: %s" % save_path)
+		return
+	file.store_string(JSON.stringify(state))
+
+
+static func has_save() -> bool:
+	return FileAccess.file_exists(save_path)
+
+
+## Palauttaa false, jos tallennusta ei ole tai se on rikki.
+static func resume() -> bool:
+	if not has_save():
+		return false
+	var reader := JSON.new()   # rikkinäisestä tiedostosta ei tule virheilmoitusta
+	reader.parse(FileAccess.get_file_as_string(save_path))
+	var parsed: Variant = reader.data
+	if not parsed is Dictionary or not parsed.has("missions"):
+		return false
+	state = parsed
+	active = true
+	_update_old_save()
+	return true
+
+
+## Vanhoista tallennuksista puuttuu uusia tietoja, ja niissä voi olla poistettuja perkkejä.
+static func _update_old_save() -> void:
+	for key: String in ["kits", "cloth", "iron", "alcohol", "healed", "powder", "smoke", "fire", "nail", "ap", "slug", "plate"]:
+		if not state.has(key):
+			state[key] = 0
+	if not state.has("setting"):
+		state["setting"] = "normal"
+	if not state.has("arms"):
+		state["arms"] = {"one": "revolver", "one2": "", "two": "shotgun", "melee": ""}
+		state["stash"] = []
+		state["knives"] = [new_knife()]
+		state["tally"] = {}
+		state["earned"] = 0
+	if not state.has("kill_points"):
+		state["kill_points"] = number("kills") / int(Rules.section("campaign")["kills_per_point"])
+	# Poistetut varusteet hyvitetään.
+	for old: Array in [["kiikari", 160], ["piippu", 260]]:
+		if old[0] in state["gear"]:
+			state["gear"].erase(old[0])
+			state["money"] = number("money") + old[1]
+	if not state.has("guns"):
+		roll_guns()
+	for key: String in ["pals", "candidates"]:
+		if not state.has(key):
+			state[key] = []
+	if not state.has("story"):
+		state["story"] = new_story()
+		if state["mission"].is_empty():
+			roll_missions()
+	if not state.has("stock"):
+		restock()
+		if state["mission"].is_empty():
+			roll_missions()
+	var known: Array = state["perks"].filter(func(id: String) -> bool: return Rules.section("perks").has(id))
+	# "sitkea" oli vanhassakin puussa: perkin pitää myös olla puussa ehjän ketjun päässä.
+	known = known.filter(func(id: String) -> bool:
+			var needs: String = Rules.section("perks")[id]["needs"]
+			return needs == "" or needs in known)
+	state["points"] = number("points") + state["perks"].size() - known.size()
+	state["perks"] = known
+	state["hp"] = mini(number("hp"), max_hp())
+
+
+# --- Nimi ja aseenkantolupa ---
+
+static func sign_license(person: Dictionary) -> void:
+	state["person"] = {"first": str(person.get("first", "")).strip_edges(), "last": str(person.get("last", "")).strip_edges(), "woman": bool(person.get("woman", false))}
+
+
+## "Bob Virtanen", "Bob", "Mr. Virtanen" tai "Mrs. Virtanen". Tyhjä, jos lupaa ei ole allekirjoitettu.
+static func name_of(who: Dictionary) -> String:
+	var person: Dictionary = who.get("person", {})
+	var first: String = str(person.get("first", "")).strip_edges()
+	var last: String = str(person.get("last", "")).strip_edges()
+	if first == "" and last != "":
+		return ("Mrs. " if person.get("woman", false) else "Mr. ") + last
+	return (first + " " + last).strip_edges()
+
+
+static func is_woman() -> bool:
+	return state.get("person", {}).get("woman", false)
+
+
+static func number(key: String) -> int:
+	return int(state[key])
+
+
+# --- Hahmo ---
+
+## Perkkien ja varusteiden vaikutukset yhteensä: {"hit": 1, "max_hp": 15, ...}. Vammat lisää unit.gd.
+static func effects() -> Dictionary:
+	return effects_of(state["perks"], state["gear"], number("healed"))
+
+
+static func effects_of(perks: Array, gear: Array = [], scars := 0) -> Dictionary:
+	var out := {}
+	for id: String in perks:
+		if Rules.section("perks").has(id):
+			add_effects(out, Rules.section("perks")[id]["effects"])
+	for id: String in gear:
+		if Rules.section("gear").has(id):
+			add_effects(out, Rules.section("gear")[id]["effects"])
+	if out.has("scar"):
+		var rules := Rules.section("abilities")
+		add_effects(out, {"max_hp": mini(int(rules["scar_max"]), int(rules["scar_hp"]) * scars)})
+	return out
+
+
+static func add_effects(to: Dictionary, more: Dictionary) -> void:
+	for key: String in more:
+		to[key] = to.get(key, 0) + more[key]
+
+
+static func max_hp() -> int:
+	return Rules.max_hp(int(Rules.unit("player")["hp"]), effects(), state["injuries"])
+
+
+static func xp_needed() -> int:
+	return int(Rules.section("campaign")["xp_base"]) + int(Rules.section("campaign")["xp_step"]) * number("level")
+
+
+static func add_xp(amount: int) -> int:
+	var part := 1.0 + float(effects().get("xp", 0.0))
+	for id: String in state["injuries"]:
+		part += float(Rules.section("injuries")[id]["effects"].get("xp", 0.0))
+	var gained := roundi(amount * part)
+	state["xp"] = number("xp") + gained
+	while number("xp") >= xp_needed():
+		state["xp"] = number("xp") - xp_needed()
+		state["level"] = number("level") + 1
+		state["points"] = number("points") + 1
+	return gained
+
+
+## Kummankin puun pisteet ovat erikseen.
+static func points_key(id: String) -> String:
+	return "kill_points" if Rules.section("perks")[id]["tree"] == "kill" else "points"
+
+
+## Opittujen tasojen määrä. Monitasoinen perkki on listassa kerran jokaista tasoa kohti.
+static func level_of(id: String) -> int:
+	return state["perks"].count(id)
+
+
+static func can_learn(id: String) -> bool:
+	return number(points_key(id)) > 0 and is_open(id, state["perks"])
+
+
+## Perkki vaatii haarassaan edeltävän perkin. Samasta ryhmästä voi valita vain yhden.
+static func is_open(id: String, known: Array) -> bool:
+	var all := Rules.section("perks")
+	var perk: Dictionary = all[id]
+	if known.count(id) >= int(perk.get("levels", 1)) or perk.get("soon", false):
+		return false
+	if perk.has("group") and known.any(func(other: String) -> bool: return other != id and all[other].get("group", "") == perk["group"]):
+		return false
+	return perk["needs"] == "" or perk["needs"] in known
+
+
+## Poistaa perkin ja kaikki siitä riippuvat (testihahmon muokkaus).
+static func forget(id: String, known: Array) -> Array:
+	var out: Array = known.filter(func(other: String) -> bool: return other != id)
+	var size := -1
+	while size != out.size():
+		size = out.size()
+		out = out.filter(func(other: String) -> bool:
+				var needs: String = Rules.section("perks")[other]["needs"]
+				return needs == "" or needs in out)
+	return out
+
+
+static func learn(id: String) -> bool:
+	if not can_learn(id):
+		return false
+	var before := max_hp()
+	state[points_key(id)] = number(points_key(id)) - 1
+	state["perks"].append(id)
+	state["hp"] = number("hp") + maxi(0, max_hp() - before)
+	save()
+	return true
+
+
+# --- Kaupunki ---
+
+## Hinta alennuksen jälkeen.
+static func cost(price: float) -> int:
+	return roundi(price * (1.0 - float(effects().get("discount", 0.0))))
+
+
+## Tehtävän palkkio perkkien kanssa.
+static func reward_of(mission: Dictionary) -> int:
+	var with := effects()
+	return roundi(int(mission["reward"]) * (1.0 + float(with.get("reward", 0.0)) + (float(with.get("boss_reward", 0.0)) if mission["objective"] == "boss" else 0.0)))
+
+
+static func pay(price: int) -> bool:
+	if number("money") < price:
+		return false
+	state["money"] = number("money") - price
+	return true
+
+
+static func buy_item(id: String) -> bool:
+	var item: Dictionary = Rules.section("shop")[id]
+	if number(id) >= max_of(id) or in_stock(id) == 0 or not pay(cost(item["price"])):
+		return false
+	state[id] = number(id) + 1
+	if item.has("stock"):
+		state["stock"][id] = in_stock(id) - 1
+	save()
+	return true
+
+
+## Kauppiaan varasto täydentyy vain voitetun tehtävän jälkeen. -1 = ei rajaa.
+static func in_stock(id: String) -> int:
+	return int(state["stock"].get(id, 0)) if Rules.section("shop")[id].has("stock") else -1
+
+
+## Montako tarviketta mahtuu mukaan.
+static func max_of(id: String) -> int:
+	var pockets := int(effects().get("pockets", 0))
+	if id == "knife":
+		return int(Rules.section("melee")["max_knives"]) + pockets * 2
+	var rules: Dictionary = Rules.section("recipes")[id] if Rules.section("recipes").has(id) else Rules.section("shop")[id]
+	return int(rules["max"]) + pockets
+
+
+static func restock() -> void:
+	roll_guns()
+	state["stock"] = {}
+	for id: String in Rules.section("shop"):
+		if Rules.section("shop")[id].has("stock"):
+			state["stock"][id] = int(Rules.section("shop")[id]["stock"]) * (1 + int(effects().get("stock", 0)))
+
+
+# --- Valmistus ---
+
+static func parts_of(id: String) -> Dictionary:
+	var recipe: Dictionary = Rules.section("recipes")[id]
+	return recipe["cheap"] if effects().has("cheap") and recipe.has("cheap") else recipe["parts"]
+
+
+static func can_craft(id: String) -> bool:
+	var recipe: Dictionary = Rules.section("recipes")[id]
+	var parts := parts_of(id)
+	return recipe["perk"] in state["perks"] and number(id) < max_of(id) \
+			and parts.keys().all(func(part: String) -> bool: return number(part) >= int(parts[part]))
+
+
+static func craft(id: String) -> bool:
+	if not can_craft(id):
+		return false
+	var parts := parts_of(id)
+	for part: String in parts:
+		state[part] = number(part) - int(parts[part])
+	state[id] = mini(max_of(id), number(id) + int(Rules.section("recipes")[id].get("makes", 1)))
+	save()
+	return true
+
+
+## Leikkaussarja kaupungissa. Taistelussa saman tekee battle.gd.
+static func use_kit(id: String) -> bool:
+	if number("kits") <= 0 or not id in state["injuries"]:
+		return false
+	state["kits"] = number("kits") - 1
+	_cure(id)
+	state["hp"] = mini(max_hp(), number("hp") + kit_heal(max_hp(), effects()))
+	save()
+	return true
+
+
+static func kit_heal(limit: int, with: Dictionary) -> int:
+	return roundi(limit * float(Rules.section("abilities")["kit_heal"]) * (1.0 + float(with.get("heal_bonus", 0.0))))
+
+
+static func _cure(id: String) -> void:
+	state["injuries"].erase(id)
+	state["healed"] = number("healed") + 1
+
+
+# --- Aseet ---
+
+static func new_knife() -> Dictionary:
+	return {"tier": 0, "mods": {}}
+
+
+## Asekaupan hylly: arvotut ampuma-aseet ja lähitaisteluaseet. Vaihtuu, kun tehtävä on voitettu.
+static func roll_guns() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var kinds := {"guns": [], "blades": []}
+	for id: String in Rules.section("weapons"):
+		if Rules.section("weapons")[id].has("price"):
+			kinds["blades" if Rules.has_tag(id, "melee") else "guns"].append(id)
+	state["guns"] = {}
+	for part: String in kinds:
+		state["guns"][part] = []
+		for i in int(Rules.section("tiers")["for_sale"]):
+			var roll := rng.randf()
+			var chance: Array = Rules.section("tiers")["chance"]
+			var level := 0 if roll < chance[0] else (1 if roll < chance[0] + chance[1] else 2)
+			state["guns"][part].append(Rules.roll_weapon(rng, kinds[part][rng.randi_range(0, kinds[part].size() - 1)], level))
+	if effects().has("black"):
+		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds["guns"][rng.randi_range(0, kinds["guns"].size() - 1)], 2)]
+
+
+static func buy_from_shelf(part: String, index: int) -> bool:
+	var shelf: Array = state["guns"][part]
+	if index >= shelf.size() or not buy_weapon(shelf[index]):
+		return false
+	shelf.remove_at(index)
+	save()
+	return true
+
+
+# --- Asesepän työt. where: ["arms", "one"], ["stash", 2] tai ["knives", 0] ---
+
+static func gun_at(where: Array) -> String:
+	var found: Variant = state[where[0]][where[1]]
+	return Rules.knife_id(found) if found is Dictionary else found
+
+
+static func _set_gun(where: Array, id: String) -> void:
+	state[where[0]][where[1]] = {"tier": Rules.tier(id), "mods": Rules.mods(id)} if where[0] == "knives" else id
+
+
+## Arpoo yhden slotin uudelleen: sekä parannus että sen arvo vaihtuvat.
+static func reroll(where: Array, mod: String) -> bool:
+	var id := gun_at(where)
+	var with := Rules.mods(id)
+	if not with.has(mod) or not pay(cost(Rules.section("tiers")["reroll"])):
+		return false
+	with.erase(mod)
+	_set_gun(where, Rules.make_id(Rules.base(id), Rules.tier(id), Rules.add_mod(_dice(), Rules.base(id), with)))
+	save()
+	return true
+
+
+static func upgrade_price(id: String) -> int:
+	var rules := Rules.section("tiers")
+	return cost(float(Rules.weapon(Rules.base(id))["price"]) * float(rules["price"][mini(3, Rules.tier(id) + 1)]) * float(rules["upgrade_part"]))
+
+
+static func can_upgrade(id: String) -> bool:
+	return id != "" and Rules.tier(id) < mini(2, int(effects().get("smith", 0)))
+
+
+static func upgrade(where: Array) -> bool:
+	var id := gun_at(where)
+	if not can_upgrade(id) or not pay(upgrade_price(id)):
+		return false
+	_set_gun(where, Rules.make_id(Rules.base(id), Rules.tier(id) + 1, Rules.add_mod(_dice(), Rules.base(id), Rules.mods(id))))
+	save()
+	return true
+
+
+## Haulikosta tulee sahattu haulikko. Sopimaton parannus vaihtuu arvottuun.
+static func saw(index: int) -> bool:
+	if effects().get("smith", 0) < 1 or index >= state["stash"].size() or Rules.base(state["stash"][index]) != "shotgun":
+		return false
+	var id: String = state["stash"][index]
+	var with := Rules.mods(id)
+	for mod: String in with.keys():
+		if not Rules.fits(mod, "sawnoff"):
+			with.erase(mod)
+	while with.size() < Rules.tier(id):
+		with = Rules.add_mod(_dice(), "sawnoff", with)
+	state["stash"][index] = Rules.make_id("sawnoff", Rules.tier(id), with)
+	save()
+	return true
+
+
+static func _dice() -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng
+
+
+## Taisteluun mukaan otettavat ampuma-aseet. Toinen samanlainen saa oman tunnuksen.
+static func weapons() -> Array:
+	var arms: Dictionary = state["arms"]
+	var out: Array = [arms["one"], arms["two"]]
+	if arms["one2"] != "" and effects().has("dual"):
+		out.insert(1, arms["one2"] + (":2" if arms["one2"] == arms["one"] else ""))
+	return out
+
+
+static func owned(id: String) -> int:
+	if id == "knife":
+		return state["knives"].size()
+	return state["stash"].count(id) + state["arms"].values().count(id)
+
+
+## Uusi ase menee varastoon, tai suoraan mukaan, jos sen paikka on tyhjä.
+static func buy_weapon(id: String) -> bool:
+	if Rules.base(id) == "knife" and state["knives"].size() >= max_of("knife") or not pay(cost(Rules.weapon(id)["price"])):
+		return false
+	if Rules.base(id) == "knife":
+		state["knives"].append({"tier": Rules.tier(id), "mods": Rules.mods(id)})
+	else:
+		state["stash"].append(id)
+		if Rules.weapon(id)["class"] == "melee" and state["arms"]["melee"] == "":
+			carry(id, "melee")
+	save()
+	return true
+
+
+static func sell_price(id: String) -> int:
+	return roundi(float(Rules.weapon(id)["price"]) * float(Rules.section("melee")["sell_part"]))
+
+
+static func sell_weapon(id: String) -> bool:
+	if not id in state["stash"]:
+		return false
+	state["stash"].erase(id)
+	state["money"] = number("money") + sell_price(id)
+	save()
+	return true
+
+
+## Tavallista puukkoa ei voi myydä.
+static func sell_knife(index: int) -> bool:
+	if index >= state["knives"].size() or int(state["knives"][index].get("tier", 0)) < 1:
+		return false
+	state["money"] = number("money") + sell_price(Rules.knife_id(state["knives"][index]))
+	state["knives"].remove_at(index)
+	save()
+	return true
+
+
+## Ottaa aseen varastosta mukaan. slot: "one", "one2", "two" tai "melee". Vanha ase menee varastoon.
+static func carry(id: String, slot: String) -> bool:
+	if not id in state["stash"] or Rules.weapon(id)["class"] != slot.trim_suffix("2") or (slot == "one2" and not effects().has("dual")):
+		return false
+	var before: String = state["arms"][slot]
+	state["stash"].erase(id)
+	if before != "":
+		state["stash"].append(before)
+	state["arms"][slot] = id
+	save()
+	return true
+
+
+static func buy_gear(id: String) -> bool:
+	if id in state["gear"] or not pay(cost(Rules.section("gear")[id]["price"])):
+		return false
+	state["gear"].append(id)
+	save()
+	return true
+
+
+static func heal_injury(id: String) -> bool:
+	if not id in state["injuries"] or not pay(cost(Rules.section("campaign")["doctor_price"])):
+		return false
+	_cure(id)
+	save()
+	return true
+
+
+## Yö saluunassa: täydet HP:t, uusi päivä ja uudet tehtävät.
+static func rest() -> bool:
+	if not pay(cost(Rules.section("campaign")["rest_price"])):
+		return false
+	_next_day()
+	state["hp"] = max_hp()
+	save()
+	return true
+
+
+## Ilmainen yö tallissa, jotta rahaton pelaaja ei jää jumiin.
+static func sleep_rough() -> void:
+	_next_day()
+	state["hp"] = mini(max_hp(), number("hp") + int(Rules.section("campaign")["rough_heal"]))
+	save()
+
+
+static func _next_day() -> void:
+	state["day"] = number("day") + 1
+	roll_missions()
+
+
+# --- Tehtävät ---
+
+static func roll_missions() -> void:
+	var rng := _dice()
+	var places := PLACES.duplicate()
+	state["missions"] = []
+	for id: String in state["story"]:
+		var step: Dictionary = state["story"][id]
+		if step["won"]:
+			continue
+		var done := mini(int(step["done"]), story_length())
+		var boss: Dictionary = Rules.section("bosses")[id]
+		# Sarjan viimeinen tehtävä on aina leirin sijainnin varastaminen.
+		var objective := "boss" if done == story_length() else ("info" if done == story_length() - 1 else _roll_objective(rng))
+		var mission := _new_mission(rng, objective, int(Rules.section("story")["skulls"][done]), places, boss["at"])
+		mission["series"] = id
+		if objective == "boss":
+			mission["boss"] = boss["name"]
+			mission["kind"] = boss["kind"]
+			mission["biome"] = boss["biome"]
+			mission["place"] = Maps.NAMES[boss["kind"]]
+		state["missions"].append(mission)
+	# Sivutehtävät. Pelaaja arvioi itse, mihin on valmis.
+	var spots := [[0.31, 0.47], [0.69, 0.47], [0.5, 0.8]]
+	for i in 3:
+		var limits: Array = Rules.section("story")["side"][i]
+		state["missions"].append(_new_mission(rng, _roll_objective(rng), rng.randi_range(int(limits[0]), int(limits[1])), places, spots[i]))
+
+
+static func _roll_objective(rng: RandomNumberGenerator) -> String:
+	var options: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss")
+	return options[rng.randi_range(0, options.size() - 1)]
+
+
+static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: int, places: Array, at: Array) -> Dictionary:
+	var rules := Rules.section("campaign")
+	var goal: Dictionary = Rules.section("objectives")[objective]
+	var kinds: Array = goal.get("kinds", Maps.KINDS)
+	var biomes: Array = Biomes.ALL.keys()
+	return {
+		"kind": kinds[rng.randi_range(0, kinds.size() - 1)], "biome": biomes[rng.randi_range(0, biomes.size() - 1)], "objective": objective,
+		"difficulty": skulls, "seed": rng.randi_range(1, 99999), "hour": rng.randi_range(6, 22), "series": "", "boss": "",
+		"reward": roundi((float(rules["reward_base"]) + float(rules["reward_per_difficulty"]) * skulls) * float(goal["bonus"]) / 5.0) * 5,
+		"place": places.pop_at(rng.randi_range(0, places.size() - 1)),
+		"x": float(at[0]) + rng.randf_range(-0.02, 0.02), "y": float(at[1]) + rng.randf_range(-0.02, 0.02),
+	}
+
+
+static func goal_text(mission: Dictionary) -> String:
+	var text: String = Rules.section("objectives")[mission["objective"]]["text"]
+	return text % mission["boss"] if mission["objective"] == "boss" else text
+
+
+static func travel(mission: Dictionary) -> void:
+	state["mission"] = mission
+	save()
+
+
+## result: outcome "win" | "flee" | "death", kills, hp, tnt, bandages, kits, injuries, healed. Palauttaa yhteenvedon.
+static func finish(result: Dictionary) -> Dictionary:
+	var mission: Dictionary = state["mission"]
+	var rules := Rules.section("campaign")
+	var out := {"money": 0, "xp": 0, "levels": 0, "kill_points": 0}
+	if result["outcome"] == "death":
+		active = false
+		if state["ironman"]:
+			state["kills"] = number("kills") + int(result.get("kills", 0))
+			bury(result.get("killer", ""), result.get("tally", {}), result.get("cause", ""))
+		return out
+	for key: String in ["hp", "tnt", "bandages", "kits", "injuries"]:
+		state[key] = result[key]
+	for key: String in result.get("items", {}):
+		state[key] = int(result["items"][key])
+	out["loot"] = _keep_loot(result.get("loot", {}))
+	state["healed"] = number("healed") + int(result["healed"])
+	state["knives"] = result.get("knives", state["knives"])
+	_add_tally(result.get("tally", {}))
+	var level := number("level")
+	var difficulty := int(mission["difficulty"])
+	var xp := (int(result["kills"]) + int(result.get("team_kills", 0))) * int(rules["kill_xp"])
+	if result["outcome"] == "win":
+		out["money"] = reward_of(mission)
+		xp += int(rules["mission_xp"]) * difficulty
+		state["wins"] = number("wins") + 1
+		restock()
+		if mission["objective"] == "treasure":
+			var kinds: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
+			var dice := _dice()
+			var found := Rules.roll_weapon(dice, kinds[dice.randi_range(0, kinds.size() - 1)], int(Rules.section("missions")["treasure_tier"]))
+			for id: String in _keep_loot({"guns": [found]}):
+				out["loot"]["guns"] = out["loot"].get("guns", []) + [found]
+		var series: String = mission.get("series", "")
+		if series != "" and state["story"].has(series):
+			var step: Dictionary = state["story"][series]
+			step["done"] = int(step["done"]) + 1
+			step["won"] = mission["objective"] == "boss"
+			out["story"] = series
+			out["camp_found"] = int(step["done"]) == story_length()
+			out["victory"] = step["won"] and beaten() == state["story"].size()
+	out["money"] += int(result.get("ransom", 0))
+	if result.has("pals"):
+		state["pals"] = result["pals"]
+	state["candidates"] = []
+	state["money"] = number("money") + int(out["money"])
+	state["earned"] = number("earned") + int(out["money"])
+	var per_point := int(rules["kills_per_point"])
+	out["kill_points"] = (number("kills") + int(result["kills"])) / per_point - number("kills") / per_point
+	state["kill_points"] = number("kill_points") + int(out["kill_points"])
+	state["kills"] = number("kills") + int(result["kills"])
+	out["xp"] = add_xp(xp)
+	out["levels"] = number("level") - level
+	state["mission"] = {}
+	_next_day()
+	save()
+	return out
+
+
+## Saalis talteen, sen verran kuin mahtuu. Palauttaa mitä jäi: {"iron": 2, "guns": [..]}.
+static func _keep_loot(loot: Dictionary) -> Dictionary:
+	var kept := {}
+	for id: String in loot:
+		if id == "guns":
+			for gun: String in loot["guns"]:
+				if Rules.base(gun) != "knife":
+					state["stash"].append(gun)
+				elif state["knives"].size() < max_of("knife"):
+					state["knives"].append({"tier": Rules.tier(gun), "mods": Rules.mods(gun)})
+				else:
+					continue
+				kept["guns"] = kept.get("guns", []) + [gun]
+			continue
+		var amount := clampi(int(loot[id]), 0, maxi(0, max_of(id) - number(id)))
+		if amount > 0:
+			state[id] = number(id) + amount
+			kept[id] = amount
+	return kept
+
+
+static func item_name(id: String) -> String:
+	return Rules.section("shop")[id]["name"] if Rules.section("shop").has(id) else Rules.section("recipes")[id]["name"]
+
+
+# --- Tarina: viisi jengiä, joista jokaisella on oma tehtäväsarjansa ---
+
+static func new_story() -> Dictionary:
+	var out := {}
+	for id: String in Rules.section("bosses"):
+		out[id] = {"done": 0, "won": false}
+	return out
+
+
+## Tehtäviä ennen pomotaistelua.
+static func story_length() -> int:
+	return Rules.section("story")["skulls"].size() - 1
+
+
+static func beaten() -> int:
+	return state["story"].values().filter(func(step: Dictionary) -> bool: return step["won"]).size()
+
+
+# --- Tilastot ja hautausmaa ---
+
+static func _add_tally(more: Dictionary) -> void:
+	var total: Dictionary = state["tally"]
+	for key: String in more:
+		if key == "by":
+			var by: Dictionary = total.get("by", {})
+			add_effects(by, more["by"])
+			total["by"] = by
+		elif key in ["hardest", "longest"]:
+			total[key] = maxi(int(total.get(key, 0)), int(more[key]))
+		else:
+			total[key] = int(total.get(key, 0)) + int(more[key])
+
+
+static func graves() -> Array:
+	if not FileAccess.file_exists(grave_path):
+		return []
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(grave_path))
+	return parsed if parsed is Array else []
+
+
+## Kuolleen tai eläkkeellä olevan hahmon tiedot muistelua varten. Tavarat ovat samat kuin lopussa.
+static func memory_of(grave: Dictionary) -> Dictionary:
+	var known := func(id: String) -> bool: return id != "" and Rules.section("weapons").has(Rules.base(id))
+	var arms: Dictionary = grave.get("arms", {})
+	var perks: Array = grave.get("perks", []).filter(func(id: String) -> bool: return Rules.section("perks").has(id))
+	var one: String = arms.get("one", "") if known.call(arms.get("one", "")) else "revolver"
+	var weapons: Array = [one, arms.get("two", "") if known.call(arms.get("two", "")) else "shotgun"]
+	if known.call(arms.get("one2", "")) and effects_of(perks).has("dual"):
+		weapons.insert(1, arms["one2"] + (":2" if arms["one2"] == one else ""))
+	var items := {}
+	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate"]:
+		items[id] = int(grave.get(id, 0))
+	return {"weapons": weapons, "melee": arms.get("melee", "") if known.call(arms.get("melee", "")) else "", "items": items, "perks": perks,
+			"gear": grave.get("gear", []), "healed": int(grave.get("healed", 0)), "person": grave.get("person", {}), "knives": grave.get("knives", []).size(), "own_knives": grave.get("knives", []),
+			"tnt": int(grave.get("tnt", 0)), "bandages": int(grave.get("bandages", 0)), "kits": int(grave.get("kits", 0)), "back": true}
+
+
+## Siirtää hahmon hautausmaalle ja poistaa seikkailun tallennuksen.
+static func bury(killer: String, tally: Dictionary, cause := "", retired := false) -> void:
+	_add_tally(tally)
+	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp()}
+	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:
+		grave[key] = state[key]
+	var all := graves()
+	if all.is_empty() and FileAccess.file_exists(grave_path):
+		# Rikkinäistä tiedostoa ei kirjoiteta yli.
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(grave_path), ProjectSettings.globalize_path(grave_path + ".rikki"))
+	all.append(grave)
+	var file := FileAccess.open(grave_path, FileAccess.WRITE)
+	if file == null:
+		push_error("Hautausmaan tallennus ei onnistunut, seikkailu jätetään ennalleen: %s" % grave_path)
+		return
+	file.store_string(JSON.stringify(all))
+	file.close()
+	active = false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))

@@ -1,0 +1,151 @@
+extends RefCounted
+## Lukee sääntöjen luvut tiedostosta data/rules.json. Säädä lukuja siellä, ei koodissa.
+
+const PATH := "res://data/rules.json"
+
+static var _data: Dictionary = {}
+static var _tuned: Dictionary = {}   # parannetut aseet, lasketaan kerran
+
+
+static func section(key: String) -> Dictionary:
+	if _data.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		assert(parsed is Dictionary, "rules.json on virheellinen")
+		_data = parsed
+	return _data[key]
+
+
+## Max HP: (perus + perkit ja varusteet) x kerroin, sitten vammojen vähennykset.
+static func max_hp(base: int, effects: Dictionary, injuries: Array) -> int:
+	var total := roundi((base + float(effects.get("max_hp", 0))) * (1.0 + float(effects.get("max_hp_part", 0.0))))
+	for id: String in injuries:
+		total += int(section("injuries")[id]["effects"].get("max_hp", 0))
+	return maxi(10, total)
+
+
+## Aseen luvut. Toinen samanlainen ase on tunnukseltaan esim. "revolver:2".
+static func weapon(id: String) -> Dictionary:
+	if not "~" in id:
+		return section("weapons")[id.get_slice(":", 0)]
+	if not _tuned.has(id):
+		_tuned[id] = _tune(id)
+	return _tuned[id]
+
+
+## Parannetun aseen luvut. Vaurio, vammat ja teräsluodit lisätään perkkien kanssa yhteen (unit.stats).
+static func _tune(id: String) -> Dictionary:
+	var out: Dictionary = section("weapons")[base(id)].duplicate(true)
+	var m := mods(id)
+	var rules := section("tiers")
+	out["name"] += rules["names"][tier(id)]
+	for mod: String in m:
+		if section("mods")[mod].has("title"):
+			out["name"] = section("mods")[mod]["title"]
+	if out.has("price"):
+		out["price"] = float(out["price"]) * float(rules["price"][tier(id)])
+	for pair: Array in [["capacity", "capacity"], ["cone", "cone_deg"], ["range", "optimal_range"], ["range", "range"], ["throw", "throw_range"]]:
+		if m.has(pair[0]) and out.has(pair[1]):
+			out[pair[1]] = float(out[pair[1]]) + float(m[pair[0]])
+	out["hit"] = float(out.get("hit", 0)) + float(m.get("hit", 0))
+	if m.has("balance"):
+		if out.has("double_hit"):
+			out["double_hit"] = float(out["double_hit"]) + m["balance"]
+		else:
+			out["hit"] = float(out["hit"]) + mini(m["balance"], 2)
+	for key: String in ["crit_chance", "crit_chance_both", "throw_crit"]:
+		if out.has(key):
+			out[key] = float(out[key]) + m.get("crit", 0) / 100.0
+	if m.has("breaker"):
+		for key: String in ["prop_multiplier", "metal_multiplier"]:
+			out[key] = float(out.get(key, 1)) * (1.0 + m["breaker"] / 100.0)
+	return out
+
+
+static func tier(id: String) -> int:
+	return int(id.get_slice(":", 0).get_slice("~", 1)) if "~" in id else 0
+
+
+## Aseen parannukset: {"damage": 18, "hit": 1}.
+static func mods(id: String) -> Dictionary:
+	var out := {}
+	for part in id.get_slice(":", 0).split("~").slice(2):
+		out[part.get_slice("=", 0)] = int(part.get_slice("=", 1))
+	return out
+
+
+static func make_id(kind: String, level: int, with: Dictionary) -> String:
+	if level <= 0:
+		return kind
+	var out := "%s~%d" % [kind, level]
+	for id: String in with:
+		out += "~%s=%d" % [id, int(with[id])]
+	return out
+
+
+static func knife_id(knife: Dictionary) -> String:
+	return make_id("knife", int(knife.get("tier", 0)), knife["mods"] if knife.get("mods") is Dictionary else {})
+
+
+static func fits(mod: String, kind: String) -> bool:
+	var rule: Dictionary = section("mods")[mod]
+	var tags: Array = section("weapons")[kind]["tags"]
+	if tags.any(func(tag: String) -> bool: return tag in rule["not"]):
+		return false
+	return "all" in rule["for"] or ("gun" in rule["for"] and not "melee" in tags) or tags.any(func(tag: String) -> bool: return tag in rule["for"])
+
+
+## Lisää yhden arvotun parannuksen. Sama voi olla aseessa vain kerran.
+static func add_mod(rng: RandomNumberGenerator, kind: String, with: Dictionary) -> Dictionary:
+	var options: Array = section("mods").keys().filter(func(id: String) -> bool: return fits(id, kind) and not with.has(id))
+	if options.is_empty():
+		return with
+	var id: String = options[rng.randi_range(0, options.size() - 1)]
+	var limits: Array = section("mods")[id]["roll"]
+	for tag: String in section("weapons")[kind]["tags"]:
+		limits = section("mods")[id].get("limit", {}).get(tag, limits)
+	var out := with.duplicate()
+	out[id] = rng.randi_range(int(limits[0]), int(limits[1]))
+	return out
+
+
+## Uusi ase, jonka jokaisessa slotissa on arvottu parannus.
+static func roll_weapon(rng: RandomNumberGenerator, kind: String, level: int) -> String:
+	var with := {}
+	for i in level:
+		with = add_mod(rng, kind, with)
+	return make_id(kind, level, with)
+
+
+static func mod_text(id: String) -> String:
+	var parts: Array[String] = []
+	var m := mods(id)
+	for mod: String in m:
+		var rule: Dictionary = section("mods")[mod]
+		if rule.has("text"):
+			parts.append(rule["text"])
+			continue
+		parts.append("%s +%d%s%s" % [rule["melee"] if rule.has("melee") and has_tag(id, "melee") else rule["name"], m[mod], "" if rule["unit"].begins_with("%") else " ", rule["unit"]])
+	return ", ".join(parts)
+
+
+static func base(id: String) -> String:
+	return id.get_slice(":", 0).get_slice("~", 0)
+
+
+static func has_tag(id: String, tag: String) -> bool:
+	return tag in weapon(id).get("tags", [])
+
+
+## Nimet ilman toistoa. Monitasoisen perkin tasot näkyvät numerona, tuntemattomat ohitetaan.
+static func names(ids: Array, key: String) -> Array:
+	var out: Array = []
+	for id: String in ids:
+		if section(key).has(id):
+			var words: String = section(key)[id]["name"] + (" %d" % ids.count(id) if ids.count(id) > 1 else "")
+			if not words in out:
+				out.append(words)
+	return out
+
+
+static func unit(id: String) -> Dictionary:
+	return section("units")[id]

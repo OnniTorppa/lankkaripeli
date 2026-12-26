@@ -1,0 +1,802 @@
+extends Node3D
+## Yksi hahmo taistelukentällä: tila, aseet ja animaatiot.
+
+const Rules := preload("res://scripts/rules.gd")
+const Prop := preload("res://scripts/prop.gd")
+const Voxels := preload("res://scripts/voxels.gd")
+
+# Animaatioiden kestot sekunteina, eivät vaikuta sääntöihin.
+const STEP_TIME := 0.24   # per ruutu
+const CLIMB_TIME := 1.1   # per kerros
+const HOP_TIME := 0.32
+const FALL_TIME := 0.22   # per kerros
+
+# Käsivarret. Paikat ovat voxeleina hahmon keskeltä, hahmo katsoo suuntaan -Z.
+const SHOULDER := Vector3(4, 20, 0)
+const UPPER := 5.0
+const FORE := 5.5
+const HANG := Vector3(5.0, 10.2, 0)
+## Aseen paikka kädessä: ote, ja mihin kohtaan asetta vasen käsi tarttuu.
+const HELD := {
+	"revolver": {"at": Vector3(4, 18.5, -6)},
+	"shotgun": {"at": Vector3(4, 17, -2.5), "left": Vector3(0, -0.5, -4.5)},
+	"rifle": {"at": Vector3(4, 17, -2.5), "left": Vector3(0, -0.5, -5.5)},
+	"elephant": {"at": Vector3(4, 17, -2.5), "left": Vector3(0, -0.5, -5.5)},
+	"bow": {"at": Vector3(3, 18.5, -8), "left": Vector3(-1, 0.5, 4)},
+	"axe": {"at": Vector3(4, 14.5, -4), "turn": Vector3(35, 0, 0)},
+	"pick": {"at": Vector3(4, 14.5, -4), "turn": Vector3(35, 0, 0)},
+	"machete": {"at": Vector3(4.5, 14.5, -5), "turn": Vector3(30, 0, 0)},
+	"knife": {"at": Vector3(4.5, 15, -5.5), "turn": Vector3(12, 0, 0)},
+	"tnt": {"at": Vector3(4.5, 17, -4)},
+}
+## Aseen paikka säilössä: revolveri kotelossa, haulikko selässä, dynamiitti vyöllä.
+const STORED := {
+	"revolver": {"at": Vector3(4.0, 12.5, 0.2), "turn": Vector3(-90, 0, 0)},
+	"shotgun": {"at": Vector3(3.5, 21, 4.6), "turn": Vector3(-90, 0, -30)},
+	"rifle": {"at": Vector3(3.5, 21, 4.6), "turn": Vector3(-90, 0, -30)},
+	"knife": {"at": Vector3(-4.2, 12.5, -1.5), "turn": Vector3(-90, 0, 0)},
+	"melee": {"at": Vector3(-3.5, 21, 5.8), "turn": Vector3(-90, 0, 30)},
+	"tnt": {"at": Vector3(-3.6, 9.5, 3.6), "turn": Vector3.ZERO},
+}
+const TIPS := {"shotgun": Vector3(0.5, 2, -18), "rifle": Vector3(0, 2, -21), "elephant": Vector3(1, 3, -18), "bow": Vector3(0, 1, -2),
+	"pistol": Vector3(0, 3, -9), "sawnoff": Vector3(0.5, 2, -9), "tnt": Vector3.ZERO}
+const BAR_SIZE := Vector2i(100, 14)
+static var _gun_meshes: Dictionary = {}   # samanlaiset aseet jakavat mallin
+
+var cell: Vector3i
+var display_name: String
+var move_range: float
+var max_hp: int
+var hp: int
+var actions := 0
+var shots_left := 0
+var weapons: Array = []
+var ammo: Dictionary = {}  # aseen tunnus -> panokset
+var tnt := 0
+var bandages := 0
+var effects: Dictionary = {}   # perkit, varusteet tai vaikeustaso: {"hit": 1, ...}
+var injuries: Array = []       # vammojen tunnukset
+var alert := false             # onko vihollinen huomannut pelaajan
+var home: Vector3i
+var data: Dictionary
+var idle_turns := 0       # vihollisen peräkkäiset vuorot ilman laukausta
+var retreat_shown := false
+var perks: Array = []          # perkkien tunnukset, näytetään tiedoissa
+var kits := 0                  # leikkaussarjat
+var healed := 0                # taistelussa parannetut vammat
+var turn_actions := 0          # toiminnot vuoron alussa
+var prone := false
+var exposed := false           # ampui maasta tällä kierroksella
+var rally_turns := 0           # Suojan tuhoutuminen: jäljellä olevat vuorot
+var last_breath_used := false
+var melee_weapon := ""         # kirves, hakku, machete tai ""
+var knives: Array = []         # jokainen puukko erikseen: {"tier": 0, "mods": []}
+var parry_on := true
+var watch: Dictionary = {}     # overwatch: {"weapon", "aim", "seen"}
+var moved := false             # liikkunut tällä vuorolla
+var aim_used := false          # tarkka tähtäys käytetty tällä vuorolla
+var fired: Dictionary = {}     # laukaukset aseittain tällä vuorolla
+var stunned := 0               # montako toimintoa seuraava vuoro menettää
+var side := 1                  # 0 = pelaaja ja toverit, 1 = viholliset
+var revealed := false          # ampui sumusta, joten paikka näkyy vuoron ajan
+var aiming: Node3D             # norsupyssy tähtää vuoron ennen laukausta
+var aim_line: Node3D
+var prone_turns := 0           # vihollisen peräkkäiset vuorot maassa
+var items: Dictionary = {}     # muut tarvikkeet: {"smoke": 1, "ap": 6, ...}
+var plate := 0                 # rintalevyn jäljellä olevat osumat
+var ap_on := false             # läpäisevät luodit käytössä
+var quick: Dictionary = {}     # ilmaiset lataukset aseittain
+var slowed := 0                # koukkuterä: vuoroja, joina liike on 1 pienempi
+var bleed := 0                 # verenvuotovuoroja jäljellä
+var poison := 0                # myrkytysvuoroja jäljellä
+var retreat_at := float(Rules.section("ai")["retreat_below_hp"])
+var duel: Node3D              # kaksintaistelun vastustaja
+var duel_used := false
+var hands_used := false
+var scored: Dictionary = {}    # hahmot, joihin tämä on osunut (Legenda)
+var pal: Dictionary = {}       # toverin tallennettavat tiedot
+var unit_id := ""
+var captive := false           # vanki, jota ei ole vielä vapautettu
+
+var hand_right := HANG:
+	set(value):
+		hand_right = value
+		_bend(_arms[0], SHOULDER, value)
+var hand_left := _mirror(HANG):
+	set(value):
+		hand_left = value
+		_bend(_arms[1], _mirror(SHOULDER), value)
+
+var _model := Node3D.new()
+var _left: Node3D
+var _right: Node3D
+var _arms: Array = [[], []]   # [olkavarsi, kyynärvarsi] oikealle ja vasemmalle
+var _pieces: Array = []       # [malli, voxelit, siirto], hajoamista varten
+var _guns: Dictionary = {}    # aseen tunnus -> malli
+var _second := ""             # vasemman käden ase kahdella aseella ampuessa
+var _held := ""
+var _swap: Tween
+var _label := Label3D.new()
+var _bar := Sprite3D.new()
+var _shown_hp := 0.0          # palkin vaalea osa seuraa HP:tä viiveellä
+
+
+func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void:
+	data = Rules.unit(id)
+	unit_id = id
+	side = 0 if id == "player" else 1
+	display_name = data["name"]
+	move_range = data["move"]
+	max_hp = int(data["hp"])
+	hp = max_hp
+	_shown_hp = hp
+	weapons = data["weapons"]
+	tnt = int(data["tnt"])
+	for weapon: String in weapons:
+		reload(weapon)
+	cell = start
+	home = start
+	position = cell_to_world(start)
+	add_child(_model)
+	_add_piece(parts.get("body", {}), Voxels.CENTERED)
+	_left = _add_leg(parts.get("left", {}))
+	_right = _add_leg(parts.get("right", {}))
+	for arm: Array in _arms:
+		for piece: String in ["arm_upper", "arm_fore"]:
+			arm.append(_add_piece(parts.get(piece, {}), Vector3.ZERO))
+	for i in int(data.get("knives", 0)):
+		knives.append({"tier": 0, "mods": []})
+	_add_guns(parts.get("guns", {}))
+	hand_right = HANG
+	hand_left = _mirror(HANG)
+	_add_marker(color)
+
+
+## Vaihtaa aseet ennen taistelua. new_weapons: ampuma-aseiden tunnukset.
+func arm(new_weapons: Array, new_melee: String, new_knives: Array, models: Dictionary) -> void:
+	for id: String in _guns:
+		_pieces = _pieces.filter(func(piece: Array) -> bool: return piece[0] != _guns[id])
+		_guns[id].free()
+	_guns.clear()
+	_held = ""
+	weapons = new_weapons
+	melee_weapon = new_melee
+	knives = new_knives
+	ammo.clear()
+	quick.clear()
+	for id: String in weapons:
+		reload(id)
+		quick[id] = Rules.mods(id).get("reload", 0)
+	_add_guns(models)
+
+
+func _add_guns(models: Dictionary) -> void:
+	if models.is_empty():
+		return
+	for id: String in weapons + ([melee_weapon] if melee_weapon != "" else []) + ["knife", "tnt"]:
+		if (id == "tnt" and tnt <= 0 and int(data["tnt"]) <= 0) or (id == "knife" and int(data.get("knives", 0)) <= 0 and knives.is_empty()):
+			continue
+		_guns[id] = _add_gun(Rules.base(id), models[Rules.base(id)])
+		_put(id, _stored(id))
+	show_tnt()
+	show_knife()
+
+
+func _add_gun(kind: String, voxels: Dictionary) -> Node3D:
+	var offset := Vector3(-0.5, -0.5, -0.5)
+	if not _gun_meshes.has(kind):
+		var built := Voxels.build(voxels, Voxels.PERSON_SIZE, offset)
+		_gun_meshes[kind] = built.mesh
+		built.free()
+	var node := MeshInstance3D.new()
+	node.mesh = _gun_meshes[kind]
+	if kind in ["knife", "tnt"]:
+		# Pienet esineet eivät erotu kaukaa, joten niitä ei piirretä sinne.
+		node.visibility_range_end = 22.0
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_model.add_child(node)
+	_pieces.append([node, voxels, offset])
+	return node
+
+
+func show_knife() -> void:
+	if _guns.has("knife"):
+		_guns["knife"].visible = not knives.is_empty()
+
+
+## Lähitaisteluase, jolla torjutaan ja lyödään takaisin.
+func best_melee() -> String:
+	return melee_weapon if melee_weapon != "" else ("knife" if not knives.is_empty() else "fists")
+
+
+## Asettaa perkit, varusteet ja vammat ennen taistelua. HP ja panokset täyteen.
+func equip(new_effects: Dictionary, new_injuries: Array) -> void:
+	effects = new_effects
+	injuries = new_injuries
+	refresh_stats()
+	hp = max_hp
+	for weapon: String in weapons:
+		reload(weapon)
+	_draw_bar(hp)
+
+
+func refresh_stats() -> void:
+	_refresh_move()
+	max_hp = Rules.max_hp(int(data["hp"]), effects, injuries)
+	hp = mini(hp, max_hp)
+	for id: String in ammo:   # kämmenvamma pienentää lipasta heti
+		ammo[id] = mini(ammo[id], capacity(id))
+
+
+func _refresh_move(bonus := 0.0) -> void:
+	move_range = maxf(1.0, float(data["move"]) + stat("move") + bonus)
+
+
+## Tarvikkeiden määrä. TNT, siteet ja leikkaussarjat ovat omia muuttujiaan.
+func count(id: String) -> int:
+	return int(get(id)) if id in ["tnt", "bandages", "kits"] else int(items.get(id, 0))
+
+
+func add_item(id: String, amount: int) -> void:
+	if id in ["tnt", "bandages", "kits"]:
+		set(id, maxi(0, count(id) + amount))
+		show_tnt()
+	else:
+		items[id] = maxi(0, count(id) + amount)
+
+
+## Kädessä olevan puukon tunnus parannuksineen, muut aseet sellaisinaan.
+func full_id(id: String) -> String:
+	return Rules.knife_id(knives[0]) if id == "knife" and not knives.is_empty() else id
+
+
+func has_ap(id: String) -> bool:
+	return ap_on and count("ap") > 0 and weapons.has(id) and not Rules.has_tag(id, "shotgun")
+
+
+## Kohteen suojautuminen osumalaskentaan (combat.gd).
+## Puolustus juuri tätä ampujaa vastaan: kaksintaistelu, Legenda ja palkkio.
+func defence_from(shooter: Node3D) -> Dictionary:
+	var out := defence()
+	if duel != null and duel == shooter:
+		out = {"guard": 0, "prone": false, "hidden": false, "open": true}
+	var rules := Rules.section("social")
+	if stat("legend") > 0.0 and not shooter.scored.has(self):
+		out["legend"] = int(rules["legend"])
+	if unit_id == "player" and "palkkion" in shooter.perks:
+		out["bounty"] = int(rules["bounty"])
+	return out
+
+
+func defence() -> Dictionary:
+	return {"guard": int(stat("guard")), "prone": prone, "hidden": prone and not exposed}
+
+
+## Perkkien, varusteiden ja vammojen vaikutus yhteensä.
+func stat(key: String) -> float:
+	var total := float(effects.get(key, 0.0))
+	for id: String in injuries:
+		total += float(Rules.section("injuries")[id]["effects"].get(key, 0.0))
+	return total
+
+
+## Hyökkääjän ominaisuudet osumalaskentaan (combat.gd). Aseen tunnisteet lisäävät omat perkkinsä,
+## esim. "shotgun_damage" koskee kaikkia haulikoita. extra: tekniikan vähennys osumiin.
+func stats(weapon: String, mode := "", extra := 0) -> Dictionary:
+	weapon = full_id(weapon)
+	var out := {"weapon": weapon, "mode": mode, "extra": extra, "hp": hp, "lying": prone,
+			"disadvantage": int(stat("disadvantage")), "eyes": int(stat("eyes")), "spread": stat("shotgun_spread")}
+	for key: String in ["hit", "range", "head", "head_multiplier", "crit", "damage", "injury"]:
+		var total := stat(key)
+		for tag: String in Rules.weapon(weapon)["tags"]:
+			total += stat(tag + "_" + key)
+		out[key] = total if key in ["crit", "damage", "injury"] else int(total)
+	var tuned := Rules.mods(weapon)
+	for key: String in ["damage", "injury"]:
+		out[key] += tuned.get(key, 0) / 100.0
+	if tuned.has("last") and ammo.get(weapon, 0) == 1:
+		out["damage"] = (1.0 + out["damage"]) * float(Rules.section("unique")["last_factor"]) - 1.0
+	out["steel"] = (99 if tuned.has("silver") else 0) + tuned.get("steel", 0) + (int(Rules.section("abilities")["ap_steel"]) if has_ap(weapon) else 0)
+	if Rules.has_tag(weapon, "rifle"):
+		out["steady"] = 0 if moved else int(stat("steady"))
+		out["aim"] = stat("rifle_aim") > 0.0 and not aim_used
+	return out
+
+
+func capacity(weapon: String) -> int:
+	return maxi(1, floori(float(Rules.weapon(weapon)["capacity"]) * (1.0 + stat("capacity"))))
+
+func show_tnt() -> void:
+	if _guns.has("tnt"):
+		_guns["tnt"].visible = tnt > 0
+
+
+func hide_marker() -> void:
+	_label.hide()
+	_bar.hide()
+
+
+func heal(amount: int) -> void:
+	hp = mini(max_hp, hp + amount)
+	_draw_bar(hp)
+
+
+func _add_piece(voxels: Dictionary, offset: Vector3) -> Node3D:
+	var node := Voxels.build(voxels, Voxels.PERSON_SIZE, offset)
+	_model.add_child(node)
+	_pieces.append([node, voxels, offset])
+	return node
+
+
+func _add_leg(voxels: Dictionary) -> Node3D:
+	var leg := _add_piece(voxels, Voxels.CENTERED - Vector3(0, Voxels.HIP, 0))
+	leg.position.y = Voxels.HIP * Voxels.PERSON_SIZE
+	return leg
+
+
+# --- Kädet ja aseet ---
+
+static func _mirror(p: Vector3) -> Vector3:
+	return Vector3(-p.x, p.y, p.z)
+
+
+static func _turn_of(place: Dictionary) -> Quaternion:
+	var t: Vector3 = place.get("turn", Vector3.ZERO)
+	return Quaternion(Basis(Vector3.BACK, deg_to_rad(t.z)) * Basis(Vector3.RIGHT, deg_to_rad(t.x)))
+
+
+func _put(gun: String, place: Dictionary) -> void:
+	_guns[gun].position = place["at"] * Voxels.PERSON_SIZE
+	_guns[gun].quaternion = _turn_of(place)
+
+
+## Taivuttaa käsivarren niin, että kämmen on kohdassa hand.
+func _bend(arm: Array, shoulder: Vector3, hand: Vector3) -> void:
+	if arm.is_empty():
+		return
+	var to := hand - shoulder
+	var length := clampf(to.length(), 1.0, UPPER + FORE - 0.05)
+	var way := to.normalized() if to.length() > 0.01 else Vector3.DOWN
+	# Kyynärpää osoittaa alas ja taakse, selkään kurkottaessa ylös ja ulos.
+	var pole := Vector3(signf(shoulder.x) * 0.5, -1.0, 0.6)
+	if hand.z > 2.0 and hand.y > 17.0:
+		pole = Vector3(signf(shoulder.x), 0.8, -0.3)
+	var side := (pole - way * pole.dot(way)).normalized()
+	var c := clampf((UPPER * UPPER + length * length - FORE * FORE) / (2.0 * UPPER * length), -1.0, 1.0)
+	var elbow := shoulder + (way * c + side * sqrt(1.0 - c * c)) * UPPER
+	_aim_piece(arm[0], shoulder, elbow)
+	_aim_piece(arm[1], elbow, shoulder + way * length)
+
+
+## Kääntää kappaleen niin, että sen alaspäin osoittava pää on kohti pistettä to.
+func _aim_piece(node: Node3D, from: Vector3, to: Vector3) -> void:
+	var y := (from - to).normalized()
+	var z := Vector3.RIGHT.cross(y)
+	z = z.normalized() if z.length() > 0.01 else Vector3.BACK
+	node.transform = Transform3D(Basis(y.cross(z), y, z), from * Voxels.PERSON_SIZE)
+
+
+## Missä ase on, kun se ei ole kädessä. Toinen yhden käden ase on vasemmalla lonkalla.
+func _stored(id: String) -> Dictionary:
+	var kind := Rules.base(id)
+	if STORED.has(kind) and kind != "revolver":
+		return STORED[kind]
+	match Rules.weapon(kind)["class"]:
+		"two": return STORED["shotgun"]
+		"melee": return STORED["melee"]
+	var place: Dictionary = STORED["revolver"].duplicate()
+	var ones := weapons.filter(func(w: String) -> bool: return Rules.weapon(w)["class"] == "one")
+	if ones.find(id) == 1:
+		place["at"] = _mirror(place["at"])
+	return place
+
+
+func _held_place(id: String) -> Dictionary:
+	var kind := Rules.base(id)
+	var place: Dictionary = HELD.get(kind, HELD["revolver"])
+	if not prone:
+		return place
+	# Maassa hahmon yläpuoli on kallistettu eteen, joten ase osoittaa päälaen suuntaan.
+	var low := {"at": Vector3(4.5, 24 if place.has("left") else 28.5, -1), "turn": Vector3(90, 0, 0)}
+	if place.has("left"):
+		low["left"] = Vector3(0, 4.5, -0.5)
+	return low
+
+
+## Vie nykyisen aseen säilöön ja ottaa uuden käteen. Tyhjä tunnus = kädet vapaiksi.
+func hold(id: String) -> void:
+	if (id == _held and _second == "") or (id != "" and not _guns.has(id)):
+		return
+	if _swap != null:
+		_swap.kill()
+	var before := _held
+	_held = id
+	_second = ""
+	_swap = create_tween().set_trans(Tween.TRANS_SINE)
+	if before != "" and before != id:
+		_move_hand("hand_right", _stored(before)["at"], 0.2, false)
+		_move_hand("hand_left", _mirror(HANG), 0.2, true)
+		for gun: String in _guns:
+			if gun != id:
+				_move_gun(gun, _stored(gun), 0.2)
+	if id == "":
+		_move_hand("hand_right", HANG, 0.12, false)
+		return
+	if before != id:
+		_move_hand("hand_right", _stored(id)["at"], 0.16, false)
+	else:
+		_swap.tween_interval(0.01)
+		for gun: String in _guns:
+			if gun != id:
+				_move_gun(gun, _stored(gun), 0.2)
+	_grip(id)
+
+
+## Toinen ase vasempaan käteen.
+func hold_second(id: String) -> void:
+	if not _guns.has(id) or not _guns.has(_held):
+		return
+	await draw(_held)
+	_second = id
+	var place := _held_place(id)
+	_swap = create_tween().set_trans(Tween.TRANS_SINE)
+	_move_hand("hand_left", _stored(id)["at"], 0.16, false)
+	_move_hand("hand_left", _mirror(place["at"]), 0.24, false)
+	_move_gun(id, {"at": _mirror(place["at"]), "turn": place.get("turn", Vector3.ZERO)}, 0.24)
+	await _swap.finished
+
+
+func _grip(id: String) -> void:
+	var place := _held_place(id)
+	_move_hand("hand_right", place["at"], 0.24, false)
+	_move_gun(id, place, 0.24)
+	_move_hand("hand_left", place["at"] + place["left"] if place.has("left") else _mirror(HANG), 0.24, true)
+
+
+## Lyönti: ase nousee olalle ja tulee alas eteen. Nyrkeillä vain käsi liikkuu.
+func swing() -> void:
+	var gun: Node3D = _guns.get(_held)
+	if _swap != null:
+		_swap.kill()
+	_swap = create_tween().set_trans(Tween.TRANS_SINE)
+	for pose: Array in [[Vector3(5, 24, 0), 80.0, 0.16], [Vector3(2, 15, -9), -35.0, 0.1]]:
+		_move_hand("hand_right", pose[0], pose[2], false)
+		if gun != null:
+			_move_gun(_held, {"at": pose[0], "turn": Vector3(pose[1], 0, 0)}, pose[2])
+	await _swap.finished
+	_swap = create_tween().set_trans(Tween.TRANS_SINE)
+	if gun != null:
+		_grip(_held)
+	else:
+		_move_hand("hand_right", HANG, 0.2, false)
+
+
+func kick() -> void:
+	var tween := create_tween().set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_right, "rotation:x", 1.5, 0.14)
+	tween.tween_property(_right, "rotation:x", 0.0, 0.2)
+	await create_tween().tween_interval(0.14).finished
+
+
+## Köydellä ylös: ensin suoraan ylös, sitten reunan yli.
+func climb_to(c: Vector3i) -> void:
+	cell = c
+	var to := cell_to_world(c)
+	var tween := create_tween().set_trans(Tween.TRANS_SINE)
+	tween.tween_property(self, "position", Vector3(position.x, to.y + 0.3, position.z), 0.5)
+	tween.tween_property(self, "position", to, 0.3)
+	await tween.finished
+
+
+## Työnnetty hahmo liukuu ruutuun.
+func slide_to(c: Vector3i) -> void:
+	cell = c
+	create_tween().tween_property(self, "position", cell_to_world(c), 0.12)
+
+# --- Maihinmeno ---
+
+func set_prone(value: bool) -> void:
+	if prone == value:
+		return
+	prone = value
+	var tween := create_tween().set_trans(Tween.TRANS_SINE)
+	tween.tween_method(_lean, 0.0 if value else 1.0, 1.0 if value else 0.0, 0.3)
+	if _guns.has(_held):
+		if _swap != null:
+			_swap.kill()
+		_swap = create_tween().set_trans(Tween.TRANS_SINE)
+		_grip(_held)
+
+
+## 0 = seisoo, 1 = makaa vatsallaan ruudun keskellä.
+func _lean(t: float) -> void:
+	_model.rotation.x = -PI / 2.0 * t
+	_model.position = Vector3(0, 0.22, 0.8).rotated(Vector3.UP, _model.rotation.y) * t
+
+
+## Korkeus, johon laukaukset näyttävät osuvan.
+func aim_height(head := false) -> float:
+	return 0.3 if prone else (1.4 if head else 0.9)
+
+
+## Kuten hold, mutta odottaa kunnes ase on kädessä.
+func draw(id: String) -> void:
+	hold(id)
+	while is_inside_tree() and _swap != null and _swap.is_valid() and _swap.is_running():
+		await get_tree().process_frame
+
+
+func held() -> String:
+	return _held
+
+
+func _move_hand(hand: String, to: Vector3, time: float, together: bool) -> void:
+	(_swap.parallel() if together else _swap).tween_property(self, hand, to, time)
+
+
+func _move_gun(gun: String, place: Dictionary, time: float) -> void:
+	_swap.parallel().tween_property(_guns[gun], "position", place["at"] * Voxels.PERSON_SIZE, time)
+	_swap.parallel().tween_property(_guns[gun], "quaternion", _turn_of(place), time)
+
+
+## Dynamiitti lähti kädestä. Uusi nippu on vyöllä, jos niitä on jäljellä.
+func release_tnt() -> void:
+	if not _guns.has("tnt"):
+		return
+	_held = ""
+	_put("tnt", STORED["tnt"])
+	_guns["tnt"].visible = tnt > 0
+	hold(weapons[0] if not weapons.is_empty() else "")
+
+
+## Puukko lähti kädestä.
+func release_knife() -> void:
+	_held = ""
+	if _guns.has("knife"):
+		_put("knife", STORED["knife"])
+	show_knife()
+
+
+## Piipun suu maailmassa.
+func muzzle() -> Vector3:
+	if not _guns.has(_held):
+		return global_position + Vector3(0, 1.0, 0)
+	return _guns[_held].global_transform * (TIPS.get(Rules.base(_held), Vector3(0, 3, -8)) * Voxels.PERSON_SIZE)
+
+
+## Aseen potku laukauksen jälkeen.
+func recoil() -> void:
+	var tween := _model.create_tween()
+	var rest := -PI / 2.0 if prone else 0.0
+	tween.tween_property(_model, "rotation:x", rest + 0.14, 0.05)
+	tween.tween_property(_model, "rotation:x", rest, 0.18)
+
+
+# --- Nimi ja HP-palkki ---
+
+## Näkyvät myös seinien läpi, jotta hahmo ei katoa rakennuksen taakse.
+func _add_marker(color: Color) -> void:
+	_label.modulate = color
+	_label.font_size = 34
+	_label.outline_size = 12
+	_label.pixel_size = 0.006
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.outline_modulate = Color("20140c")
+	_label.position.y = 2.45
+	add_child(_label)
+	_bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bar.no_depth_test = true
+	_bar.pixel_size = 0.0095
+	_bar.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_bar.position.y = 2.22
+	_bar.render_priority = 1
+	add_child(_bar)
+	_draw_bar(hp)
+
+
+static func hp_color(part: float) -> Color:
+	return Color("7dbb4a") if part > 0.6 else (Color("e0a83a") if part > 0.3 else Color("d8432e"))
+
+
+## Palkin jakoviivat ovat 25 HP:n välein.
+func _draw_bar(shown: float) -> void:
+	_shown_hp = shown
+	_label.text = "%s  %d" % [display_name, hp]
+	if side == 1 and not weapons.is_empty() and Rules.mods(weapons[0]).has("last"):
+		_label.text += "   luoteja %d" % ammo.get(weapons[0], 0)   # viimeinen luoti on vaarallisin
+	if DisplayServer.get_name() == "headless":
+		return
+	var image := Image.create(BAR_SIZE.x, BAR_SIZE.y, false, Image.FORMAT_RGBA8)
+	image.fill(Color("20140c"))
+	var inner := BAR_SIZE - Vector2i(4, 4)
+	var part := float(hp) / max_hp
+	image.fill_rect(Rect2i(Vector2i(2, 2), inner), Color("4a382a"))
+	image.fill_rect(Rect2i(2, 2, roundi(inner.x * clampf(shown / max_hp, 0.0, 1.0)), inner.y), Color("fff0d0"))
+	image.fill_rect(Rect2i(2, 2, ceili(inner.x * part), inner.y), hp_color(part))
+	image.fill_rect(Rect2i(2, 2, ceili(inner.x * part), 3), hp_color(part).lightened(0.3))
+	if max_hp <= 400:
+		for mark in range(25, max_hp, 25):
+			image.fill_rect(Rect2i(2 + inner.x * mark / max_hp, 2, 1, inner.y), Color("20140c"))
+	_bar.texture = ImageTexture.create_from_image(image)
+
+
+# --- Tila ---
+
+static func cell_to_world(c: Vector3i) -> Vector3:
+	return Vector3(c.x + 0.5, c.z * Prop.LEVEL_HEIGHT, c.y + 0.5)
+
+
+## Palauttaa vuoron alussa parantuneet HP:t.
+func start_turn() -> int:
+	actions = int(Rules.section("turn")["actions_per_turn"])
+	shots_left = int(data["shots_per_turn"])
+	exposed = false
+	moved = false
+	aim_used = false
+	fired.clear()
+	_refresh_move((1.0 if rally_turns > 0 else 0.0) - float(slowed > 0))
+	slowed = maxi(0, slowed - 1)
+	if rally_turns > 0:
+		actions += 1
+		rally_turns -= 1
+	actions = maxi(0, actions - stunned)
+	stunned = 0
+	turn_actions = actions
+	var limit := floori(max_hp * float(Rules.section("abilities")["regen_limit"]))
+	var gain := clampi(roundi(max_hp * stat("regen")), 0, maxi(0, limit - hp))
+	if gain > 0:
+		heal(gain)
+	return gain
+
+
+func reload(weapon: String) -> void:
+	ammo[weapon] = capacity(weapon)
+
+
+func show_ammo() -> void:
+	_draw_bar(_shown_hp)
+
+
+func take_damage(amount: int) -> void:
+	hp = maxi(0, hp - amount)
+	_draw_bar(_shown_hp)
+	if is_inside_tree():
+		var tween := create_tween()
+		tween.tween_interval(0.35)
+		tween.tween_method(_draw_bar, _shown_hp, float(hp), 0.4)
+
+
+## Montako toimintoa annetun pituinen liike maksaa.
+func action_cost(distance: float, pace := 1.0) -> int:
+	return ceili(distance / (move_range * pace))
+
+
+func face(target: Vector3i) -> void:
+	var d := target - cell
+	if d.x != 0 or d.y != 0:
+		_model.rotation.y = atan2(-d.x, -d.y)
+		if prone:
+			_lean(1.0)
+
+
+# --- Liikkuminen ---
+
+## ladders: tikkaiden alapää -> yläpää.
+func walk(path: Array[Vector3i], ladders: Dictionary = {}) -> void:
+	moved = true
+	for next in path:
+		var from := cell
+		if next.z > from.z:
+			await _climb(from, next, true)
+		elif next.z < from.z and ladders.get(next) == from:
+			await _climb(next, from, false)
+		elif next.z < from.z:
+			await _jump(next)
+		else:
+			var time := STEP_TIME * (cell_to_world(next) - cell_to_world(from)).length()
+			face(next)
+			cell = next
+			var tween := create_tween()
+			tween.tween_property(self, "position", cell_to_world(next), time)
+			tween.parallel().tween_method(_stride, 0.0, 1.0, time)
+			await tween.finished
+
+
+func _stride(t: float) -> void:
+	_model.position.y = sin(t * PI) * 0.06
+	var swing := sin(t * TAU)
+	_left.rotation.x = swing * 0.6
+	_right.rotation.x = -swing * 0.6
+	if _held == "" or not _held_place(_held).has("left"):
+		hand_left = _mirror(HANG) + Vector3(0, absf(swing), swing * 3.0)
+
+
+## Tikkaat kiivetään pystysuoraan ruudun keskellä kasvot seinään päin,
+## ja katon reunan yli astutaan vasta sen yläpuolella. Alas tullaan samaa reittiä.
+func _climb(foot: Vector3i, top: Vector3i, up: bool) -> void:
+	var gun := _held
+	var levels := top.z - foot.z
+	cell = foot
+	await draw("")
+	face(top)
+	var bottom := cell_to_world(foot)
+	var ledge := Vector3(bottom.x, cell_to_world(top).y, bottom.z)
+	if up:
+		await _climb_to(bottom, ledge, levels)
+		await _hop(ledge, cell_to_world(top))
+	else:
+		await _hop(cell_to_world(top), ledge)
+		await _climb_to(ledge, bottom, levels)
+	cell = top if up else foot
+	_left.rotation.x = 0.0
+	_right.rotation.x = 0.0
+	hand_right = HANG
+	hand_left = _mirror(HANG)
+	hold(gun)
+
+
+func _climb_to(from: Vector3, to: Vector3, levels: int) -> void:
+	var tween := create_tween()
+	var pose := func(t: float) -> void:
+		position = from.lerp(to, t)
+		var reach := sin(t * levels * TAU * 2.0)
+		hand_right = Vector3(2.5, 22.5 + 3.5 * reach, -5.5)
+		hand_left = Vector3(-2.5, 22.5 - 3.5 * reach, -5.5)
+		_right.rotation.x = 0.35 - 0.35 * reach
+		_left.rotation.x = 0.35 + 0.35 * reach
+	tween.tween_method(pose, 0.0, 1.0, CLIMB_TIME * levels)
+	await tween.finished
+
+
+## Matala kaari reunan yli.
+func _hop(from: Vector3, to: Vector3) -> void:
+	var tween := create_tween()
+	var pose := func(t: float) -> void:
+		position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 0.4, 0)
+		var bend := sin(t * PI)
+		_left.rotation.x = bend * 0.9
+		_right.rotation.x = bend * 0.4
+		hand_right = HANG.lerp(Vector3(6, 19, -4), bend)
+		hand_left = _mirror(hand_right)
+	tween.tween_method(pose, 0.0, 1.0, HOP_TIME)
+	await tween.finished
+
+
+## Hyppy: ensin reunan yli tyhjän ruudun päälle ja vasta sitten suoraan alas.
+func _jump(to: Vector3i) -> void:
+	var gun := _held
+	var levels := cell.z - to.z
+	await draw("")
+	face(to)
+	var end := cell_to_world(to)
+	await _hop(position, Vector3(end.x, position.y, end.z))
+	cell = to
+	hand_right = Vector3(7, 24, -1)
+	hand_left = _mirror(hand_right)
+	var tween := create_tween()
+	tween.tween_property(self, "position", end, FALL_TIME * levels).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_model, "scale", Vector3(1.08, 0.72, 1.08), 0.06)
+	tween.tween_property(_model, "scale", Vector3.ONE, 0.14)
+	await tween.finished
+	hand_right = HANG
+	hand_left = _mirror(HANG)
+	hold(gun)
+
+
+func fall_to(c: Vector3i) -> void:
+	var levels := maxi(1, cell.z - c.z)
+	cell = c
+	var tween := create_tween()
+	tween.tween_property(self, "position", cell_to_world(c), FALL_TIME * 1.5 * levels).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
+## Hahmo hajoaa voxeleiksi. Palauttaa ne muodossa [[maailman paikka, väri], ...].
+func shatter() -> Array:
+	var out: Array = []
+	for piece: Array in _pieces:
+		for v: Vector3i in piece[1]:
+			var local: Vector3 = (Vector3(v) + piece[2] + Vector3.ONE * 0.5) * Voxels.PERSON_SIZE
+			out.append([piece[0].global_transform * local, piece[1][v]])
+	hide()
+	return out

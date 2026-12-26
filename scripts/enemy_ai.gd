@@ -1,0 +1,133 @@
+extends RefCounted
+## Vihollisen päätökset. Jokainen ruutu saa pisteet: oma laukaus vastaan oma turvallisuus.
+## Pelko kasvaa vaurioiden myötä, ja pahasti haavoittunut vihollinen perääntyy.
+## Luvut ovat tiedoston rules.json kohdassa "ai".
+
+const Rules := preload("res://scripts/rules.gd")
+const Grid := preload("res://scripts/grid.gd")
+const Unit := preload("res://scripts/unit.gd")
+const Combat := preload("res://scripts/combat.gd")
+const Prop := preload("res://scripts/prop.gd")
+
+
+## Kaikkien näköetäisyys ruutuina. Kenttä voi muuttaa sitä.
+static var view := 12
+## Pelaajan Paha maine: kuinka paljon aiemmin viholliset perääntyvät.
+static var scare := 0.0
+
+
+## Näköetäisyys: pitkän kantaman ase kasvattaa sen optimietäisyyteensä.
+static func sight(unit: Unit, c: Vector3i) -> int:
+	var out := view
+	for gun: String in unit.weapons:
+		if Rules.has_tag(gun, "rifle"):
+			out = maxi(out, Combat.optimal_range(gun, c, unit.stats(gun)))
+	return out
+
+
+static func sheltered(grid: Grid, c: Vector3i) -> bool:
+	return Combat.ORTHOGONAL.any(func(d: Vector3i) -> bool: return grid.props.has(c + d))
+
+
+## 0 = peloton, 1 = henkensä kaupalla.
+static func fear(unit: Unit) -> float:
+	var health := clampf(float(unit.hp) / unit.max_hp, 0.0, 1.0)
+	return lerpf(1.0, float(unit.data.get("base_fear", 0.4)), health)
+
+
+static func is_retreating(unit: Unit) -> bool:
+	# Loputon pakoilu ei johda mihinkään: hetken päästä haavoittunutkin palaa.
+	if unit.idle_turns > int(Rules.section("ai")["retreat_turns"]):
+		return false
+	return unit.hp <= unit.max_hp * (unit.retreat_at + (scare if unit.side == 1 else 0.0))
+
+
+## Kuinka hyvä laukaus ruudusta c on, 0..1. Nolla = ei kannata ampua.
+static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i) -> float:
+	var target: Unit = grid.units.get(player)
+	var defence := {} if target == null else target.defence_from(unit)
+	var stats := unit.stats(unit.weapons[0])
+	if Rules.weapon(unit.weapons[0]).has("cone_deg"):
+		if not Combat.in_cone(grid, c, player, player, stats):
+			return 0.0
+		return Combat.shotgun_share_unit(grid, c, player, player, defence, stats)
+	var reach := maxi(view, Combat.optimal_range(unit.weapons[0], c, stats)) if Rules.has_tag(unit.weapons[0], "rifle") else view
+	if Combat.distance(c, player) > reach or not Combat.can_see(grid, c, player):
+		return 0.0
+	return Combat.hit_info(grid, c, player, false, stats.merged(defence))["chance"]
+
+
+## Kuinka vaarallinen ruutu on, jos pelaaja ampuu sinne nykyiseltä paikaltaan.
+static func threat(grid: Grid, c: Vector3i, player: Vector3i) -> float:
+	if not Combat.can_see(grid, player, c):
+		return 0.0
+	var danger: float = Combat.hit_info(grid, player, c, false)["chance"]
+	if Combat.distance(player, c) <= Combat.shotgun_range(player):
+		danger = maxf(danger, 1.5 * Combat.shotgun_share(grid, player, c, c))
+	return danger
+
+
+## Tarkka-ampujan uusi paikka laukauksen jälkeen: toinen tasanne, mieluiten piilossa kohteelta.
+static func new_perch(grid: Grid, unit: Unit, player: Vector3i, danger: Dictionary) -> Array[Vector3i]:
+	var reach := grid.flood(unit.cell, float(unit.data["relocate"]))
+	var best := unit.cell
+	var best_score := -INF
+	for c: Vector3i in reach["cost"]:
+		if c.z < unit.cell.z or danger.has(c) or not grid.floors.has(c) and unit.cell.z > 0 or (grid.floors.has(c) and grid.floors[c].kind == "-"):
+			continue
+		var score := minf(Combat.distance(c, unit.cell), 6.0) * 3.0 + Combat.distance(c, player) * 0.5
+		score += 10.0 if not Combat.can_see(grid, player, c) else 0.0
+		if score > best_score:
+			best = c
+			best_score = score
+	return Grid.path_to(reach, best)
+
+
+## Reitti parhaaseen ruutuun yhdellä toiminnolla. Tyhjä = nykyinen paikka on paras.
+static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictionary) -> Array[Vector3i]:
+	var ai := Rules.section("ai")
+	var to_player: Dictionary = grid.routes_to(player)
+	var bonus := float(Rules.section("abilities")["dash_bonus"]) if unit.stat("dash") > 0.0 and sheltered(grid, unit.cell) else 0.0
+	var reach := grid.flood(unit.cell, unit.move_range + bonus)
+	for c: Vector3i in reach["cost"].keys() if bonus > 0.0 else []:
+		if reach["cost"][c] > unit.move_range + 0.001 and not sheltered(grid, c):
+			reach["cost"].erase(c)
+	var scared := fear(unit)
+	var retreating := is_retreating(unit)
+	var rush: bool = unit.data.get("rush", false) and not retreating
+	var keep_distance := float(unit.data.get("keep_distance", 4))
+	# Odottelu tekee terveestä vihollisesta vähitellen rohkeamman.
+	var eagerness := float(ai["approach"]) * (1.0 + 0.5 * unit.idle_turns)
+	var best := unit.cell
+	var best_score := -INF
+	for c: Vector3i in reach["cost"]:
+		var score: float = -0.5 * reach["cost"][c]
+		var shot := shot_value(grid, unit, c, player)
+		var distance := Combat.plan(c - player).length()
+		if shot > 0.0:
+			score += (30.0 + 100.0 * shot) * (1.0 - 0.6 * scared)
+			if c.z > player.z:
+				score += float(ai["high_ground"])
+		elif not retreating:
+			score -= eagerness * minf(to_player.get(c, 100.0), 100.0)
+		score -= float(ai["threat"]) * scared * threat(grid, c, player)
+		var cover := Combat.cover_for(grid, c, player)
+		if cover != null:
+			score += float(ai["full_cover"] if cover.level == Prop.Level.FULL else ai["half_cover"]) \
+					* (scared if shot > 0.0 or retreating else 0.2)
+		if distance < keep_distance and not rush:
+			score -= float(ai["too_close"]) * (0.5 + scared) * (keep_distance - distance)
+		if rush:
+			score += 300.0 if Combat.can_strike(grid, c, player) else -6.0 * minf(to_player.get(c, 100.0), 100.0)
+		elif Combat.is_adjacent(c, player):
+			score -= float(ai["adjacent"])
+		if retreating:
+			score += float(ai["flee"]) * minf(distance, 14.0)
+		if danger.has(c):
+			score -= 500.0
+		if unit.data.has("relocate") and c.z < unit.cell.z:
+			score -= 200.0   # ei laskeudu tasanteelta
+		if score > best_score:
+			best = c
+			best_score = score
+	return Grid.path_to(reach, best)

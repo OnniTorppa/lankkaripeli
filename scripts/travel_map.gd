@@ -1,0 +1,140 @@
+extends Control
+## Kartta: tehtävät kaupungin ympärillä. Klikkaus valitsee, "Matkusta" lähtee.
+
+const Ui := preload("res://scripts/ui.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+const Maps := preload("res://scripts/maps.gd")
+const Rules := preload("res://scripts/rules.gd")
+const Campaign := preload("res://scripts/campaign.gd")
+
+signal chosen(mission: Dictionary)
+signal closed
+signal retired
+
+const LINE := Color("5a3a22")
+const HOURS := {6: "aamu", 9: "päivä", 17: "ilta", 21: "yö"}
+
+var _missions: Array
+var _selected := -1
+var _details := VBoxContainer.new()
+
+
+func _init(missions: Array) -> void:
+	_missions = missions
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _ready() -> void:
+	for i in _missions.size():
+		var button := Ui.button(_missions[i]["place"], select.bind(i), true, 19)
+		add_child(button)
+		var at := _spot(_missions[i])
+		button.position = at + Vector2(-70, 26)
+	var side := PanelContainer.new()
+	side.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.1, 0.06, 0.95), Color("a87a44"), 4, 22))
+	side.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	side.offset_left = -390
+	add_child(side)
+	_details.add_theme_constant_override("separation", 12)
+	side.add_child(_details)
+	select(-1)
+
+
+func _area() -> Rect2:
+	return Rect2(40, 40, get_viewport_rect().size.x - 470, get_viewport_rect().size.y - 80)
+
+
+func _spot(mission: Dictionary) -> Vector2:
+	return _area().position + _area().size * Vector2(mission["x"], mission["y"])
+
+
+static func time_of_day(hour: int) -> String:
+	var out := "yö"
+	for h: int in HOURS:
+		if hour >= h:
+			out = HOURS[h]
+	return out
+
+
+func select(i: int) -> void:
+	_selected = i
+	for child in _details.get_children():
+		child.queue_free()
+	_details.add_child(Ui.label("Kartta", 32, Ui.GOLD))
+	if i < 0:
+		_details.add_child(Ui.label("Valitse tehtävä. Uudet tehtävät tulevat, kun päivä vaihtuu.", 20, Ui.PAPER, 330))
+		for id: String in Campaign.state["story"]:
+			var step: Dictionary = Campaign.state["story"][id]
+			_details.add_child(Ui.label("%s: %s" % [Rules.section("bosses")[id]["name"], "kuollut" if step["won"] else ("leiri löytyi" if int(step["done"]) >= Campaign.story_length() else "%d / %d" % [int(step["done"]), Campaign.story_length()])],
+					19, Ui.FADED.lightened(0.2) if step["won"] else Ui.PAPER))
+		if Campaign.beaten() == Campaign.state["story"].size():
+			_details.add_child(Ui.label("Kaikki viisi gangsteria ovat kuolleet. Hahmo voi jäädä eläkkeelle hautausmaan kuistille, tai voit jatkaa sivutehtäviä.", 18, Ui.PAPER, 330))
+			_details.add_child(Ui.button("Jää eläkkeelle", func() -> void: retired.emit()))
+	else:
+		var m: Dictionary = _missions[i]
+		_details.add_child(Ui.label(m["place"], 28))
+		if m.get("series", "") != "":
+			var boss: Dictionary = Rules.section("bosses")[m["series"]]
+			_details.add_child(Ui.label("%s: %s" % [boss["name"], boss["text"] if m["objective"] == "boss" else "tehtävä %d / %d" % [int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]], 19, Color("ff9a70"), 330))
+		else:
+			_details.add_child(Ui.label("Sivutehtävä", 19, Ui.FADED.lightened(0.2)))
+		_details.add_child(Ui.label("%s, %s" % [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()], 20, Ui.FADED.lightened(0.3)))
+		_details.add_child(Ui.label(Campaign.goal_text(m), 22, Ui.PAPER, 330))
+		_details.add_child(Ui.Skulls.new(int(m["difficulty"])))
+		var level: Dictionary = Rules.section("difficulty")[str(int(m["difficulty"]))]
+		_details.add_child(Ui.label("Vihollisia %d-%d" % [level["enemies"][0], level["enemies"][1]], 20, Color("ff9a70")))
+		_details.add_child(Ui.label("Kokemus: %d XP" % (int(Rules.section("campaign")["mission_xp"]) * int(m["difficulty"])), 20))
+		_details.add_child(Ui.label("Palkkio: %d $" % Campaign.reward_of(m), 22, Ui.GOLD))
+		_details.add_child(Ui.label("Aika: %s, klo %d" % [time_of_day(int(m["hour"])), int(m["hour"])], 20))
+		_details.add_child(Ui.button("Matkusta", func() -> void: chosen.emit(m), true, 24))
+	_details.add_child(Ui.button("Takaisin kaupunkiin", func() -> void: closed.emit()))
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("3a2a1c"))
+	var area := _area()
+	draw_rect(area.grow(10), LINE)
+	draw_rect(area, Color("dcc292"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for i in 160:   # paperin läikät
+		draw_rect(Rect2(area.position + area.size * Vector2(rng.randf() * 0.97, rng.randf() * 0.97), Vector2(12, 12) * rng.randi_range(1, 3)),
+				Color(0.55, 0.38, 0.2, 0.07))
+	var town := area.position + area.size * Vector2(0.5, 0.47)
+	for i in _missions.size():
+		var at := _spot(_missions[i])
+		var steps := 22
+		for s in range(1, steps - 1, 2):   # katkoviiva
+			var a := town.lerp(at, float(s) / steps) + Vector2(0, sin(s * 0.5 + i) * 7)
+			var b := town.lerp(at, float(s + 1) / steps) + Vector2(0, sin((s + 1) * 0.5 + i) * 7)
+			draw_line(a, b, Color("b8432e") if i == _selected else LINE, 5 if i == _selected else 3)
+		_draw_land(at, _missions[i]["biome"], i)
+		draw_circle(at, 15, Color("ffc861") if i == _selected else Color("b8432e"))
+		draw_arc(at, 15, 0, TAU, 24, LINE, 3)
+	for i in 5:   # kaupungin talot
+		var at := town + Vector2((i - 2) * 27, 8 if i % 2 else -6)
+		draw_rect(Rect2(at - Vector2(11, 14), Vector2(22, 24)), Color("9c5f3c"))
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-14, -14), at + Vector2(14, -14), at + Vector2(0, -28)]), LINE)
+	draw_string(get_theme_default_font(), town + Vector2(-62, 50), "Pölylaakso", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, LINE)
+
+
+## Maaston merkit tehtävän ympärillä.
+func _draw_land(at: Vector2, biome: String, salt: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = salt + 9
+	for i in 9:
+		var p := at + Vector2.from_angle(i * TAU / 9.0) * rng.randf_range(52, 96) * Vector2(1.35, 0.75)
+		match biome:
+			"vuoristo", "punakallio":
+				var color := Color("8f8574") if biome == "vuoristo" else Color("b06a44")
+				draw_colored_polygon(PackedVector2Array([p + Vector2(-20, 13), p + Vector2(20, 13), p + Vector2(2, -20)]), color)
+				draw_colored_polygon(PackedVector2Array([p + Vector2(-5, -8), p + Vector2(8, -8), p + Vector2(2, -20)]), color.lightened(0.45))
+			"preeria":
+				draw_rect(Rect2(p + Vector2(-2, 0), Vector2(5, 11)), LINE)
+				draw_circle(p + Vector2(0, -6), 11, Color("7f8f45"))
+			_:
+				draw_rect(Rect2(p + Vector2(-3, -14), Vector2(7, 28)), Color("6f8f4c"))
+				draw_rect(Rect2(p + Vector2(-11, -6), Vector2(8, 5)), Color("6f8f4c"))
+				draw_rect(Rect2(p + Vector2(4, -2), Vector2(8, 5)), Color("6f8f4c"))
