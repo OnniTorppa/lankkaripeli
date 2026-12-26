@@ -117,7 +117,7 @@ static func give(unit: Unit, perks: Array, rng: RandomNumberGenerator, models: D
 ## who = tappanut vihollinen. Vanha nemesis pitää nimensä ja perkkinsä, mutta vaihtaa aseen.
 static func new_nemesis(who: Unit, gun: String, skulls: int, setting: String, victim: String, old: Dictionary = {}) -> Dictionary:
 	if who.unit_id == "nemesis" and not old.is_empty():
-		return old.merged({"gun": gun, "skulls": skulls, "victim": victim}, true)
+		return old.merged({"gun": gun, "skulls": skulls, "victim": victim, "perks": refit(old["perks"], gun)}, true)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var names := Rules.section("social")
@@ -125,6 +125,21 @@ static func new_nemesis(who: Unit, gun: String, skulls: int, setting: String, vi
 	perks = roll(rng, gun, true, int(Rules.section("settings")[setting]["cap"][clampi(skulls, 1, 5) - 1]) + 1, perks)
 	return {"name": "%s %s" % [names["men"][rng.randi_range(0, names["men"].size() - 1)], names["last_names"][rng.randi_range(0, names["last_names"].size() - 1)]],
 			"victim": victim, "gun": gun, "skulls": skulls, "perks": perks, "escapes": 0}
+
+
+## Aseen vaihtuessa sille sopimattomat perkit vaihtuvat sopiviin. Perkkien määrä pysyy samana, jos sopivia riittää.
+static func refit(perks: Array, gun: String) -> Array:
+	var all := Rules.section("perks")
+	var out: Array = []
+	for id: String in perks:
+		if usable(id, gun) and (need(id, gun) == "" or need(id, gun) in out):
+			out.append(id)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for kill: bool in [false, true]:
+		var of_kind := func(id: String) -> bool: return (all[id]["tree"] == "kill") == kill
+		out = roll(rng, gun, kill, perks.filter(of_kind).size() - out.filter(of_kind).size(), out)
+	return out
 
 
 ## Karkaaminen antaa yhden perkin lisää, enintään kolme kertaa.

@@ -16,7 +16,7 @@ const Voxels := preload("res://scripts/voxels.gd")
 const TEST_PATH := "res://data/test_map.txt"
 const KINDS: Array[String] = ["bandit_camp", "ghost_town", "ranch", "mine"]
 const NAMES := {"bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranch": "Karjatila", "mine": "Kaivos",
-	"black_street": "Musta katu", "iron_mine": "Rautakaivos", "treetops": "Latvaleiri", "smoke_gorge": "Savurotko", "silver_fort": "Hopealinnake", "farm": "Kotifarmi"}
+	"black_street": "Musta katu", "iron_mine": "Rautakaivos", "treetops": "Latvaleiri", "smoke_gorge": "Savurotko", "silver_fort": "Hopealinnake", "farm": "Kotifarmi", "train": "Juna"}
 ## Pomojen omat kentät: tyyppi -> pomon tunnus.
 const BOSS_KINDS := {"black_street": "jack", "iron_mine": "rautaleuka", "treetops": "tex", "smoke_gorge": "kalkkaro", "silver_fort": "hopea"}
 const ENEMIES := {"1": "boss_jack", "2": "boss_rautaleuka", "3": "boss_tex", "4": "boss_kalkkaro", "5": "boss_hopea",
@@ -40,7 +40,8 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		var biome: String = options.get("biome", "")
 		if biome == "":
 			biome = Biomes.ALL.keys()[rng.randi_range(0, Biomes.ALL.size() - 1)]
-		var builder := Builder.new(rng, biome)
+		var cars := 4 if int(options.get("difficulty", 1)) <= 3 else 5
+		var builder := Builder.new(rng, biome, Vector2i(cars * 13 + 5, 17) if kind == "train" else SIZE)
 		builder.map["objective"] = options.get("objective", "kill")
 		if BOSS_KINDS.has(kind):
 			builder.map["boss_unit"] = "boss_" + BOSS_KINDS[kind]
@@ -50,7 +51,8 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		builder.map["gang"] = options.get("gang", "")
 		if kind == "bandit_camp" and int(options.get("difficulty", 1)) >= int(Rules.section("alert")["bell_skulls"]):
 			builder.put_bell()
-		builder.put_extras(kind)
+		if kind != "train":
+			builder.put_extras(kind)
 		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill")) and _place_player(builder.map, rng):
 			builder.map["name"] = "%s, %s, kenttä %d" % [NAMES[kind], Biomes.of(biome)["name"].to_lower(), map_seed]
 			builder.map["attempts"] = attempt + 1
@@ -62,7 +64,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 ## Onko tehtävän kohteelle löytynyt paikka.
 static func _has_target(map: Dictionary) -> bool:
 	match map["objective"]:
-		"loot", "bank": return map.has("safe")
+		"loot", "bank", "train": return map.has("safe")
 		"info", "burn", "horse", "treasure", "wagon", "rescue", "hanging": return map.has("target")
 		"supplies": return map["supplies"].size() >= 2
 		"demolition": return map["supplies"].size() == 4
@@ -167,6 +169,7 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 	var spawns: Array = []
 	var layers: Array = map["layers"]
 	grid.size = size_of(map)
+	grid.deck = map.get("deck", {}).duplicate()
 	for level in layers.size():
 		for y in grid.size.y:
 			for x in grid.size.x:
@@ -281,8 +284,10 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 			edge.append(Vector3i(rng.randi_range(8, grid.size.x - 9), rng.randi_range(8, grid.size.y - 9), 0))
 		if map["objective"] == "guard":
 			edge.assign(map["rooms"])
+	if map.has("train"):
+		edge.assign([map["train"]["start"]])
 	# Pomojen kentillä korkealta näkee kauas, mutta pelaajan huomaa vasta läheltä.
-	var far := 20 if map.has("boss_unit") else 999
+	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
 	for i in 60:
 		var c := edge[rng.randi_range(0, edge.size() - 1)]
 		if not grid.is_free(c) or not cost.has(c) or not enemies.all(func(e: Array) -> bool:
@@ -335,6 +340,10 @@ class Builder:
 		map = {"layers": layers, "tones": {}, "signs": {}, "lights": [], "lanterns": [], "fires": [], "roads": {}, "rails": {}, "pens": [], "herds": [], "biome": biome_id}
 
 	func build(kind: String, objective: String) -> void:
+		if kind == "train":
+			_train()
+			map["rooms"] = []
+			return
 		match kind:
 			"bandit_camp": _camp()
 			"ghost_town": _ghost_town()
@@ -760,6 +769,77 @@ class Builder:
 				for d: Vector2i in [UP, DOWN]:
 					if get_at(Vector2i(x, y) + d) == "," and get_at(Vector2i(x, y) - d) != ",":
 						posts.append(Vector3i(x + d.x, y + d.y, 0))
+
+	## Juna: takasilta, vaunut ja viimeisenä veturin takana kassakaapin vaunu. Muualla ei ole lattiaa, joten sinne putoaa.
+	func _train() -> void:
+		var mid := size.y / 2
+		var cars := (size.x - 5) / 13
+		var deck := {}
+		var gaps: Array = []
+		var flat := rng.randi_range(1, cars - 2)   # avovaunu ilman kattoa
+		for x in [2, 3]:
+			for y in range(mid - 1, mid + 2):
+				deck[Vector2i(x, y)] = true
+				put(Vector2i(x, y), ",")
+		put(Vector2i(3, mid + 1), "H")
+		for i in cars:
+			var r := Rect2i(4 + i * 13, mid - 3, 12, 7)
+			var last := r.end - Vector2i.ONE
+			var tone := rng.randi_range(0, 4)
+			for x in range(r.position.x, r.end.x):
+				for y in range(r.position.y, r.end.y):
+					var c := Vector2i(x, y)
+					deck[c] = true
+					map["tones"][c] = tone
+					put(c, "W" if i != flat and (x in [r.position.x, last.x] or y in [r.position.y, last.y]) else ",")
+					if i != flat:
+						put(c, "=", 1)
+			put(Vector2i(r.position.x, mid), ",")
+			if i < cars - 1:
+				put(Vector2i(last.x, mid), ",")
+			var things := ["B", "B", "p", "O"]
+			if i == flat:
+				things = ["B", "B", "w", "p", "D"]
+			elif i == cars - 1:
+				things = ["B", "s"]
+				put(Vector2i(last.x - 2, mid), "S")
+				map["safe"] = Vector3i(last.x - 2, mid, 0)
+				posts.push_front(Vector3i(last.x - 3, mid, 0))
+			elif rng.randf() < 0.5:   # matkustajavaunu: ikkunat ja penkit
+				things = ["b"]
+				for x in range(r.position.x + 2, last.x, 2):
+					put(Vector2i(x, r.position.y), "I")
+					put(Vector2i(x, last.y), "I")
+			else:                     # tavaravaunu: liukuovet auki molemmilla sivuilla
+				for x in [r.position.x + 5, r.position.x + 6]:
+					put(Vector2i(x, r.position.y), ",")
+					put(Vector2i(x, last.y), ",")
+			for k in 4 if i == cars - 1 else 7:
+				var c := Vector2i(rng.randi_range(r.position.x + 1, last.x - 1), mid + pick([-2, -1, 1, 2]))
+				if get_at(c) == "," and not Vector3i(c.x, c.y, 0) in posts and [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)].all(func(d: Vector2i) -> bool: return get_at(c + d) != "S" and get_at(c + d) in [",", "W", "I"]):
+					put(c, pick(things))
+			map["lights"].append([Vector3(r.position.x + 6.0, 1.7, mid + 0.5), 5.0])
+			if i > 0:
+				for k in 6:
+					var c := Vector2i(rng.randi_range(r.position.x + 1, last.x - 1), mid + rng.randi_range(-2, 2))
+					if get_at(c) == ",":
+						post(c)
+				if i != flat:
+					for k in 2:
+						post(Vector2i(rng.randi_range(r.position.x + 1, last.x - 1), mid + rng.randi_range(-2, 2)), 1)
+			if i < cars - 1:
+				var gap := r.end.x
+				gaps.append(gap)
+				for y in range(mid - 1, mid + 2):
+					deck[Vector2i(gap, y)] = true
+				put(Vector2i(gap, mid - 1), "j")
+				put(Vector2i(gap, mid), ",")
+				put(Vector2i(gap, mid + 1), "H")
+				if i != flat and i + 1 != flat:
+					put(Vector2i(gap, mid), "=", 1)
+					map["tones"][Vector2i(gap, mid)] = 2
+		map["deck"] = deck
+		map["train"] = {"gaps": gaps, "mid": mid, "end": size.x - 1, "start": Vector3i(2, mid - 1, 0)}
 
 	## Kaksi kerrosta korkea kallio, jonka päällä voi kulkea.
 	func _mesa(r: Rect2i, ladder: bool) -> void:

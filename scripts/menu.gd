@@ -10,6 +10,8 @@ const Maps := preload("res://scripts/maps.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Scenario := preload("res://scripts/scenario.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
+const Sounds := preload("res://scripts/sounds.gd")
+const Daily := preload("res://scripts/daily.gd")
 
 static var _choice := {"one": "revolver", "one2": "revolver", "two": "shotgun", "melee": "", "tier": 0, "perks": [], "who": "aloittelija", "supplies": false, "pals": 0, "scene": Scenario.fresh(), "setting": "normal"}
 
@@ -17,6 +19,7 @@ var _root := Control.new()
 var _panel: Control
 var _setting := "normal"
 var _spin: Node3D
+var _sounds := Sounds.new()
 
 
 func _ready() -> void:
@@ -24,6 +27,8 @@ func _ready() -> void:
 	Battle.mission = {}
 	Battle.map_kind = ""
 	Battle.map_seed = 0
+	add_child(_sounds)
+	_sounds.loop("music")
 	_spin = Town.add_town_view(self, 18.3)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -55,9 +60,47 @@ func show_main() -> void:
 	if Campaign.has_save():
 		box.add_child(Ui.button("Jatka seikkailua", resume))
 	box.add_child(Ui.button("Uusi seikkailu", choose_mode))
+	box.add_child(Ui.button("Päivän haaste", choose_daily))
 	box.add_child(Ui.button("Harjoitus", choose_practice))
 	box.add_child(Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")))
+	box.add_child(Ui.row([Ui.button("Äänet: %s" % ("päällä" if Sounds.sounds else "pois"), _switch_sound.bind(false)), Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch_sound.bind(true))]))
 	box.add_child(Ui.button("Lopeta", func() -> void: get_tree().quit()))
+
+
+func _switch_sound(tune: bool) -> void:
+	if tune:
+		Sounds.music = not Sounds.music
+	else:
+		Sounds.sounds = not Sounds.sounds
+	_sounds.refresh()
+	show_main()
+
+
+## Sama hahmo, aseet, kenttä ja viholliset kaikille samana päivänä. Ei vaikuta omaan seikkailuun.
+func choose_daily() -> void:
+	var date := Daily.today()
+	var plan := Daily.setup(date)
+	var day := date.split("-")
+	var box := _open("Päivän haaste %d.%d." % [int(day[2]), int(day[1])], 760)
+	box.add_child(Ui.label("Kaikilla on tänään sama hahmo, aseet, kenttä ja viholliset. Oma seikkailusi ei muutu.", 18, Ui.PAPER, 700))
+	box.add_child(Ui.label("%s\n%s, %s, %d pääkalloa\n%s" % [Campaign.name_of(plan), Maps.NAMES[plan["kind"]], Maps.Biomes.of(plan["biome"])["name"].to_lower(), plan["difficulty"], Rules.section("objectives")[plan["objective"]]["text"]], 20, Ui.GOLD, 700))
+	box.add_child(Ui.label("Aseet: " + ", ".join((plan["weapons"] + [plan["melee"]]).map(func(id: String) -> String: return Rules.weapon(id)["name"])), 18, Ui.PAPER, 700))
+	var names: Array[String] = []
+	for id: String in plan["perks"]:
+		var title: String = Rules.section("perks")[id]["name"]
+		if not title in names:
+			names.append(title)
+	box.add_child(Ui.label("Perkit: " + ", ".join(names), 18, Ui.PAPER, 700))
+	box.add_child(Ui.button("Aloita", play_daily.bind(date)))
+	box.add_child(Ui.button("Takaisin", show_main))
+
+
+func play_daily(date: String) -> void:
+	Battle.mission = {}
+	Battle.practice = Daily.setup(date)
+	Battle.map_kind = Battle.practice["kind"]
+	Battle.map_seed = Battle.practice["seed"]
+	get_tree().change_scene_to_file("res://battle.tscn")
 
 
 func choose_mode() -> void:

@@ -52,6 +52,9 @@ func setup(size: Vector2i, hour: float, map: Dictionary) -> void:
 		_campfire(Vector3(fire.x + 0.5, 0, fire.y + 0.5))
 	var biome := Biomes.of(map["biome"])
 	_tint = biome["sun"]
+	if map.has("train"):   # train.gd piirtää maiseman
+		_show_hour(hour)
+		return
 	_scatter_tufts(size, map, biome["tufts"])
 	_water_tower(Vector3(-3.0, 0, 5.0))
 	_wagon(Vector3(size.x + 2.2, 0, 8.0))

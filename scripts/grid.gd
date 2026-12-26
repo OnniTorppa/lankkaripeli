@@ -19,6 +19,7 @@ var units: Dictionary = {}   # ruutu -> hahmo
 var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei anna suojaa
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
 var sight: Dictionary = {}   # näkyvyyden välimuisti
+var deck: Dictionary = {}    # junan lattia: Vector2i -> true. Tyhjä = maata on kaikkialla
 var _routes: Dictionary = {} # ruutu -> etäisyydet muualta
 
 
@@ -41,9 +42,11 @@ func in_bounds(c: Vector3i) -> bool:
 	return c.x >= 0 and c.y >= 0 and c.x < size.x and c.y < size.y
 
 
-## Onko ruudussa jotain, minkä päällä seistä.
+## Onko ruudussa jotain, minkä päällä seistä. Kerros -1 on radan varsi, jonne junasta pudotaan.
 func standable(c: Vector3i) -> bool:
-	return in_bounds(c) and (c.z == 0 or floors.has(c))
+	if c.z < 0:
+		return true
+	return in_bounds(c) and (floors.has(c) or (c.z == 0 and (deck.is_empty() or deck.has(Vector2i(c.x, c.y)))))
 
 
 func is_free(c: Vector3i) -> bool:
@@ -192,4 +195,4 @@ func _reaches(f: Vector3i, d: Vector3i, held: Dictionary) -> bool:
 
 
 func _passable(c: Vector3i, ignore_units: bool) -> bool:
-	return standable(c) and not props.has(c) and not blocked.has(c) and (ignore_units or not units.has(c))
+	return c.z >= 0 and standable(c) and not props.has(c) and not blocked.has(c) and (ignore_units or not units.has(c))

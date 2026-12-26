@@ -14,6 +14,8 @@ const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pals := preload("res://scripts/pals.gd")
+const Daily := preload("res://scripts/daily.gd")
+const Sounds := preload("res://scripts/sounds.gd")
 const Graveyard := preload("res://scripts/graveyard.gd")
 
 const SIM_SECONDS := 30
@@ -75,9 +77,13 @@ func _run() -> void:
 		"plots": await _test_plots()
 		"prologue": await _test_prologue()
 		"home": await _test_home()
+		"train": await _test_train()
+		"daily": await _test_daily()
+		"fixes": await _test_fixes()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
+		_ when part.begins_with("rail"): await _stress(int(part.trim_prefix("rail")))
 		_ when part.begins_with("stress"): await _stress(int(part.trim_prefix("stress")))
 		_: await _simulate(int(part.trim_prefix("sim").trim_prefix("hard")) * 1000)
 	print("TULOS %s: %s" % [part, "KAIKKI OK" if _failures == 0 else "%d VIRHETTÄ" % _failures])
@@ -229,7 +235,7 @@ func _test_maps(first_seed: int) -> void:
 			bad += 1
 			print("%s: kassakaapille ei pääse" % what)
 		seen[str(map["layers"])] = true
-	var goals: Array = Rules.section("objectives").keys()
+	var goals: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "prologue")   # kiinteä kenttä
 	for i in goals.size() + 5:
 		var goal: String = goals[i] if i < goals.size() else "boss"
 		var kind: String = Maps.BOSS_KINDS.keys()[i - goals.size()] if i >= goals.size() else Rules.section("objectives")[goal].get("kinds", Maps.KINDS)[0]
@@ -345,6 +351,7 @@ func _test_campaign() -> void:
 	s["money"] = 90
 	s["hp"] = 100
 	var mission: Dictionary = s["missions"][0]
+	mission.merge({"objective": "kill", "challenge": ""}, true)   # pankin suojelu antaisi lisäksi korkoa
 	Campaign.travel(mission)
 	Campaign.state = {}
 	_check(Campaign.resume() and Campaign.state["mission"]["place"] == mission["place"] and Campaign.max_hp() == 120, "tallennus latautuu samanlaisena")
@@ -2126,6 +2133,8 @@ func _stress(round_number: int) -> void:
 	var games := 0
 	var endings := {}
 	var goals: Array = Rules.section("objectives").keys()
+	if OS.get_cmdline_user_args()[0].begins_with("rail"):
+		goals = ["train"]   # vain junia
 	while Time.get_ticks_msec() < deadline:
 		var number := round_number * 1000 + games
 		dice.seed = number
@@ -3272,6 +3281,256 @@ func _test_prologue() -> void:
 
 
 ## Osa D: oma farmi, kaupungin muisti, jengin väijytys ja viimeinen laukaus.
+## Vihollinen junan päälle haluttuun ruutuun, muut kauas sivuun.
+func _one_foe(b: Node, c: Vector3i) -> Unit:
+	var foe: Unit = b.enemies[0]
+	_place(b, foe, c)
+	return foe
+
+
+func _test_train() -> void:
+	_test_paths()
+	var made := 0
+	var most := 0
+	for seed_value in range(1, 51):
+		var map := Maps.create("train", seed_value, {"objective": "train", "difficulty": 1 + seed_value % 5})
+		made += int(map.has("train"))
+		most = maxi(most, map.get("attempts", 99))
+	_check(made == 50, "juna syntyy joka siemenluvulla: %d / 50, enintään %d yritystä" % [made, most])
+	Engine.time_scale = 4.0
+	Rules.section("injury")["chance"] = 0.0
+	var b: Node = await _open_battle("train", "train", 7, {"difficulty": 3, "tnt": 3})
+	b.rng.seed = 5
+	var info: Dictionary = b._map["train"]
+	var mid: int = info["mid"]
+	_check(b._safe != b.NO_CELL and b._safe.x > info["gaps"][-1], "kassakaappi on viimeisessä vaunussa")
+	_check(not b.grid.standable(Vector3i(8, mid - 5, 0)) and b.grid.standable(Vector3i(8, mid, 0)) and not b.grid.is_free(Vector3i(8, mid - 5, -1)), "junan vieressä ei ole lattiaa")
+	_check(b.grid.flood(b.player.cell, 999.0, true, true)["cost"].keys().all(func(c: Vector3i) -> bool: return c.z >= 0 and (c.z > 0 or b.grid.deck.has(Vector2i(c.x, c.y)))), "reitit pysyvät junassa")
+	await _shot("150_juna")
+	b._rig._distance = 24.0
+	b._rig.focus(Vector3(30, 0, mid))
+	await _wait(1.5)
+	await _shot("151_juna_kaukaa")
+	b._rig.focus(Vector3(b.grid.size.x - 2, 0, mid))
+	await _wait(1.5)
+	await _shot("152_veturi")
+
+	# Työntö katolta: vihollinen karkaa, ei tappoa
+	var before: int = b.enemies.size()
+	_place(b, b.player, Vector3i(8, mid - 2, 1))
+	var foe := _one_foe(b, Vector3i(8, mid - 3, 1))
+	_check(b._shoves_off(foe, 1) and b._shove_note(foe, 1) != "", "putoamisesta varoitetaan ennen iskua")
+	b._push(foe, b.player.cell, 2)
+	_check(b.enemies.size() == before - 1 and b._kills == 0 and foe.hp == 0 and b._bags.is_empty() and b.state != b.State.OVER, "pudonnut vihollinen karkaa ilman tappoa ja saalista")
+	_check(b._can_lie(), "katolla pääsee maihin ilman perkkiä")
+
+	# Katon läpi putoaminen ei ole junasta putoaminen
+	foe = _one_foe(b, Vector3i(10, mid, 1))
+	b._shed(b.grid.floors[foe.cell])
+	b.grid.floors.erase(foe.cell)
+	b._settle()
+	_check(foe.cell.z == 0 and foe in b.enemies, "katon läpi pudotaan vaunuun")
+
+	# Tunneli
+	Rules.section("train")["duck"] = 0.0
+	_place(b, foe, Vector3i(12, mid, 1))
+	b.player.set_prone(true)
+	b.turn_number = 5
+	_check(b._tunnel_due(), "tunneli joka viides vuoro")
+	b._pass_tunnel()
+	await _wait(0.35)
+	await _shot("153_tunneli")
+	await _wait(1.2)
+	_check(foe.hp == 0 and b.state != b.State.OVER and b.player.cell.z == 1, "tunneli pudottaa seisovan, ei makaavaa")
+	Rules.section("train")["duck"] = 0.75
+	b.player.set_prone(false)
+	b.turn_number = 6
+
+	# Vaunun irrotus
+	var gap: int = info["gaps"][0]
+	_place(b, b.player, Vector3i(gap + 1, mid, 0))
+	var pal: Unit = b._add_friend("companion", Vector3i(gap - 3, mid, 0), b.FRIEND_LOOKS["deputy"])
+	b.player.actions = 2
+	b._enter_player_state()
+	_check(b._action_here() == "uncouple", "kytkimen voi irrottaa vierestä")
+	b.act()
+	await _wait(0.1)
+	_check(b._start == Vector3i(gap + 1, mid, 0) and not b.grid.standable(Vector3i(gap, mid, 0)) and not pal in b.friends and b.state != b.State.OVER, "takavaunut irtoavat, peräpaikka siirtyy")
+	_check(not b._is_exit(b.player.cell), "hevonen ehtii uuteen perään vasta myöhemmin")
+	await _wait(0.6)
+	await _shot("154_irrotus")
+	b.turn_number = 9
+	_check(b._is_exit(b.player.cell), "sitten perältä pääsee pois")
+	b.turn_number = 6
+	gap = info["gaps"][1]
+	_place(b, b.player, Vector3i(gap + 5, mid, 0))
+	b.explode(Vector3i(gap, mid, 0))
+	_check(not b.grid.deck.has(Vector2i(gap, mid)) and b.grid.deck.has(Vector2i(gap + 1, mid)) and b.state != b.State.OVER, "TNT katkaisee kytkimen")
+	_check(b.grid.props.has(b._safe), "kassakaapin vaunu pysyy junassa")
+
+	# Pelaaja putoaa: epäonnistuminen mutta hengissä
+	_place(b, b.player, Vector3i(gap + 1, mid, 1) if b.grid.floors.has(Vector3i(gap + 1, mid, 1)) else Vector3i(gap + 1, mid, 0))
+	b._off_train(b.player, "putosi junasta")
+	_check(b.state == b.State.OVER and b.player.hp > 0 and b._fail_title == "Putosit junasta", "putoaminen epäonnistaa tehtävän, hahmo jää henkiin")
+	await _wait(0.6)
+	await _shot("155_putosit")
+
+	# Koko ryöstö: kaappi auki, saalis ja paluu perään
+	b = await _open_battle("train", "train", 12, {"difficulty": 1, "setting": "normal"})
+	for enemy: Unit in b.enemies.duplicate():
+		b._off_train(enemy, "putosi junasta")
+	_check(b._has_code, "koodin kantajan putoaminen ei jumita tehtävää")
+	_place(b, b.player, b._safe + Vector3i(-1, 0, 0))
+	b._enter_player_state()
+	b.act()
+	await _wait(0.6)
+	_place(b, b.player, b._start)
+	b._check_over()
+	_check(b._looted and b.state == b.State.OVER, "saalis junan perään voittaa")
+
+
+## Testaajan löytämät viat osista A-C.
+func _test_fixes() -> void:
+	_test_paths()
+	Engine.time_scale = 4.0
+	Rules.section("injury")["chance"] = 0.0
+	# Yksi räjähdys tappaa pelaajan ja suojeltavan: tulos on kuolema.
+	var b: Node = await _open_battle("ranch", "person", 3)
+	for foe: Unit in b.enemies.duplicate():
+		if foe != b.enemies[0]:
+			b.enemies.erase(foe)
+			b.grid.units.erase(foe.cell)
+	b._ward.hp = 1
+	b.player.hp = 1
+	b._begin_batch()
+	b._blame(b.enemies[0], "shotgun")
+	b._hurt(b._ward, 50)
+	_check(b.state != b.State.OVER, "loppu ei ratkea kesken osumien")
+	b._hurt(b.player, 50)
+	b._attacker = null
+	b._end_batch()
+	_check(b.state == b.State.OVER and b._death["killer"].contains(b.enemies[0].display_name), "kuolema voittaa epäonnistumisen, tappaja muistetaan: %s" % b._death["killer"])
+
+	# Haulikko tappaa pomon ja toisen: molemmat tapot lasketaan.
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	b = await _open_battle("test", "kill", 4, {"weapons": ["revolver", "shotgun"], "plain": true})
+	while b.enemies.size() > 2:
+		var extra: Unit = b.enemies.pop_back()
+		b.grid.units.erase(extra.cell)
+	var spot := Vector3i.ZERO
+	for x in range(3, b.grid.size.x - 5):
+		for y in range(2, b.grid.size.y - 2):
+			if spot == Vector3i.ZERO and range(4).all(func(i: int) -> bool: return b.grid.is_free(Vector3i(x + i, y, 0))) and b.grid.is_free(Vector3i(x + 2, y + 1, 0)):
+				spot = Vector3i(x, y, 0)
+	_place(b, b.player, spot)
+	_place(b, b.enemies[0], spot + Vector3i(2, 0, 0))
+	_place(b, b.enemies[1], spot + Vector3i(2, 1, 0))
+	for foe: Unit in b.enemies:
+		foe.hp = 1
+	await b._fire_shotgun(b.player, "shotgun", spot + Vector3i(2, 0, 0), 2, b.enemies.duplicate())
+	_check(b._kills == 2 and b.state == b.State.OVER, "haulikon molemmat tapot lasketaan: %d" % b._kills)
+
+	# Nemesiksen perkit vaihtuvat aseen mukana.
+	var dice := RandomNumberGenerator.new()
+	var fits := true
+	for i in 40:
+		dice.seed = i
+		var perks := Foes.roll(dice, "revolver", true, 6, Foes.roll(dice, "revolver", false, 5))
+		var fresh := Foes.refit(perks, "shotgun")
+		fits = fits and fresh.size() == perks.size() and fresh.all(func(id: String) -> bool: return Foes.usable(id, "shotgun"))
+	_check(fits, "nemesiksen perkit sopivat uuteen aseeseen")
+
+	# Ansalanka partion reitillä ja saapumisruudussa.
+	b = await _open_battle("ranch", "ambush", 5, {"tnt": 0})
+	var boxes: Array = b._waiting.duplicate()
+	b._throw_item(b.player, b._entry, "tnt", -1)
+	await _until(func() -> bool: return not b.tnt_list.is_empty())
+	print("lanka paikallaan: ", b.tnt_list.size(), " väijyjiä ", b._waiting.size(), " vuoro ", b.turn_number, " tila ", b.state)
+	b._loan_used = 0
+	b.turn_number = 9
+	b._arrive()
+	await _wait(1.0)
+	_check(b.tnt_list.is_empty() and boxes.any(func(u: Unit) -> bool: return u.hp < u.max_hp), "lanka saapumisruudussa räjähtää: lankoja %s, tulijat %s, sisään %s" % [b.tnt_list.map(func(t: Dictionary) -> Array: return [t["cell"], t["wire"]]), boxes.map(func(u: Unit) -> Array: return [u.cell, u.hp, u.max_hp]), b._entry])
+	b = await _open_battle("ranch", "kill", 6)
+	var walker: Unit = b.enemies[0]
+	var road: Array[Vector3i] = b._path_towards(walker, b.grid.nearest_free(walker.cell + Vector3i(4, 0, 0)), 8.0)
+	var middle: Vector3i = road[road.size() / 2]
+	b.tnt_list.append({"cell": middle, "turns": 0, "node": Node3D.new(), "owner": b.player, "kind": "tnt", "wire": true})
+	_check(b._stop_at_wire(walker, road).size() < road.size(), "partio pysähtyy lankaan kesken matkan")
+	b.tnt_list[0]["node"].free()
+	b.tnt_list.clear()
+
+	# Saarrettu nemesis taistelee.
+	var held: Unit = b.enemies[0]
+	for d: Vector3i in Grid.DIRS:
+		if not b.grid.units.has(held.cell + d):
+			b.grid.blocked[held.cell + d] = "Este"
+	b.grid.changed()
+	_check(not await b._slip_away(held), "saarrettu nemesis ei jää seisomaan")
+
+	# Laina kuluu ennen omia.
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["tnt"] = 3
+	for used: Array in [[0, 3], [2, 3], [3, 3], [5, 1]]:
+		Campaign.state["tnt"] = 3
+		var plan: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+		plan.merge({"objective": "demolition", "kind": "mine", "difficulty": 1, "series": "", "challenge": ""}, true)
+		Battle.mission = Campaign.travel(plan)
+		change_scene_to_file("res://battle.tscn")
+		await process_frame
+		await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+		b = current_scene
+		b.player.tnt -= used[0]
+		b._loan_used = used[0]
+		b._finish("flee")
+		_check(Campaign.number("tnt") == used[1], "laina kuluu ensin: käytetty %d, jää %d" % [used[0], Campaign.number("tnt")])
+
+	# Kaupungin nimet esitellään vain kerran, vaikka peli suljettaisiin heti.
+	Campaign.state["town_seen"] = false
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _wait(0.6)
+	_check(Campaign.resume() and Campaign.state["town_seen"], "kaupungin esittely tallentuu")
+
+
+func _test_daily() -> void:
+	_test_paths()
+	Engine.time_scale = 4.0
+	var one := Daily.setup("2026-12-26")
+	_check(JSON.stringify(one) == JSON.stringify(Daily.setup("2026-12-26")), "sama päivä, sama haaste")
+	_check(JSON.stringify(one) != JSON.stringify(Daily.setup("2026-12-27")), "eri päivä, eri haaste")
+	var goals := {}
+	for i in range(1, 29):
+		var plan := Daily.setup("2027-02-%02d" % i)
+		goals[plan["objective"]] = true
+		var map := Maps.create(plan["kind"], plan["seed"], {"objective": plan["objective"], "biome": plan["biome"], "difficulty": plan["difficulty"]})
+		if not map.has("attempts"):
+			_check(false, "päivän %d kenttä puuttuu" % i)
+	_check(goals.size() >= 8, "haasteet vaihtelevat: %d tehtävätyyppiä" % goals.size())
+	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "Länkkäripeli, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
+	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "whistle", "wind", "train", "music"]:
+		if not Sounds.file(id) is AudioStreamWAV or Sounds.file(id).get_length() < 0.05:
+			_check(false, "ääni puuttuu: " + id)
+	_check(["revolver", "pistol", "sawnoff", "shotgun", "rifle", "elephant", "bow"].map(func(id: String) -> String: return Sounds.of_weapon(id)) == ["revolver", "pistol", "shotgun", "shotgun", "rifle", "elephant", "bow"], "jokaisella aseella on oma äänensä")
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.8)
+	await _shot("160_valikko")
+	current_scene.choose_daily()
+	await _wait(0.2)
+	await _shot("161_haaste")
+	current_scene.play_daily("2026-12-26")
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b: Node = current_scene
+	var cells := JSON.stringify(b.enemies.map(func(e: Unit) -> Array: return [str(e.cell), e.unit_id, e.max_hp, e.weapons, e.perks]))
+	b._finish("win")
+	await _wait(0.5)
+	await _shot("162_tulos")
+	b.restart(true)
+	await _wait(0.6)
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	_check(cells == JSON.stringify(current_scene.enemies.map(func(e: Unit) -> Array: return [str(e.cell), e.unit_id, e.max_hp, e.weapons, e.perks])), "uudelleen yrittäessä viholliset ovat samat")
+
+
 func _test_home() -> void:
 	_test_paths()
 	Engine.time_scale = 4.0

@@ -2,6 +2,7 @@ extends Node3D
 ## Kotikaupunki. Klikkaa paikkaa, niin pyssymies kävelee sinne ja paikan näkymä aukeaa.
 
 const Rules := preload("res://scripts/rules.gd")
+const Sounds := preload("res://scripts/sounds.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Unit := preload("res://scripts/unit.gd")
@@ -73,6 +74,9 @@ static func _build(parent: Node3D, map: Dictionary, grid: Grid, hour: float) -> 
 
 
 func _ready() -> void:
+	var sounds := Sounds.new()
+	add_child(sounds)
+	sounds.loop("music")
 	Battle.mission = {}
 	_map = Maps.home_town()
 	var start: Vector3i = Maps.fill(_map, _grid)[0][1]
@@ -103,6 +107,8 @@ func _ready() -> void:
 		_boxes[id] = _box_of(_map["buildings"][id])
 	if not Campaign.state.get("town_seen", true):
 		_intro = 3.0
+		Campaign.state["town_seen"] = true
+		Campaign.save()   # nimet esitellään vain kerran
 	Campaign.state["town_seen"] = true
 	_status.position = Vector2(24, 20)
 	_root.add_child(_status)

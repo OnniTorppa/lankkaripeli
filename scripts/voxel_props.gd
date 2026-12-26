@@ -3,7 +3,7 @@ extends RefCounted
 
 const Voxels := preload("res://scripts/voxels.gd")
 const N := Voxels.N
-const KINDS := "COVMDSUJXZwfbsckpvntgN-lrx"
+const KINDS := "COVMDSUJXZwfbsckpvntgN-lrxj"
 
 const WOOD := Color("8a6440")
 const DARK := Color("5f4028")
@@ -25,6 +25,11 @@ static func build(kind: String, rng: RandomNumberGenerator, letter: String, link
 		"O": _hay(v)
 		"V": _cart(v)
 		"M": _mine_cart(v)
+		"j":   # vaunujen välinen kytkin
+			_box(v, Vector3i(0, 0, 4), Vector3i(12, 3, 4), IRON)
+			_box(v, Vector3i(4, 0, 2), Vector3i(4, 6, 8), STEEL.darkened(0.2))
+			_box(v, Vector3i(5, 6, 5), Vector3i(2, 5, 2), IRON)
+			_box(v, Vector3i(4, 11, 4), Vector3i(4, 1, 4), Color("b8402c"))
 		"D": _keg(v)
 		"S": _safe(v)
 		"U": _dead_tree(v, rng)

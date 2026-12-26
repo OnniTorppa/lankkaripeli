@@ -1,6 +1,8 @@
 extends Node3D
 ## Yksi hahmo taistelukentällä: tila, aseet ja animaatiot.
 
+signal stepped
+
 const Rules := preload("res://scripts/rules.gd")
 const Prop := preload("res://scripts/prop.gd")
 const Voxels := preload("res://scripts/voxels.gd")
@@ -705,6 +707,7 @@ func walk(path: Array[Vector3i], ladders: Dictionary = {}) -> void:
 			await _jump(next)
 		else:
 			var time := STEP_TIME * (cell_to_world(next) - cell_to_world(from)).length()
+			stepped.emit()
 			face(next)
 			cell = next
 			var tween := create_tween()
