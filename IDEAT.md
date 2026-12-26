@@ -4,6 +4,8 @@ Kehityssessio toteuttaa vain kohdan "Hyväksytyt" ideat. Kaikki alla olevat kuul
 
 ## Toteutuksen tila
 Kehityssession ilmoituksen mukaan (26.12.2026).
+- **Kohta 67** hyväksyttiin 27.12.2026 ja on kehityssession mukaan koodattu. Koko testisarja ajetaan ennen julkaisua.
+- **Vihollisen Mestariase (kohta 29)** toimii kehityssession testin mukaan. Jos vihollisella on myös Kaksi asetta, toinen ase on kopio parannetusta aseesta (toteutuksen valinta, ei käyttäjän päätös). Saaliiksi jää yksi ase.
 - **Kohdat 39-66** hyväksyttiin 26.12.2026, ja käyttäjä pyysi aloittamaan ne. Kaikki tehdään kerralla ilman taukoja käyttäjän testausta varten, ja testaajasessio testaa valmiit osat. Ideointisession ehdottama järjestys:
   - Osa A, pieni ja kiireellisin: 46 TNT:n tähtäys, 39 loivempi alku, 40 hevosen vihellys, 50 F1 ja nopeutus, 55 vihollisten perkit
   - Osa B, viholliset ja hiipiminen: 47 puoskari, 45 jengien tyylit, 48 vartiokierrokset, 49 ruumiit, 44 hälytyskello, 42 nemesis
@@ -349,6 +351,7 @@ Säännöt:
 - Prosenttilisät lasketaan yhteen perkkien kanssa, ei kerrota keskenään (esim. perkit +15 % ja ase +25 % = +40 %).
 - Pomon tier III -aseessa on lisäksi oma erikoisominaisuus.
 - Vihollisella on tier I -ase: 1 pääkallo 0 %, 2 5 %, 3 10 %, 4 15 %, 5 20 %. Kaatuneen aseen voi kerätä.
+- **Vihollisen aseperkit** (käyttäjän päätös 27.12.2026): Mestariase antaa viholliselle tier II -aseen. Asemuutokset antaa tier I -aseen. Parannukset arvotaan normaalisti. Aseen voi kerätä kaatuneelta kuten muutkin. Tämä on ainoa tapa, jolla tavallinen vihollinen saa tier II -aseen (nemesis on eri asia, kohta 42).
 - Asekaupan jokaisen aseen tier arvotaan: 0 70 %, I 25 %, II 5 %. Aarretehtävästä saa aina tier II -aseen.
 - Tier 0 -hinnat: revolveri 100 $, haulikko 150 $, puukko 40 $, machete 60 $, kirves 80 $, hakku 80 $, jousi 100 $, sahattu haulikko 120 $, pistooli 150 $, kivääri 200 $, norsupyssy 300 $. Myydessä saa kolmasosan.
 - Poista kaupan Tähtäinkiikari ja Hiottu piippu, koska parannukset tekevät saman.
@@ -576,6 +579,22 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 - Uuden seikkailun hahmolla on aseina vain tier 0 -revolveri ja yksi tier 0 -puukko. Ei haulikkoa eikä TNT:tä (ennen haulikko ja 3 TNT:tä).
 - Oletuksia: 1 side ja 60 $ säilyvät, koska ne eivät ole aseita. Prologissa (kohta 41) saa TNT:n lainaksi opettelua varten, mutta se ei jää varusteisiin. Harjoitustila ja vanhat tallennukset eivät muutu.
 - Kahden käden aseen paikka on alussa tyhjä.
+
+### 67. Liittolaisen tappaminen
+- Jokainen farmari tai apulaissheriffi, jonka pelaaja itse tappaa, vähentää tehtävän palkkiota 25 % alkuperäisestä. Neljä tai useampi vie koko palkkion, mutta palkkio ei mene alle nollan.
+- Vihollisten tappamat liittolaiset eivät vähennä palkkiota.
+- Liittolaisen tappamisesta ei saa tappopisteitä, loottia, rahaa eikä XP:tä (näin jo pelissä).
+- Oletuksia: vähennys lasketaan ennen haasteen +50 % lisää. XP ei vähene. Pelaajan TNT:n, tulen ja romahduksen tapot lasketaan pelaajan tekemiksi. Peli kertoo vähennyksestä heti ja loppuyhteenvedossa. Palkattuun toveriin sääntö ei vaikuta, koska hänen menettämisensä on jo rangaistus.
+
+
+### 68. Hyökkäysraja, Pimeä kauppa ja laukaus sumusta
+Käyttäjä hyväksyi nämä tulkinnat 27.12.2026.
+- **Hyökkäysraja:** pelaaja voi hyökätä 2 kertaa vuorossa ja tavallinen vihollinen kerran. Raja laskee hyökkäyksiä, ei luoteja: Fanhammer, macheten kaksoislyönti ja kahden aseen yhteislaukaus ovat yksi hyökkäys. Perkkien Seuraava! ja Slamfire ilmaiset laukaukset eivät kuluta rajaa. Juoksu-ammunta säästää toiminnon mutta kuluttaa rajaa.
+  - Oletus: laukaukset ja lyönnit kuluttavat rajaa, heitettävät räjähteet ja savu eivät.
+- **Pimeä kauppa:** pelin nykyinen versio jää: takahuoneessa on harvinaisia varusteita ja aina yksi tier II -ase. Asekaupan todennäköisyydet (70/25/5) eivät muutu.
+- **Laukaus sumusta:** tavallinen vihollinen ei näe eikä ammu kauempaa kuin 14 ruudusta, koska laukaus kuuluu sinne asti. Vain Tex voi ampua täysin piilosta. Ei koske pelaajaa.
+  - Oletus: hiekkamyrskyssä laukaus kuuluu vain 7 ruutua, joten silloin raja on 7.
+
 ## Harkinnassa
 
 Ei avoimia ideoita.

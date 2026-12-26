@@ -754,6 +754,10 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["loot"]["guns"] = out["loot"].get("guns", []) + [prize]
 	elif result["outcome"] == "win":
 		out["money"] = reward_of(mission)
+		var cut := mini(int(out["money"]), roundi(int(out["money"]) * int(result.get("betrayed", 0)) * float(Rules.section("missions")["innocent_cut"])))
+		if cut > 0:
+			out["betrayed"] = cut
+			out["money"] -= cut
 		if result.get("challenge", false):
 			out["challenge"] = roundi(int(out["money"]) * float(Rules.section("challenge")["bonus"]))
 			out["money"] += out["challenge"]

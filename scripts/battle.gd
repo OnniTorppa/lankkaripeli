@@ -202,6 +202,9 @@ var _lost_pals: Array = []
 var _ransom := 0                 # antautuneista saadut rahat
 var _shades := Shades.new()
 var _kills := 0          # pelaajan omat
+var _betrayed := 0       # pelaajan itse tappamat farmarit ja apulaissheriffit
+var _culprit: Unit       # kenen teosta tämä vaurio lopulta johtuu, myös romahduksessa ja putoamisessa
+var _cut_by := {}        # kuka aiheutti verenvuodon tai myrkytyksen
 var _team_kills := 0     # toverien ja liittolaisten: vain XP:tä
 var _flee_asked := false
 var _whistled := false           # hevosen voi kutsua kerran tehtävässä
@@ -1446,7 +1449,7 @@ func _finish(outcome: String) -> void:
 		var items := player.items.duplicate()
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var gained := Campaign.finish({"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true), "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var gained := Campaign.finish({"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true), "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "betrayed": _betrayed, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()})
 		if outcome == "death":
 			_show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") if ironman else (_death["killer"] + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
@@ -1455,6 +1458,8 @@ func _finish(outcome: String) -> void:
 			var text := "Palkkio %d $\nKokemus %d XP" % [gained["money"], gained["xp"]]
 			if gained.has("interest"):
 				text = "Pankki kiittää: +%d $ korkoa\n" % gained["interest"] + text
+			if gained.has("betrayed"):
+				text = "Tapoit %s: -%d $\n" % ["liittolaisen" if _betrayed == 1 else "%d liittolaista" % _betrayed, gained["betrayed"]] + text
 			if gained.has("challenge"):
 				text = "Haaste onnistui: +%d $\n" % gained["challenge"] + text
 			if _slipped:
@@ -3105,6 +3110,10 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 		if not burned and fires.any(func(fire: Dictionary) -> bool: return next in fire["cells"]):
 			burned = true
 			_blame(null, "fire")
+			_culprit = null
+			for fire: Dictionary in fires:
+				if next in fire["cells"] and is_instance_valid(fire["owner"]):
+					_culprit = fire["owner"]
 			_hurt(unit, Combat.roll(rng, Rules.weapon("fire")["damage"]))
 		if unit.hp > 0 and await _check_wires(unit):
 			return   # ansa pysäyttää liikkeen
@@ -3164,7 +3173,7 @@ func _roll_hit(shooter: Unit, target: Unit, info: Dictionary, headshot := false)
 	var hit: bool = die >= info["needed"]
 	if shooter == player:
 		tally["shots"] += 1
-		if hit:
+		if hit and target.side == 1:
 			tally["hits"] += 1
 			tally["heads"] += int(headshot)
 			tally["longest"] = maxi(tally["longest"], Combat.distance(shooter.cell, target.cell))
@@ -3191,6 +3200,8 @@ func _land(shooter: Unit, target: Unit, id: String, info: Dictionary, stats: Dic
 
 
 func _blame(who: Unit, what: String) -> void:
+	if who != null:
+		_culprit = who   # romahdus ja putoaminen eivät vaihda syyllistä
 	_attacker = who
 	_weapon_used = what
 
@@ -3420,6 +3431,7 @@ func _melee_effects(attacker: Unit, target: Unit, id: String, how: String) -> vo
 		return
 	if how == "kick":
 		_push(target, attacker.cell, int(Rules.section("melee")["kick_push"]))
+	_cut_by[target] = attacker
 	if Rules.mods(id).has("venom"):
 		target.poison = int(Rules.section("unique")["venom_turns"])
 		_effects.text(target.position + Vector3(0, 1.2, 0), "Myrkytys", Color("90e050"))
@@ -3482,7 +3494,8 @@ func _bleed() -> void:
 			if unit.hp <= 0 or int(unit.get(part[0])) <= 0 or state == State.OVER:
 				continue
 			unit.set(part[0], int(unit.get(part[0])) - 1)
-			_blame(player if unit.side == 1 else _boss, "machete")
+			_culprit = null
+			_blame(player if unit.side == 1 else _cut_by.get(unit, _boss), "machete")
 			_say(unit, part[1])
 			_hurt(unit, part[2])
 			await _beat(unit, 0.3)
@@ -3616,7 +3629,7 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 		amount = unit.hp - 1
 		_effects.text(unit.position + Vector3(0, 0.9, 0), "Viimeinen hengähdys!", Color("ffd040"))
 		_hud.add_log("%s: viimeinen hengähdys" % unit.display_name)
-	if unit != player and _attacker == player:
+	if unit.side == 1 and _attacker == player:
 		tally["hardest"] = maxi(tally["hardest"], amount)
 	unit.take_damage(amount)
 	if _attacker != null and is_instance_valid(_attacker) and _attacker != unit:
@@ -3643,6 +3656,8 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	for other: Unit in enemies + friends:
 		if other.aiming == unit:
 			_stop_aiming(other)
+	if unit.unit_id in Rules.section("missions")["innocent"] and _culprit == player:
+		_betray(unit)
 	if unit.side == 1:
 		_count_kill()
 		var cause := Rules.base(_weapon_used)
@@ -3675,6 +3690,16 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 
 
 ## Etsintäkuulutettu jää maahan makaamaan, kunnes pelaaja ottaa hänet mukaan.
+## Pelaaja tappoi farmarin tai apulaissheriffin: palkkio pienenee.
+func _betray(unit: Unit) -> void:
+	_betrayed += 1
+	if mission.is_empty():
+		return
+	var left := maxi(0, 100 - roundi(_betrayed * float(Rules.section("missions")["innocent_cut"]) * 100.0))
+	_effects.text(unit.position + Vector3(0, 0.9, 0), "Palkkio pienenee!", Color("ff5040"))
+	_hud.add_log("Tapoit liittolaisen! Palkkiosta jäljellä %d %%" % left)
+
+
 func _count_kill() -> void:
 	if _attacker == null or _attacker == player:
 		_kills += 1
@@ -3848,6 +3873,7 @@ func _settle() -> void:
 		explode(_kegs.pop_back(), "keg")
 	_end_batch()
 	_attacker = null
+	_culprit = null
 
 
 func _shed(prop: Prop) -> void:
@@ -4053,6 +4079,8 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	var blast := id if data.has("blast_diameter") else "tnt"
 	if center.z == 0 and id != "nail" and _train == null:
 		_ground.crater(Vector2i(center.x, center.y), Rules.section("weapons")["tnt"]["blast_diameter"] / 2.0)
+	if id != "keg":
+		_culprit = null   # tynnyristä vastaa se, joka sen räjäytti
 	_blame(owner, id)
 	# Suojat katsotaan ennen kuin räjähdys tuhoaa ne.
 	var hits: Array = []

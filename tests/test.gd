@@ -33,7 +33,7 @@ func _initialize() -> void:
 ## Lopettaa jumiin jääneen testin, esim. skriptivirheen jälkeen.
 func _watchdog() -> void:
 	# Kaikki tehtävätyypit peräkkäin vievät kuormitetulla koneella yli minuutin.
-	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "guards"] else 70.0, true, false, true).timeout
+	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards"] else 70.0, true, false, true).timeout
 	print("VIRHE aikakatkaisu")
 	quit(1)
 
@@ -80,6 +80,7 @@ func _run() -> void:
 		"train": await _test_train()
 		"daily": await _test_daily()
 		"fixes": await _test_fixes()
+		"betray": await _test_betray()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
@@ -3399,6 +3400,104 @@ func _test_train() -> void:
 	_place(b, b.player, b._start)
 	b._check_over()
 	_check(b._looted and b.state == b.State.OVER, "saalis junan perään voittaa")
+
+
+## Mestariase-perkki antaa viholliselle tier II -aseen, ja juuri se jää saaliiksi.
+func _test_master() -> void:
+	var b: Node = await _open_battle("ranch", "kill", 61, {"difficulty": 5})
+	var luck := RandomNumberGenerator.new()
+	for perks: Array in [["muutos", "mestari"], ["muutos", "mestari", "kaksi"]]:
+		var foe: Unit = b.enemies[0]
+		foe.data = foe.data.duplicate()
+		foe.data["perks"] = perks.duplicate()
+		foe.data.erase("guns")
+		var good := 0
+		var both := 0
+		for i in 30:
+			luck.seed = i
+			foe.arm(["revolver"], "", [], Voxels.guns())
+			Foes.prepare(foe, "easy", 1, luck, Voxels.guns())
+			b._bags.clear()
+			b._drop_loot(foe)
+			var bag: Array = b._bags[0]["loot"].get("guns", []) if not b._bags.is_empty() else []
+			good += int(Rules.tier(foe.weapons[0]) == 2 and bag == [foe.weapons[0].get_slice(":", 0)])
+			both += int(foe.weapons.size() == 2 and Rules.tier(foe.weapons[1]) == 2)
+		_check(good == 30, "Mestariase: tier II kädessä ja saaliina %d / 30, perkit %s, toinenkin tier II %d" % [good, perks, both])
+
+
+## Kohta 67: itse tapettu farmari tai apulaissheriffi pienentää palkkiota.
+func _test_betray() -> void:
+	_test_paths()
+	Engine.time_scale = 4.0
+	Rules.section("injury")["chance"] = 0.0
+	await _test_master()
+	for plan: Array in [[0, false], [1, false], [2, true], [3, false], [5, true]]:
+		Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+		var goal: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+		goal.merge({"objective": "farmers", "kind": "ranch", "difficulty": 1, "series": "", "challenge": "", "reward": 200}, true)
+		Campaign.travel(goal)
+		var out := Campaign.finish({"outcome": "win", "kills": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "healed": 0, "injuries": [], "betrayed": plan[0], "challenge": plan[1]})
+		var base := maxi(0, 200 - 50 * int(plan[0]))
+		_check(out["money"] - int(out.get("interest", 0)) == base + (base / 2 if plan[1] else 0) and out["xp"] == 40, "%d tapettua, haaste %s: palkkio %d" % [plan[0], plan[1], out["money"]])
+
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var job: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+	job.merge({"objective": "farmers", "kind": "ranch", "difficulty": 1, "series": "", "challenge": "", "reward": 200}, true)
+	Battle.mission = Campaign.travel(job)
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b: Node = current_scene
+	while b.friends.size() < 9:
+		b._add_friend("farmer", b.grid.nearest_free(b.player.cell))
+	var pals: Array = b.friends.duplicate()
+	var xp: int = b._kills
+	# Vihollinen tappaa: ei vähennystä, vaikka pelaaja toimi juuri ennen
+	b._blame(b.player, "revolver")
+	b._settle()
+	b._blame(b.enemies[0], "revolver")
+	b._hurt(pals[0], 999)
+	b._settle()
+	_check(b._betrayed == 0 and pals[0].hp == 0, "vihollisen tappama farmari ei vähennä palkkiota")
+	b._blame(null, "debris")
+	b._hurt(pals[1], 999)
+	_check(b._betrayed == 0, "tapaturma ei ole pelaajan syytä")
+	b._blame(b.player, "shotgun")
+	b._hurt(pals[2], 999)
+	b._settle()
+	_check(b._betrayed == 1 and b._kills == xp and b.tally["hardest"] == 0, "pelaajan tappo lasketaan, tappopisteitä ei tule")
+	# Pelaajan laukauksesta seurannut putoaminen
+	b._blame(b.player, "shotgun")
+	pals[3].hp = 1
+	b._fall_damage(pals[3], 2, "putosi")
+	b._settle()
+	_check(b._betrayed == 2, "putoaminen pelaajan osumasta lasketaan")
+	# Verenvuoto
+	var last: Unit = b._add_friend("deputy", b.grid.nearest_free(b.player.cell))
+	last.hp = 1
+	last.bleed = 2
+	b._cut_by[last] = b.enemies[0]
+	var earlier: int = b._betrayed
+	await b._bleed()
+	_check(last.hp <= 0 and b._betrayed == earlier, "vihollisen aiheuttama verenvuoto ei ole pelaajan syytä: hp %d, vuoto %d, tila %s, %d -> %d" % [last.hp, last.bleed, b.state, earlier, b._betrayed])
+	# TNT: pelaajan ja vihollisen
+	pals[4].hp = 1
+	b.explode(pals[4].cell, "tnt", b.enemies[0])
+	_check(pals[4].hp <= 0 and b._betrayed == 2, "vihollisen TNT ei vähennä palkkiota")
+	var left: Array = pals.filter(func(u: Unit) -> bool: return u.hp > 0)
+	_check(left.size() >= 1, "farmareita jäljellä %d" % left.size())
+	for u: Unit in left:
+		u.hp = 1
+	_place(b, b.player, b._entry if b._entry != b.NO_CELL else b.grid.nearest_free(Vector3i(2, 2, 0)))
+	var before: int = b._betrayed
+	b._ignite(left[0].cell, b.player)
+	b._burn(b.fires[-1])
+	_check(left[0].hp <= 0 and b._betrayed > before, "pelaajan tuli lasketaan")
+	b._betrayed = 1
+	b._finish("win")
+	await _wait(0.6)
+	_check(b._hud.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.contains("Tapoit liittolaisen: -50 $")), "loppuyhteenveto kertoo vähennyksen")
+	await _shot("170_vahennys")
 
 
 ## Testaajan löytämät viat osista A-C.
