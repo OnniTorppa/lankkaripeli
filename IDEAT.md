@@ -25,7 +25,7 @@ Kehityssession ilmoituksen mukaan (26.12.2026).
 ## Hyväksytyt
 
 ### 1. Vammaraja 40, todennäköisyys 35 %
-- `injury.threshold` 60 -> 40, `injury.chance` 0,5 -> 0,35. Koskee kaikkia hahmoja kuten nytkin. Muuten vammasäännöt ennallaan.
+- `injury.threshold` 60 -> 40, `injury.chance` 0,5 -> 0,35. Käyttäjä vahvisti 35 % uudelleen 27.12.2026. Koskee kaikkia hahmoja kuten nytkin. Muuten vammasäännöt ennallaan.
 
 ### 2. Kaikki vanhat perkit poistetaan
 - Käyttäjä: "unohda kaikki vanhat perkit". Kaikki 12 nykyistä perkkiä pois, myös tappopuusta. Älä käytä niitä uusien pohjana.
@@ -594,6 +594,18 @@ Käyttäjä hyväksyi nämä tulkinnat 27.12.2026.
 - **Pimeä kauppa:** pelin nykyinen versio jää: takahuoneessa on harvinaisia varusteita ja aina yksi tier II -ase. Asekaupan todennäköisyydet (70/25/5) eivät muutu.
 - **Laukaus sumusta:** tavallinen vihollinen ei näe eikä ammu kauempaa kuin 14 ruudusta, koska laukaus kuuluu sinne asti. Vain Tex voi ampua täysin piilosta. Ei koske pelaajaa.
   - Oletus: hiekkamyrskyssä laukaus kuuluu vain 7 ruutua, joten silloin raja on 7.
+
+### 69. Tapot, puukot ja muistelu
+Käyttäjä hyväksyi nämä tulkinnat 27.12.2026. Kaikki toimivat koodin mukaan jo näin.
+- **Faktiotaistelut ja toverit:** vain pelaajan omat tapot kerryttävät tappopisteitä. Liittolaisten ja tovereiden tapot eivät.
+- **Puukot:** kun tehtävä onnistuu, omat heitetyt puukot palautuvat aina, vaikka vihollisia olisi elossa. Paossa ja epäonnistuneessa tehtävässä ne jäävät kentälle.
+- **Muistelu:** jos haudan hahmolla on perkki, jota pelissä ei enää ole, se ohitetaan. Sen pistettä ei palauteta.
+
+### 70. Ironman: kesken jätetty taistelu on pako
+- Jos pelaaja poistuu taistelusta tai peli sulkeutuu kesken tehtävän, ironmanissa se lasketaan paoksi. Ennen tehtävä alkoi alusta, joten kuoleman pystyi välttämään.
+- Hahmo palaa kaupunkiin 1 HP:lla ja yhdellä satunnaisella vammalla, ilman palkkiota, XP:tä, tappoja ja loottia. Hän ei kuole, koska peli voi sulkeutua myös sähkökatkoon.
+- F10 kysyy ironmanissa ensin vahvistuksen ja kertoo seurauksen. Tavallisessa tilassa mikään ei muutu.
+- Oletuksia: koskee myös jengin väijytystä (kohta 62), koska sen haitaton pako tehdään kentän reunalta. Ei koske prologia, harjoitusta, päivän haastetta eikä muistelua. Kaupungissa peli kertoo, mitä tapahtui.
 
 ## Harkinnassa
 

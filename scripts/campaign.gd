@@ -705,8 +705,28 @@ static func is_night(hour: float) -> bool:
 static func travel(mission: Dictionary) -> Dictionary:
 	var trap := _road_trap(mission)
 	state["mission"] = mission if trap.is_empty() else trap
+	state["counted"] = true   # tästä lähtien kesken jättäminen on ironmanissa pako
 	save()
 	return state["mission"]
+
+
+## Onko kesken oleva tehtävä sellainen, jonka jättäminen lasketaan paoksi?
+static func leaving_counts() -> bool:
+	return state.get("ironman", false) and state.get("counted", false) and not state.get("mission", {}).is_empty()
+
+
+## Ironman: kesken jätetty taistelu on pako. Hahmo selviää 1 HP:lla ja saa yhden vamman.
+static func abandon() -> void:
+	var all := Rules.section("injuries")
+	var hurt: Array = state["injuries"].duplicate()
+	var options := all.keys().filter(func(id: String) -> bool: return hurt.count(id) < int(all[id]["max"]))
+	var what := "ei uutta vammaa"
+	if not options.is_empty():
+		var id: String = options[randi() % options.size()]
+		hurt.append(id)
+		what = "vamma: %s" % all[id]["name"].to_lower()
+	state["notice"] = "Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, %s" % what
+	finish({"outcome": "flee", "kills": 0, "healed": 0, "hp": 1, "tnt": number("tnt"), "bandages": number("bandages"), "kits": number("kits"), "injuries": hurt})
 
 
 ## Kun saman pomon sarjasta on tehty 5 tehtävää, jengi väijyttää kerran matkalla muualle.
@@ -804,6 +824,7 @@ static func finish(result: Dictionary) -> Dictionary:
 	out["xp"] = add_xp(xp)
 	out["levels"] = number("level") - level
 	state["mission"] = {}
+	state.erase("counted")
 	if not mission.has("road"):
 		_next_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
 	save()

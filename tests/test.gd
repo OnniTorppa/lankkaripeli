@@ -33,7 +33,7 @@ func _initialize() -> void:
 ## Lopettaa jumiin jääneen testin, esim. skriptivirheen jälkeen.
 func _watchdog() -> void:
 	# Kaikki tehtävätyypit peräkkäin vievät kuormitetulla koneella yli minuutin.
-	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards"] else 70.0, true, false, true).timeout
+	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards", "horse", "maps", "maps2"] else 70.0, true, false, true).timeout
 	print("VIRHE aikakatkaisu")
 	quit(1)
 
@@ -81,6 +81,7 @@ func _run() -> void:
 		"daily": await _test_daily()
 		"fixes": await _test_fixes()
 		"betray": await _test_betray()
+		"leave": await _test_leave()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
@@ -1380,7 +1381,25 @@ func _test_arms() -> void:
 	b._refresh_player_view()
 	_check(await b.try_move(Vector3i(6, 10, 0)) and b.state == b.State.PLAYER and b._can_use("sawnoff") and not b._can_use("shotgun"), "Juoksuammunta: liikkeen jälkeen ilmainen laukaus")
 	b.weapon = "sawnoff"
-	_check(await b.try_attack(a.cell) and lost.call(a) >= 35, "sahattu haulikko osuu liikkeen jälkeen")
+	p.shots_left = 0
+	_check(not b._can_use("sawnoff"), "Juoksuammunta ei ylitä hyökkäysrajaa")
+	p.shots_left = 2
+	_check(await b.try_attack(a.cell) and lost.call(a) >= 35 and p.shots_left == 1 and p.actions == 0, "sahattu haulikko osuu liikkeen jälkeen ja kuluttaa rajaa")
+	await _until(func() -> bool: return b.state == b.State.PLAYER or b.state == b.State.ENEMY)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	setup.call(["revolver", "shotgun"], "machete", {}, "machete", "double", Vector3i(5, 10, 0))
+	p.actions = 3
+	_check(await b.try_attack(a.cell) and p.shots_left == 1, "kaksoislyönti on yksi hyökkäys")
+	b.weapon = "machete"
+	b.mode = ""
+	_check(await b.try_attack(a.cell) and p.shots_left == 0 and p.actions == 1 and not b._can_use("machete"), "kolmatta lyöntiä ei saa, vaikka toimintoja on")
+	b.weapon = "machete"
+	_check(b._aim_info(a.cell)["hint"] == "Ei hyökkäyksiä jäljellä tällä vuorolla", "peli kertoo, miksi ei voi lyödä")
+	setup.call(["revolver", "shotgun"], "", {"next": 1, "slamfire": 1}, "revolver", "", Vector3i(8, 10, 0))
+	p.shots_left = 0
+	b._next = true
+	b._slam = true
+	_check(b._can_use("revolver") and b._can_use("shotgun"), "Seuraava! ja Slamfire eivät kuluta rajaa")
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
 
 	setup.call(["revolver", "elephant"], "", {"shrapnel": 1}, "elephant", "", Vector3i(8, 10, 0), Vector3i(8, 11, 0))
@@ -1761,6 +1780,21 @@ func _test_foes() -> void:
 	_check(not b._seen(a) and not a.visible and not b._aim_info(a.cell)["ok"], "sumussa olevaa ei näe eikä voi ampua")
 	await _shot("73_sumu")
 	_check(EnemyAI.sight(a, a.cell) == 8 and EnemyAI.sight(p, p.cell) == 4, "kivääri kasvattaa näköetäisyyttä")
+	var plain: Dictionary = a.effects
+	a.effects = plain.merged({"rifle_range": 20}, true)
+	var far: int = EnemyAI.sight(a, a.cell)
+	EnemyAI.loud = 7
+	var stormy: int = EnemyAI.sight(a, a.cell)
+	var shot: float = EnemyAI.shot_value(b.grid, a, Vector3i(8, 18, 0), Vector3i(8, 10, 0))
+	a.unit_id = "boss_tex"
+	var tex: int = EnemyAI.sight(a, a.cell)
+	a.unit_id = "sniper"
+	a.side = 0
+	var own: int = EnemyAI.sight(a, a.cell)
+	a.side = 1
+	a.effects = plain
+	EnemyAI.loud = 14
+	_check(far == 14 and stormy == 7 and shot == 0.0 and tex == 28 and own == 28, "vihollinen näkee enintään laukauksen kuuluvuuden päähän: %s" % [[far, stormy, shot, tex, own]])
 	b._blame(a, "rifle")
 	b._spend_shot(a, "rifle", 1, p.cell)
 	b._update_fog()
@@ -2990,7 +3024,7 @@ func _test_nature() -> void:
 
 	# Sää
 	b = await _open_battle("ranch", "kill", 32, {"weather": "storm", "hour": 23})
-	_check(EnemyAI.view == 6 and EnemyAI.lit_view == 6 and b._night, "myrskyssä näkee yölläkin 6 ruutua")
+	_check(EnemyAI.view == 6 and EnemyAI.lit_view == 6 and EnemyAI.loud == 7 and b._night, "myrskyssä näkee yölläkin 6 ruutua")
 	await _wait(0.5)
 	await _shot("111_myrsky_yo")
 	b = await _open_battle("ranch", "kill", 32, {"weather": "storm"})
@@ -3402,6 +3436,79 @@ func _test_train() -> void:
 	_check(b._looted and b.state == b.State.OVER, "saalis junan perään voittaa")
 
 
+## Kohta 70: ironmanissa kesken jätetty taistelu on pako.
+func _test_leave() -> void:
+	_test_paths()
+	Engine.time_scale = 4.0
+	var go := func(ironman: bool) -> Node:
+		Campaign.start(ironman, {"first": "Bob", "last": "", "woman": false})
+		Campaign.state["hp"] = 80
+		Battle.mission = Campaign.travel(Campaign.state["missions"][-1])
+		change_scene_to_file("res://battle.tscn")
+		await process_frame
+		await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+		return current_scene
+	var is_town := func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://town.tscn"
+	var labels := func() -> Array: return current_scene.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+
+	# F10 kysyy ensin, ja kysymyksen voi perua
+	var b: Node = await go.call(true)
+	b._kills = 5
+	b.loot = {"iron": 3}
+	b._leave()
+	_check(current_scene == b and b._hud._choice != null and not Campaign.state["mission"].is_empty(), "F10 kysyy ironmanissa ensin")
+	await _wait(0.4)
+	await _shot("171_jata")
+	b._hud.close_choice()
+	_check(b.state == b.State.PLAYER and not Campaign.state["mission"].is_empty(), "kysymyksen voi perua")
+	b._leave()
+	b._hud._choice.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == "Jätä taistelu")[0].pressed.emit()
+	await _wait(0.6)
+	var s := Campaign.state
+	_check(current_scene.scene_file_path == "res://main.tscn" and s["mission"].is_empty() and s["hp"] == 1 and s["injuries"].size() == 1 and s["kills"] == 0 and s["xp"] == 0 and s["iron"] == 0 and s["money"] == 60, "pako: 1 HP, yksi vamma, ei palkkiota")
+	current_scene.resume()
+	await _until(is_town)
+	await _wait(0.4)
+	_check(labels.call().any(func(t: String) -> bool: return t.begins_with("Jätit taistelun kesken")) and not Campaign.state.has("notice") and Campaign.state["injuries"].size() == 1, "kaupunki kertoo paosta, rangaistus tulee vain kerran")
+	await _shot("172_pako_kaupunki")
+
+	# Peli suljettiin kesken: rangaistus tulee, kun seikkailua jatketaan
+	await go.call(true)
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.5)
+	current_scene.resume()
+	await _until(is_town)
+	_check(Campaign.resume() and Campaign.state["hp"] == 1 and Campaign.state["injuries"].size() == 1 and Campaign.state["mission"].is_empty(), "suljettu peli on pako, ja tulos on tallessa")
+
+	# Vanha kesken jäänyt tehtävä alkaa kerran alusta
+	await go.call(true)
+	Campaign.state.erase("counted")
+	Campaign.save()
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.5)
+	current_scene.resume()
+	await _until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://battle.tscn")
+	_check(Campaign.state["hp"] == 80 and Campaign.resume() and Campaign.leaving_counts(), "ennen päivitystä jäänyt tehtävä alkaa kerran alusta")
+
+	# Tavallinen tila ei muutu
+	b = await go.call(false)
+	b._leave()
+	await _wait(0.5)
+	_check(current_scene.scene_file_path == "res://main.tscn" and not Campaign.state["mission"].is_empty(), "tavallisessa tilassa F10 vie suoraan valikkoon")
+	current_scene.resume()
+	await _until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://battle.tscn")
+	_check(Campaign.state["hp"] == 80 and Campaign.state["injuries"].is_empty(), "tavallisessa tilassa tehtävä alkaa alusta")
+
+	# Täydet vammat ja matala enimmäis-HP eivät tapa
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	for id: String in Rules.section("injuries"):
+		for i in int(Rules.section("injuries")[id]["max"]):
+			Campaign.state["injuries"].append(id)
+	Campaign.travel(Campaign.state["missions"][0])
+	Campaign.abandon()
+	_check(Campaign.state["hp"] == 1 and Campaign.max_hp() >= 10 and Campaign.state["mission"].is_empty(), "täysin vammautunutkin selviää")
+
+
 ## Mestariase-perkki antaa viholliselle tier II -aseen, ja juuri se jää saaliiksi.
 func _test_master() -> void:
 	var b: Node = await _open_battle("ranch", "kill", 61, {"difficulty": 5})
@@ -3490,8 +3597,7 @@ func _test_betray() -> void:
 		u.hp = 1
 	_place(b, b.player, b._entry if b._entry != b.NO_CELL else b.grid.nearest_free(Vector3i(2, 2, 0)))
 	var before: int = b._betrayed
-	b._ignite(left[0].cell, b.player)
-	b._burn(b.fires[-1])
+	b._ignite(left[0].cell, b.player)   # polttaa heti, vaikka sataisi
 	_check(left[0].hp <= 0 and b._betrayed > before, "pelaajan tuli lasketaan")
 	b._betrayed = 1
 	b._finish("win")

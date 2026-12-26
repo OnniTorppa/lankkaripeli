@@ -791,6 +791,8 @@ func _set_sight() -> void:
 	var day := mini(int(_map.get("sight", rules["sight"])), int(_weather.get("sight", 99)))
 	_night = Campaign.is_night(hour)
 	EnemyAI.lit_view = day
+	EnemyAI.loud = mini(int(rules["gunshot"]), int(_weather.get("gunshot", 99)))
+	EnemyAI.hushed = mini(int(Rules.section("unique")["quiet_noise"]), EnemyAI.loud)
 	EnemyAI.view = mini(day, int(rules["night_sight"])) if _night else day
 	EnemyAI.notice = int(_weather.get("notice", 99))
 	EnemyAI.lit = _lit_cells() if _night else {}
@@ -1123,7 +1125,7 @@ func _run_unit(unit: Unit) -> void:
 				danger[c] = true
 			await _beat(unit, 0.3)
 			continue
-		if unit.shots_left > 0 and value <= 0.0 and unit.ammo[gun] > 0 and unit.count("slug") > 0 and Rules.has_tag(gun, "shotgun") and not danger.has(unit.cell) \
+		if unit.shots_left > 0 and value <= 0.0 and unit.ammo[gun] > 0 and unit.count("slug") > 0 and Rules.has_tag(gun, "shotgun") and not danger.has(unit.cell) and EnemyAI.sees(unit, unit.cell, target.cell) \
 				and Combat.distance(unit.cell, target.cell) <= int(Rules.weapon("slug")["optimal_range"]) and Combat.can_see(grid, unit.cell, target.cell):
 			fired = true
 			unit.actions = 0
@@ -1589,6 +1591,19 @@ func restart(new_map: bool) -> void:
 		map_seed = 0
 		map_kind = practice.get("kind", "")
 	get_tree().reload_current_scene()
+
+
+## F10. Ironmanissa kesken jättäminen on pako, joten sitä kysytään ensin.
+func _leave() -> void:
+	if state == State.OVER or mission.is_empty() or not Campaign.leaving_counts():
+		to_menu()
+		return
+	_hud.show_choice("Jätätkö taistelun kesken?", "Ironmanissa se on pako: palaat kaupunkiin 1 HP:lla ja saat yhden vamman. Et saa palkkiota, kokemusta, tappoja etkä saalista.", [
+			["Jätä taistelu", func() -> void:
+				if state != State.OVER and Campaign.leaving_counts():
+					_begin_busy(State.OVER)
+					Campaign.abandon()
+				to_menu()]])
 
 
 func to_menu() -> void:
@@ -2745,8 +2760,8 @@ func _free_shot(id: String, how: String) -> String:
 		return "slam"
 	if _next and Rules.weapon(id)["class"] == "one" and how != "both":
 		return "next"
-	if _run_shot and Rules.has_tag(id, "sawnoff"):
-		return "run"
+	if _run_shot and Rules.has_tag(id, "sawnoff") and player.shots_left > 0:
+		return "run"   # säästää toiminnon mutta on yksi vuoron hyökkäyksistä
 	return ""
 
 
@@ -2785,7 +2800,7 @@ func try_attack(c: Vector3i) -> bool:
 	_dragged = {}
 	if free != "":
 		_spend_free(free)
-		player.shots_left += 1
+		player.shots_left += int(free != "run")
 	else:
 		player.actions -= int(Rules.weapon(used).get("actions", 1))
 	if Rules.has_tag(used, "shotgun") and free != "slam" and not _slam_used and player.stat("slamfire") > 0.0:
@@ -2810,6 +2825,7 @@ func try_attack(c: Vector3i) -> bool:
 		weapon = player.weapons[0]
 		player.hold(weapon)
 	elif Rules.has_tag(used, "melee"):
+		player.shots_left -= 1   # lyönti, potku ja puukon heitto ovat hyökkäyksiä
 		await _melee_attack(used, how, c, aim["targets"], extra)
 	elif Rules.weapon(used).has("cone_deg") and how != "slug":
 		await _fire_shotgun(player, used, c, 2 if how == "both" else 1, aim["targets"])
@@ -2880,7 +2896,7 @@ func _why_not() -> String:
 		return "Ase on tyhjä. [R] lataa"
 	if player.actions < int(Rules.weapon(weapon).get("actions", 1)):
 		return "Vaatii %d toimintoa" % int(Rules.weapon(weapon).get("actions", 1))
-	return "Ei laukauksia jäljellä tällä vuorolla"
+	return "Ei hyökkäyksiä jäljellä tällä vuorolla"
 
 
 ## Vaurion rajat perkkien kanssa.
@@ -2896,7 +2912,7 @@ func _watch_tiles(id: String, aim: Vector3i, unit: Unit = player, color := Color
 		for y in range(-reach, reach + 1):
 			for z in 4:
 				var c := Vector3i(unit.cell.x + x, unit.cell.y + y, z)
-				if grid.standable(c) and not grid.props.has(c) and Combat.in_watch(grid, unit.cell, aim, c, stats):
+				if grid.standable(c) and not grid.props.has(c) and Combat.in_watch(grid, unit.cell, aim, c, stats) and (unit.side == 0 or EnemyAI.sees(unit, unit.cell, c)):
 					out[c] = color
 	return out
 
@@ -3138,7 +3154,8 @@ func _watch_shot(watcher: Unit, target: Unit) -> bool:
 	if target.hp <= 0 or watcher.hp <= 0 or watch["seen"].has(target) or (target.side == 1 and not _seen(target)):
 		return false
 	var id: String = watch["weapon"]
-	if watcher.ammo[id] <= 0 or not Combat.in_watch(grid, watcher.cell, watch["aim"], target.cell, watcher.stats(id)):
+	if watcher.ammo[id] <= 0 or not Combat.in_watch(grid, watcher.cell, watch["aim"], target.cell, watcher.stats(id)) \
+			or (watcher.side == 1 and not EnemyAI.sees(watcher, watcher.cell, target.cell)):
 		return false
 	watch["seen"][target] = true
 	_rig.focus(target.position)
@@ -4205,7 +4222,7 @@ func _can_use(id: String) -> bool:
 	if id in TOOLS:
 		return player.stat(id) > 0.0 and not (id == "duel" and player.duel_used)
 	if Rules.has_tag(id, "melee"):
-		return true
+		return player.shots_left > 0
 	return player.ammo[id] > 0 and (mode == "watch" or player.shots_left > 0) and player.fired.get(id, 0) < int(data.get("max_shots", 99))
 
 func _needs_reload(id: String) -> bool:
@@ -4441,7 +4458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				Sounds.sounds = not Sounds.sounds
 				_sounds.refresh()
 				_hud.add_log("Äänet päällä" if Sounds.sounds else "Äänet pois")
-			KEY_F10: to_menu()
+			KEY_F10: _leave()
 			KEY_H: _on_command("alt")
 			KEY_R: _on_command("reload")
 			KEY_ESCAPE: _on_command("cancel")

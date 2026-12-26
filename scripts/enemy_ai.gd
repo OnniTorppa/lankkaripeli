@@ -21,13 +21,27 @@ static var notice := 99
 static var scare := 0.0
 
 
+## Kuinka kauas laukaus kuuluu, ja kuinka kauas hiljennetty laukaus. Sää voi lyhentää niitä.
+static var loud := 14
+static var hushed := 7
+
+
 ## Näköetäisyys: pitkän kantaman ase kasvattaa sen optimietäisyyteensä.
 static func sight(unit: Unit, c: Vector3i) -> int:
 	var out := view
 	for gun: String in unit.weapons:
-		if Rules.has_tag(gun, "rifle"):
-			out = maxi(out, Combat.optimal_range(gun, c, unit.stats(gun)))
+		out = maxi(out, _reach(unit, gun, c, unit.stats(gun)))
 	return out
+
+
+## Aseen näköetäisyys. Tavallinen vihollinen ei näe kauemmas kuin hänen laukauksensa kuuluu: vain Tex ampuu täysin piilosta.
+static func _reach(unit: Unit, gun: String, c: Vector3i, stats: Dictionary) -> int:
+	if not Rules.has_tag(gun, "rifle"):
+		return view
+	var far := Combat.optimal_range(gun, c, stats)
+	if unit.side == 1 and unit.unit_id != "boss_tex":
+		far = mini(far, 0 if Rules.weapon(gun).get("silent", false) else hushed if Rules.mods(gun).has("quiet") else loud)
+	return maxi(view, far)
 
 
 ## Yltääkö hahmon näkö ruudusta from ruutuun c. Esteitä ei katsota.
@@ -61,7 +75,7 @@ static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i) ->
 		if not Combat.in_cone(grid, c, player, player, stats):
 			return 0.0
 		return Combat.shotgun_share_unit(grid, c, player, player, defence, stats)
-	var reach := maxi(view, Combat.optimal_range(unit.weapons[0], c, stats)) if Rules.has_tag(unit.weapons[0], "rifle") else view
+	var reach := _reach(unit, unit.weapons[0], c, stats)
 	if Combat.distance(c, player) > maxi(reach, lit_view if lit.has(player) else 0) or not Combat.can_see(grid, c, player):
 		return 0.0
 	return Combat.hit_info(grid, c, player, false, stats.merged(defence))["chance"]

@@ -112,7 +112,7 @@ func choose_mode() -> void:
 	box.add_child(Ui.offer("Vaikeus: %s" % settings[_setting]["name"], settings[_setting]["text"], Ui.button("Vaihda", func() -> void:
 		_setting = names[(names.find(_setting) + 1) % names.size()]
 		choose_mode())))
-	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen.", Ui.button("Valitse", choose_prologue.bind(true))))
+	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako.", Ui.button("Valitse", choose_prologue.bind(true))))
 	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", choose_prologue.bind(false))))
 	box.add_child(Ui.button("Takaisin", show_main))
 
@@ -203,10 +203,14 @@ func resume() -> void:
 
 
 func _continue() -> void:
+	if Campaign.leaving_counts():
+		Campaign.abandon()
 	if Campaign.state["mission"].is_empty():
 		get_tree().change_scene_to_file("res://town.tscn")
 	else:
-		# Peli suljettiin kesken tehtävän: se alkaa alusta.
+		# Peli suljettiin kesken tehtävän: se alkaa alusta. Ironmanissa näin käy vain ennen päivitystä jääneelle tehtävälle.
+		Campaign.state["counted"] = true
+		Campaign.save()
 		Battle.mission = Campaign.state["mission"]
 		get_tree().change_scene_to_file("res://battle.tscn")
 

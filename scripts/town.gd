@@ -115,6 +115,10 @@ func _ready() -> void:
 	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 140)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(_message)
+	if Campaign.state.has("notice"):
+		_say(Campaign.state["notice"])
+		Campaign.state.erase("notice")
+		Campaign.save()
 	var bar := Ui.row([
 		Ui.button("Perkit", open.bind("perks")), Ui.button("Aseet", open.bind("arms")), Ui.button("Valmistus", open.bind("craft")), Ui.button("Hahmo", open.bind("person")), Ui.button("Farmi", open.bind("farm")),
 		Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")),

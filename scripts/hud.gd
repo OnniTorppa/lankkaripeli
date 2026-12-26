@@ -143,6 +143,7 @@ func show_goal(text: String, angle: Variant = null) -> void:
 func show_end(title: String, text: String, buttons: Array) -> void:
 	_goal.hide()
 	_arrow.hide()
+	close_choice()
 	if help_open():
 		toggle_help()
 	var box: VBoxContainer = Ui.panel(_root, title, 560)[1]
