@@ -13,6 +13,7 @@ static var save_path := "user://seikkailu.json"
 static var grave_path := "user://hautausmaa.json"
 static var active := false
 static var state: Dictionary = {}
+static var pending: Dictionary = {}   # prologin jälkeen allekirjoitettava seikkailu: {"ironman", "setting"}
 
 
 # --- Aloitus ja tallennus ---
@@ -26,7 +27,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
-		"tally": {}, "earned": 0,
+		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {},
 		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "nemesis": _read_nemesis(),
 	}
 	sign_license(person)
@@ -68,6 +69,9 @@ static func _update_old_save() -> void:
 	for key: String in ["kits", "cloth", "iron", "alcohol", "healed", "powder", "smoke", "fire", "nail", "ap", "slug", "plate"]:
 		if not state.has(key):
 			state[key] = 0
+	for extra: Array in [["farm", []], ["road", []], ["deeds", {}]]:
+		if not state.has(extra[0]):
+			state[extra[0]] = extra[1]
 	if not state.has("setting"):
 		state["setting"] = "normal"
 	if not state.has("arms"):
@@ -375,7 +379,7 @@ static func _set_gun(where: Array, id: String) -> void:
 static func reroll(where: Array, mod: String) -> bool:
 	var id := gun_at(where)
 	var with := Rules.mods(id)
-	if not with.has(mod) or not pay(cost(Rules.section("tiers")["reroll"])):
+	if not with.has(mod) or not pay(reroll_price()):
 		return false
 	with.erase(mod)
 	_set_gun(where, Rules.make_id(Rules.base(id), Rules.tier(id), Rules.add_mod(_dice(), Rules.base(id), with)))
@@ -497,7 +501,7 @@ static func buy_gear(id: String) -> bool:
 
 
 static func heal_injury(id: String) -> bool:
-	if not id in state["injuries"] or not pay(cost(Rules.section("campaign")["doctor_price"])):
+	if not id in state["injuries"] or not pay(doctor_price()):
 		return false
 	_cure(id)
 	save()
@@ -506,8 +510,10 @@ static func heal_injury(id: String) -> bool:
 
 ## Yö saluunassa: täydet HP:t, uusi päivä ja uudet tehtävät.
 static func rest() -> bool:
-	if not pay(cost(Rules.section("campaign")["rest_price"])):
+	if not pay(rest_price()):
 		return false
+	if not has_room("bed"):
+		state["deeds"].erase("free_night")
 	_next_day()
 	state["hp"] = max_hp()
 	save()
@@ -524,6 +530,83 @@ static func sleep_rough() -> void:
 static func _next_day() -> void:
 	state["day"] = number("day") + 1
 	roll_missions()
+
+
+# --- Oma farmi ---
+
+static func has_room(id: String) -> bool:
+	return id in state.get("farm", [])
+
+
+static func build(id: String) -> bool:
+	if has_room(id) or not pay(int(Rules.section("farm")[id]["price"])):
+		return false
+	state["farm"].append(id)
+	save()
+	return true
+
+
+static func rest_price() -> int:
+	return 0 if has_room("bed") or state["deeds"].has("free_night") else cost(Rules.section("campaign")["rest_price"])
+
+
+static func reroll_price() -> int:
+	return cost(Rules.section("farm")["forge"]["reroll"] if has_room("forge") else Rules.section("tiers")["reroll"])
+
+
+static func doctor_price() -> int:
+	return cost(Rules.section("farm")["clinic"]["doctor"] if has_room("clinic") else Rules.section("campaign")["doctor_price"])
+
+
+static func horse_turns() -> int:
+	return int(Rules.section("farm")["stable"]["horse_turns"] if has_room("stable") else Rules.section("abilities")["horse_turns"])
+
+
+# --- Prologi ---
+
+static func prologue_path() -> String:
+	return grave_path.trim_suffix(".json") + "_prologi.json"
+
+
+## Prologin voi ohittaa, kun sen on pelannut tai kun pelissä on jo hahmoja.
+static func prologue_seen() -> bool:
+	return FileAccess.file_exists(prologue_path()) or has_save() or not graves().is_empty()
+
+
+static func mark_prologue() -> void:
+	var file := FileAccess.open(prologue_path(), FileAccess.WRITE)
+	if file != null:
+		file.store_string("{}")
+
+
+# --- Kaupunki muistaa teot ---
+
+## Kirjaa hyvän teon. Palauttaa pankin maksaman koron.
+static func _remember_deed(objective: String) -> int:
+	var deeds: Dictionary = state["deeds"]
+	if not objective in ["rescue", "hanging", "person", "guard", "cart", "farmers", "sheriff"]:
+		return 0
+	deeds["helped"] = int(deeds.get("helped", 0)) + 1
+	match objective:
+		"rescue", "hanging":
+			if not deeds.has("barman"):
+				deeds["barman"] = _stranger()
+				deeds["free_night"] = true
+		"person":
+			deeds["friend"] = _stranger()
+		"guard":
+			if not deeds.has("interest"):
+				deeds["interest"] = true
+				var rules := Rules.section("deeds")
+				return mini(int(rules["interest_max"]), roundi(number("money") * float(rules["interest"])))
+	return 0
+
+
+static func _stranger() -> String:
+	var dice := _dice()
+	var names := Rules.section("social")
+	var firsts: Array = names["women" if dice.randf() < 0.5 else "men"]
+	return "%s %s" % [firsts[dice.randi_range(0, firsts.size() - 1)], names["last_names"][dice.randi_range(0, names["last_names"].size() - 1)]]
 
 
 # --- Tehtävät ---
@@ -618,9 +701,26 @@ static func is_night(hour: float) -> bool:
 	return fposmod(hour, 24.0) >= float(night[0]) or fposmod(hour, 24.0) < float(night[1])
 
 
-static func travel(mission: Dictionary) -> void:
-	state["mission"] = mission
+## Palauttaa tehtävän, johon matka päättyy: se voi olla jengin väijytys matkalla.
+static func travel(mission: Dictionary) -> Dictionary:
+	var trap := _road_trap(mission)
+	state["mission"] = mission if trap.is_empty() else trap
 	save()
+	return state["mission"]
+
+
+## Kun saman pomon sarjasta on tehty 5 tehtävää, jengi väijyttää kerran matkalla muualle.
+static func _road_trap(mission: Dictionary) -> Dictionary:
+	var rules := Rules.section("road")
+	for id: String in state["story"]:
+		var step: Dictionary = state["story"][id]
+		if int(step["done"]) < int(rules["after"]) or step["won"] or id in state["road"] or mission.get("series", "") == id or mission.has("road"):
+			continue
+		state["road"].append(id)
+		var trap := _new_mission(_dice(), "kill", int(rules["skulls"]), PLACES.duplicate(), [mission["x"], mission["y"]])
+		trap.merge({"road": mission, "gang": id, "reward": 0, "weather": "", "challenge": "", "place": "Väijytys tiellä", "hour": mission["hour"], "biome": mission["biome"]}, true)
+		return trap
+	return {}
 
 
 ## result: outcome "win" | "flee" | "death", kills, hp, tnt, bandages, kits, injuries, healed. Palauttaa yhteenvedon.
@@ -645,7 +745,14 @@ static func finish(result: Dictionary) -> Dictionary:
 	var level := number("level")
 	var difficulty := int(mission["difficulty"])
 	var xp := (int(result["kills"]) + int(result.get("team_kills", 0))) * int(rules["kill_xp"])
-	if result["outcome"] == "win":
+	if result["outcome"] == "win" and mission.has("road"):
+		xp += int(rules["mission_xp"]) * difficulty
+		var guns: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
+		var luck := _dice()
+		var prize := Rules.roll_weapon(luck, guns[luck.randi_range(0, guns.size() - 1)], int(Rules.section("road")["tier"]))
+		if not _keep_loot({"guns": [prize]}).is_empty():
+			out["loot"]["guns"] = out["loot"].get("guns", []) + [prize]
+	elif result["outcome"] == "win":
 		out["money"] = reward_of(mission)
 		if result.get("challenge", false):
 			out["challenge"] = roundi(int(out["money"]) * float(Rules.section("challenge")["bonus"]))
@@ -676,8 +783,15 @@ static func finish(result: Dictionary) -> Dictionary:
 	out["money"] += int(result.get("ransom", 0))
 	if result.has("pals"):
 		state["pals"] = result["pals"]
-	state["candidates"] = []
+	if not mission.has("road"):
+		state["candidates"] = []
 	state["money"] = number("money") + int(out["money"])
+	if result["outcome"] == "win" and not mission.has("road"):
+		var interest := _remember_deed(mission["objective"])
+		if interest > 0:
+			out["interest"] = interest
+			out["money"] += interest
+			state["money"] = number("money") + interest
 	state["earned"] = number("earned") + int(out["money"])
 	var per_point := int(rules["kills_per_point"])
 	out["kill_points"] = (number("kills") + int(result["kills"])) / per_point - number("kills") / per_point
@@ -686,7 +800,8 @@ static func finish(result: Dictionary) -> Dictionary:
 	out["xp"] = add_xp(xp)
 	out["levels"] = number("level") - level
 	state["mission"] = {}
-	_next_day()
+	if not mission.has("road"):
+		_next_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
 	save()
 	return out
 
@@ -824,7 +939,7 @@ static func bury(killer: String, tally: Dictionary, cause := "", retired := fals
 	if not slayer.is_empty():
 		_set_nemesis(slayer)
 	_add_tally(tally)
-	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp()}
+	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp(), "farm": state.get("farm", []), "helped": int(state.get("deeds", {}).get("helped", 0))}
 	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:
 		grave[key] = state[key]
 	var all := graves()

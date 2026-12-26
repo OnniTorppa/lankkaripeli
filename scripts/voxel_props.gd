@@ -95,6 +95,33 @@ static func thing(kind: String) -> Dictionary:
 			_box(v, Vector3i(5, 7, 14), Vector3i(2, 8, 2), Color("2c2018"))
 			_box(v, Vector3i(3, 16, 5), Vector3i(6, 1, 5), Color("a03a2a"))
 			_box(v, Vector3i(4, 17, 6), Vector3i(4, 1, 3), DARK)
+		"rider":   # tumma ratsastaja taivasta vasten
+			for c: Vector3i in thing("horse"):
+				v[c] = Color("0c0a0e")
+			for part: Array in [[Vector3i(4, 17, 5), Vector3i(4, 9, 4)], [Vector3i(4, 26, 5), Vector3i(4, 4, 4)], [Vector3i(2, 30, 3), Vector3i(8, 1, 8)], [Vector3i(4, 31, 5), Vector3i(4, 3, 4)], [Vector3i(2, 18, 3), Vector3i(2, 6, 3)], [Vector3i(8, 18, 3), Vector3i(2, 6, 3)]]:
+				_box(v, part[0], part[1], Color("0c0a0e"))
+		"fish":   # kultakala maljassa
+			_box(v, Vector3i(2, 0, 2), Vector3i(8, 6, 8), WOOD)
+			_box(v, Vector3i(3, 6, 3), Vector3i(6, 1, 6), Color("8fc4d8"))
+			for y in range(7, 12):
+				for x in range(3, 9):
+					for z in range(3, 9):
+						if (x in [3, 8]) != (z in [3, 8]) and (x + z + y) % 3 == 0:
+							v[Vector3i(x, y, z)] = Color("bfe4f0")
+			_box(v, Vector3i(5, 8, 5), Vector3i(3, 2, 2), Color("ff8a1c"))
+			_box(v, Vector3i(4, 8, 5), Vector3i(1, 3, 2), Color("ffb040"))
+		"rocker":   # keinutuoli
+			_box(v, Vector3i(2, 0, 1), Vector3i(1, 1, 10), DARK)
+			_box(v, Vector3i(9, 0, 1), Vector3i(1, 1, 10), DARK)
+			for x: int in [2, 9]:
+				for z: int in [2, 8]:
+					_box(v, Vector3i(x, 1, z), Vector3i(1, 5, 1), DARK)
+			_box(v, Vector3i(2, 6, 2), Vector3i(8, 1, 7), WOOD)
+			_box(v, Vector3i(2, 7, 2), Vector3i(8, 9, 1), WOOD)
+		"flowers":
+			for spot: Array in [[2, 3, "e85a7a"], [5, 5, "ffd040"], [8, 3, "f0f0f0"], [4, 8, "f0f0f0"], [7, 8, "e85a7a"], [9, 6, "ffd040"]]:
+				_box(v, Vector3i(spot[0], 0, spot[1]), Vector3i(1, 3, 1), Color("4a7a3a"))
+				_box(v, Vector3i(spot[0], 3, spot[1]), Vector3i(2, 2, 2), Color(spot[2]))
 		"info":
 			_box(v, Vector3i(1, 0, 2), Vector3i(10, 9, 8), WOOD)
 			_box(v, Vector3i(0, 9, 1), Vector3i(12, 1, 10), DARK)

@@ -73,6 +73,8 @@ func _run() -> void:
 		"nemesis": await _test_nemesis()
 		"nature": await _test_nature()
 		"plots": await _test_plots()
+		"prologue": await _test_prologue()
+		"home": await _test_home()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
@@ -1860,7 +1862,7 @@ func _test_goals() -> void:
 	var b: Node
 	var goals: Dictionary = Rules.section("objectives")
 	for id: String in goals:
-		if id in ["kill", "boss", "loot"]:
+		if id in ["kill", "boss", "loot", "prologue"]:
 			continue
 		var kind: String = goals[id].get("kinds", ["bandit_camp"])[0]
 		b = await _open_battle(kind, id, 11 + goals.keys().find(id))
@@ -1969,6 +1971,7 @@ func _test_boss() -> void:
 	Campaign.roll_missions()
 	_check(Campaign.state["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] == "boss" and m["difficulty"] == 5).size() == 5, "sarjojen lopussa on viisi pomoa")
 	var out := {}
+	Campaign.state["road"] = Campaign.state["story"].keys()   # väijytykset on testattu osassa home
 	for i in 5:
 		Campaign.travel(Campaign.state["missions"][0])
 		out = Campaign.finish({"outcome": "win", "kills": 3, "hp": 50, "tnt": 1, "bandages": 0, "kits": 0, "healed": 1, "injuries": []})
@@ -2310,6 +2313,7 @@ func _test_saves() -> void:
 		# Kesken tehtävän suljettu peli: tehtävä on tallessa.
 		var mission: Dictionary = Campaign.state["missions"][5 + i % 3]
 		var days := Campaign.number("day")
+		Campaign.state["road"] = Campaign.state["story"].keys()   # väijytys ei vaihda päivää
 		current_scene.travel(mission)
 		await process_frame
 		await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
@@ -3175,3 +3179,189 @@ func _test_plots() -> void:
 	_check(Campaign.number("money") - money == base + roundi(base * 0.5) and Campaign.number("tnt") == 1, "haasteesta +50 %%: %d, lainattu TNT palautetaan" % (Campaign.number("money") - money))
 	await _wait(0.3)
 	await _shot("125_palkkio")
+
+
+func _test_paths() -> void:
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+
+
+## Osa D: prologi alusta loppuun oikeilla toiminnoilla.
+func _test_prologue() -> void:
+	_test_paths()
+	Engine.time_scale = 4.0
+	change_scene_to_file("res://main.tscn")
+	await _wait(1.0)
+	_check(not Campaign.prologue_seen(), "ensimmäinen hahmo ei ole nähnyt prologia")
+	current_scene.choose_prologue(true)
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b := current_scene
+	_check(b.map_kind == "farm" and b._night and b.enemies.is_empty() and b.player.weapons == ["revolver"] and b.player.tnt == 0, "prologi alkaa yöllä farmilta ilman vihollisia")
+	await _wait(1.0)
+	await _shot("130_prologi")
+	var walk := func(to: Vector3i) -> void:
+		for i in 12:
+			await _until(func() -> bool: return b.state != b.State.BUSY and b.state != b.State.ENEMY)
+			if b.state == b.State.OVER or b.player.cell == to:
+				return
+			var best: Vector3i = b.player.cell
+			var routes: Dictionary = b.grid.routes_to(to)
+			for c: Vector3i in b._reach["cost"]:
+				if routes.has(c) and b.grid.is_free(c) and routes[c] < routes.get(best, INF):
+					best = c
+			if best == b.player.cell or not await b.try_move(best):
+				b.end_turn()
+	await walk.call(b._target)
+	_check(b._step == 1, "liike opittu: vaihe %d" % b._step)
+	await walk.call(b._target)
+	_check(b._step == 2 and b.enemies.size() == 1, "suoja opittu, rosvo saapui: vaihe %d" % b._step)
+	await _wait(0.6)
+	await _shot("131_prologi_rosvo")
+	b._hurt(b.player, 500)
+	_check(b.player.hp == 1 and b.state != b.State.OVER, "prologissa ei voi kuolla")
+	for i in 40:
+		await _until(func() -> bool: return b.state == b.State.PLAYER)
+		if b._step != 2:
+			break
+		b.weapon = "revolver"
+		var foe: Unit = b.enemies[0]
+		if b.player.actions <= 0 or not b._aim_info(foe.cell)["ok"]:
+			b.weapon = ""
+			if b.player.actions > 0 and not b._in_sight(foe.cell):
+				await b._on_command("reload")
+				await _until(func() -> bool: return b.state == b.State.PLAYER)
+			b.end_turn()
+		else:
+			await b.try_attack(foe.cell)
+	_check(b._step == 3 and b.player.tnt == 3, "ampuminen opittu, TNT:t lainassa: vaihe %d, HP %d" % [b._step, b.player.hp])
+	await walk.call(Vector3i(28, 11, 0))
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	await _shot("132_prologi_vaja")
+	b.weapon = "tnt"
+	if b.player.actions <= 0:
+		b.end_turn()
+		await _until(func() -> bool: return b.state == b.State.PLAYER)
+		b.weapon = "tnt"
+	_check(b._aim_info(Vector3i(28, 9, 0))["ok"], "TNT ylettyy vajan seinälle: %s" % b._aim_info(Vector3i(28, 9, 0))["hint"])
+	var thrown: bool = await b.try_attack(Vector3i(28, 9, 0))
+	_check(thrown and (b.tnt_list.size() == 1 or b._step == 4), "TNT lähti: %s, tila %d, ase %s, toimintoja %d, lista %s, pelaaja %s" % [thrown, b.state, b.weapon, b.player.actions, b.tnt_list.map(func(t: Dictionary) -> Array: return [t["cell"], t["turns"]]), b.player.cell])
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	b.end_turn()
+	await _until(func() -> bool: return b.state == b.State.PLAYER and b.tnt_list.is_empty())
+	_check(b._step == 4, "TNT avasi seinän: vaihe %d, vuoro %d, seinät %s, reitti %s" % [b._step, b.turn_number, range(26, 31).map(func(x: int) -> bool: return b.grid.props.has(Vector3i(x, 8, 0))), b.grid.routes_to(b._target).has(b.player.cell)])
+	await walk.call(Vector3i(28, 7, 0))
+	_check(b.state == b.State.OVER, "kultakala löytyi")
+	await _until(func() -> bool: return not b._fog.visible)
+	Engine.time_scale = 1.0
+	await _wait(1.8)
+	await _shot("133_siluetit")
+	Engine.time_scale = 4.0
+	await _wait(4.0)
+	await _shot("134_prologin_loppu")
+	_check(Campaign.prologue_seen(), "prologi on nähty")
+	Campaign.pending = {"ironman": true, "setting": "normal"}
+	change_scene_to_file("res://main.tscn")
+	await _wait(1.0)
+	_check(current_scene.find_children("last", "LineEdit", true, false).size() == 1 and Campaign.pending.is_empty(), "prologin jälkeen allekirjoitetaan lupa")
+	current_scene.choose_prologue(true)
+	await _wait(0.2)
+	await _shot("135_ohitus")
+	_check(current_scene.scene_file_path.ends_with("main.tscn"), "seuraava hahmo voi ohittaa prologin")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.prologue_path()))
+
+
+## Osa D: oma farmi, kaupungin muisti, jengin väijytys ja viimeinen laukaus.
+func _test_home() -> void:
+	_test_paths()
+	Engine.time_scale = 4.0
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	var s := Campaign.state
+	_check(Campaign.rest_price() == 20 and Campaign.reroll_price() == 75 and Campaign.doctor_price() == 150 and Campaign.horse_turns() == 2, "hinnat ilman farmia")
+	s["money"] = 5200
+	for id: String in Rules.section("farm"):
+		_check(Campaign.build(id) and not Campaign.build(id), "rakennus kerran: %s" % id)
+	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 0 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 5200 $")
+
+	# Teot
+	s["farm"] = []
+	s["money"] = 600
+	var mission: Dictionary = s["missions"][-1].duplicate(true)
+	var win := func(objective: String) -> Dictionary:
+		mission["objective"] = objective
+		mission["challenge"] = ""
+		Campaign.travel(mission)
+		return Campaign.finish({"outcome": "win", "kills": 0, "hp": 100, "tnt": 0, "bandages": 0, "kits": 0, "injuries": [], "healed": 0})
+	win.call("rescue")
+	_check(s["deeds"].has("barman") and Campaign.rest_price() == 0, "vangista tulee baarimikko, yksi yö on ilmainen")
+	Campaign.rest()
+	_check(Campaign.rest_price() == 20, "ilmainen yö vain kerran")
+	win.call("hanging")
+	_check(Campaign.rest_price() == 20, "toinen pelastus ei anna uutta ilmaista yötä")
+	s["money"] = 600
+	mission["reward"] = 100
+	var got: Dictionary = win.call("guard")
+	_check(got["interest"] == 70 and Campaign.number("money") == 770, "pankin korko 10 %%: %s" % got)
+	s["money"] = 5000
+	_check(not win.call("guard").has("interest"), "korko vain kerran")
+	win.call("person")
+	_check(s["deeds"]["helped"] == 5 and s["deeds"].has("friend"), "autettuja 5")
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	await _shot("140_ystava")
+	current_scene.open("farm")
+	await _wait(0.2)
+	await _shot("141_farmi")
+	s["farm"] = ["bed", "house"]
+	current_scene.open("saloon")
+	await _wait(0.2)
+	await _shot("142_baarimikko")
+
+	# Jengin väijytys matkalla
+	mission["objective"] = "kill"
+	mission["series"] = ""
+	s["story"]["jack"]["done"] = 5
+	var own: Dictionary = mission.duplicate(true)
+	own["series"] = "jack"
+	_check(not Campaign.travel(own).has("road"), "jengin omalle tehtävälle ei tule väijytystä")
+	var day := Campaign.number("day")
+	var trap := Campaign.travel(mission)
+	_check(trap.has("road") and trap["gang"] == "jack" and int(trap["difficulty"]) == 3, "jengi väijyttää matkalla muualle")
+	Battle.mission = trap
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b := current_scene
+	_check(b.enemies.all(func(e: Unit) -> bool: return e.alert) and b.enemies.any(func(e: Unit) -> bool: return e.unit_id == "gang_jack"), "väijyttäjät ovat hereillä ja Jackin miehiä on mukana")
+	await _shot("143_vaijytys")
+	for e: Unit in b.enemies.duplicate().slice(1):
+		b._hurt(e, 9999)
+	var last: Unit = b.enemies[0]
+	b._rig.focus(b.player.position, true)
+	b._blame(b.player, "revolver")
+	b._hurt(last, 9999)
+	_check(b.state == b.State.OVER and b._filming and Engine.time_scale < 2.0, "viimeinen tappo näytetään hidastettuna")
+	await create_timer(0.7, true, false, true).timeout
+	await _shot("144_viimeinen")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	b._unhandled_input(click)
+	await process_frame
+	await process_frame
+	_check(not b._filming and is_equal_approx(Engine.time_scale, 4.0), "klikkaus ohittaa kuvan ja nopeus palautuu")
+	await _wait(0.4)
+	await _shot("145_matka_jatkuu")
+	_check(Campaign.number("day") == day and s["missions"].size() > 0 and s["mission"].is_empty(), "väijytyksen jälkeen päivä ei vaihdu")
+	_check(not Campaign.travel(mission).has("road"), "väijytys tulee vain kerran")
+
+	# Hautausmaa: kukat ja hienompi kuisti
+	Campaign.bury("Rosvo tappoi", {})
+	Campaign.start(true, {"first": "Aino", "last": "", "woman": true})
+	Campaign.state["farm"] = ["house"]
+	Campaign.bury("", {}, "", true)
+	change_scene_to_file("res://graveyard.tscn")
+	await _wait(1.0)
+	await _shot("146_hautausmaa")
+	_check(Campaign.graves()[0]["helped"] == 5 and "house" in Campaign.graves()[1]["farm"], "hauta muistaa autetut ja farmin")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.grave_path))

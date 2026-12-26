@@ -97,6 +97,7 @@
   "objectives": {
     "kill": { "group": "kill", "bonus": 1.0, "text": "Tapa kaikki rosvot" },
     "boss": { "group": "boss", "bonus": 1.5, "text": "Tapa %s" },
+    "prologue": { "group": "prologue", "special": true, "bonus": 1.0, "text": "Pelasta kultakala", "label": "Kultakala", "goal": "Pelasta kultakala" },
     "nemesis": { "group": "boss", "special": true, "bonus": 1.5, "text": "Kosta: tapa %s" },
     "loot": { "group": "fetch", "bonus": 1.3, "text": "Tyhjennä kassakaappi ja palaa lähtöpaikalle", "label": "Kassakaappi", "act": "Ota saalis", "goal": "Tyhjennä kassakaappi" },
     "bank": { "group": "fetch", "bonus": 1.8, "kinds": ["ghost_town"], "text": "Ryöstä pankin holvi ja palaa lähtöpaikalle", "label": "Pankin holvi", "act": "Ota rahat", "goal": "Tyhjennä holvi" },
@@ -118,6 +119,27 @@
     "farmers": { "group": "faction", "bonus": 1.1, "ally": "farmer", "kinds": ["ranch"], "text": "Auta farmareita rosvoja vastaan", "goal": "Taistele farmareiden rinnalla" },
     "sheriff": { "group": "faction", "bonus": 1.1, "ally": "deputy", "kinds": ["ghost_town"], "text": "Auta sheriffiä pankkirosvoja vastaan", "goal": "Taistele sheriffin rinnalla" }
   },
+  "prologue": {
+    "steps": [
+      { "at": [17, 13], "text": "Farmi palaa! Klikkaa sinistä ruutua\nja kävele merkille", "label": "Kävele tähän" },
+      { "at": [18, 16], "text": "Joku tulee. Mene juottokaukalon\ntaakse suojaan", "label": "Suoja" },
+      { "at": [24, 16], "text": "Suoja vaikeuttaa rosvon osumista.\nValitse revolveri [1] ja klikkaa rosvoa.\n[Space] päättää vuoron", "label": "Rosvo" },
+      { "at": [28, 6], "text": "Kultakala jäi vajaan! Mene lähemmäs,\nvalitse TNT [3] ja heitä se seinän viereen.\nKävele kauas ja päätä vuoro [Space]", "label": "Kultakala" },
+      { "at": [28, 6], "text": "Seinä aukesi. Hae kultakala", "label": "Kultakala" }
+    ],
+    "tnt": 3, "enemy_hp": 40,
+    "end": "Viisi ratsastajaa katosi yöhön. Farmi on poissa, eikä kultakalakaan selvinnyt.\nPölylaakson sheriffi antaa sinulle luvan kantaa asetta. Loput on sinun käsissäsi."
+  },
+  "farm": {
+    "bed": { "name": "Sänky", "price": 400, "text": "Lepo omassa sängyssä on ilmainen." },
+    "forge": { "name": "Paja", "price": 800, "text": "Parannuksen arpominen uudelleen maksaa 50 $ eikä 75 $.", "reroll": 50 },
+    "stable": { "name": "Talli", "price": 800, "text": "Vihelletty hevonen saapuu yhdessä vuorossa.", "horse_turns": 1 },
+    "clinic": { "name": "Lääkärin huone", "price": 1200, "text": "Vamman hoito maksaa 100 $ eikä 150 $.", "doctor": 100 },
+    "house": { "name": "Talo", "price": 2000, "text": "Oma koti. Eläkkeellä kuistille tulee keinutuolit ja kukat." }
+  },
+  "deeds": { "interest": 0.1, "interest_max": 100, "flowers": 3 },
+  "road": { "after": 5, "skulls": 3, "tier": 1 },
+  "last_shot": { "seconds": 1.8, "speed": 0.25 },
   "missions": { "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure_tier": 2, "message_distance": 36, "burn_fuse": 2 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {

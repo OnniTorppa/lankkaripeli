@@ -178,6 +178,11 @@ var _spills: Array[Vector3i] = []      # kaatuvat vesitornit
 var _stampedes: Array = []             # [lauma, rikottu aidan ruutu, kuka rikkoi]
 var _waiting: Array[Unit] = []         # väijytykseen saapuvat viholliset
 var _entry := NO_CELL
+var _step := 0                         # prologin vaihe
+var _last_kill: Variant = null         # paikka, jossa kentän viimeinen vihollinen kuoli
+var _filming := false
+var _film_cell := NO_CELL
+var _film_speed := 1.0
 var _loan := 0                         # tehtävää varten lainattu TNT
 var _duel_until := 0             # vuoro, jonka alussa kaksintaistelu loppuu
 var _lost_pals: Array = []
@@ -224,7 +229,7 @@ func _ready() -> void:
 		map_kind = mission["kind"]
 		map_seed = int(mission["seed"])
 		hour = float(mission["hour"])
-		options = {"difficulty": int(mission["difficulty"]), "objective": mission["objective"], "biome": mission["biome"], "gang": mission.get("series", "")}
+		options = {"difficulty": int(mission["difficulty"]), "objective": mission["objective"], "biome": mission["biome"], "gang": mission.get("gang", mission.get("series", ""))}
 	if map_kind == "":
 		map_kind = Rules.section("objectives")[_goal()].get("kinds", Maps.KINDS).pick_random()
 	if map_seed == 0:
@@ -273,6 +278,11 @@ func _ready() -> void:
 	player.face(enemies[0].cell)
 	if _group() == "ambush":
 		_send_away()
+	elif _group() == "prologue":
+		_begin_prologue()
+	if mission.has("road"):
+		_wake_all()
+		_hud.add_log("Väijytys! %s ja jengi odottivat sinua. Voit paeta ilman haittaa [G]" % Rules.section("bosses")[mission["gang"]]["name"])
 	for enemy in enemies:
 		if enemy.alert:
 			enemy.face(player.cell)
@@ -604,7 +614,7 @@ func _start_player_turn() -> void:
 		return
 	if turn_number > int(Rules.section("challenge")["turns"]):
 		_lose_challenge("turns")
-	if not _waiting.is_empty() and turn_number > int(Rules.section("nature")["ambush_turns"]):
+	if _group() == "ambush" and not _waiting.is_empty() and turn_number > int(Rules.section("nature")["ambush_turns"]):
 		_arrive()
 	_show_player_turn()
 	_enter_player_state()
@@ -1306,6 +1316,7 @@ func _check_over() -> void:
 			won = _looted and _is_exit(player.cell) and Combat.distance(_prisoner.cell, player.cell) <= int(Rules.section("missions")["escort_range"])
 		"boss": won = _boss == null or _boss.hp <= 0
 		"message": won = _is_exit(player.cell, _target)
+		"prologue": won = _lesson()
 		"defend":
 			if _ward.hp <= 0:
 				_finish("fail")
@@ -1331,8 +1342,10 @@ func _finish(outcome: String) -> void:
 		_death = {"killer": _killer(), "cause": _cause(), "slayer": _slayer()}
 	var title: String = {"win": "Voitit!", "flee": "Pakenit", "fail": "Tehtävä epäonnistui", "death": "Kuolit"}[outcome]
 	_hud.show_turn(title, PLAYER_COLOR if outcome == "win" else ENEMY_COLOR)
-	if mission.is_empty():
-		_hud.show_end(title, "Vuoroja %d, tappoja %d" % [turn_number, _kills], [
+	if _group() == "prologue":
+		_epilogue()
+	elif mission.is_empty():
+		_show_end(title, "Vuoroja %d, tappoja %d" % [turn_number, _kills], [
 			["Uusi kenttä", restart.bind(true)], ["Sama kenttä uudelleen", restart.bind(false)]]
 			+ ([["Hautausmaalle", _to_graves]] if practice.has("back") else []) + [["Päävalikko", to_menu]])
 	else:
@@ -1353,10 +1366,12 @@ func _finish(outcome: String) -> void:
 		var gained := Campaign.finish({"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true), "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()})
 		if outcome == "death":
-			_hud.show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") if ironman else (_death["killer"] + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
+			_show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") if ironman else (_death["killer"] + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
 					([] if ironman else [["Lataa tallennus", _retry], ["Hautaa hahmo", _bury]]) + ([["Hautausmaalle", _to_graves], ["Päävalikko", to_menu]] if ironman else []))
 		else:
 			var text := "Palkkio %d $\nKokemus %d XP" % [gained["money"], gained["xp"]]
+			if gained.has("interest"):
+				text = "Pankki kiittää: +%d $ korkoa\n" % gained["interest"] + text
 			if gained.has("challenge"):
 				text = "Haaste onnistui: +%d $\n" % gained["challenge"] + text
 			if _slipped:
@@ -1380,8 +1395,43 @@ func _finish(outcome: String) -> void:
 				text += "\nUusi tappopuun piste!"
 			if not player.injuries.is_empty():
 				text += "\nVammat: " + ", ".join(player.injuries.map(func(id: String) -> String: return Rules.section("injuries")[id]["name"]))
-			_hud.show_end(title, text, [["Palaa kaupunkiin", func() -> void: get_tree().change_scene_to_file("res://town.tscn")]])
+			var buttons: Array = [["Palaa kaupunkiin", func() -> void: get_tree().change_scene_to_file("res://town.tscn")]]
+			if mission.has("road"):
+				var road: Dictionary = mission["road"]
+				buttons.push_front(["Jatka matkaa: %s" % road["place"], func() -> void:
+					mission = Campaign.travel(road)
+					get_tree().reload_current_scene()])
+			_show_end(title, text, buttons)
 	battle_over.emit(outcome == "win")
+
+
+## Voittoon johtanut tappo näytetään ensin hidastettuna läheltä.
+func _show_end(title: String, text: String, buttons: Array) -> void:
+	if _last_kill != null and DisplayServer.get_name() != "headless":
+		await _film(_last_kill)
+	_hud.show_end(title, text, buttons)
+
+
+func _film(at: Vector3) -> void:
+	_set_fast(false)
+	_filming = true
+	_film_speed = Engine.time_scale
+	Engine.time_scale = _film_speed * float(Rules.section("last_shot")["speed"])
+	_rig.film(at)
+	_film_cell = Vector3i(floori(at.x), floori(at.z), roundi(at.y / Unit.cell_to_world(Vector3i(0, 0, 1)).y))
+	_hud.show_hint("Klikkaa: ohita")
+	var until := Time.get_ticks_msec() + int(float(Rules.section("last_shot")["seconds"]) * 1000.0)
+	while _filming and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	_stop_film()
+	_hud.show_hint("")
+
+
+func _stop_film() -> void:
+	if _film_speed > 0.0 and Engine.time_scale < _film_speed:
+		Engine.time_scale = _film_speed
+	_film_speed = 0.0
+	_filming = false
 
 
 ## Elossa olevat toverit HP:ineen ja vammoineen.
@@ -1797,6 +1847,108 @@ func try_push() -> bool:
 	return true
 
 
+# --- Prologi: farmin palo ---
+
+func _begin_prologue() -> void:
+	grid.blocked.erase(_map["target"])
+	grid.changed()
+	_waiting.assign(enemies)
+	enemies.clear()
+	for enemy in _waiting:
+		grid.units.erase(enemy.cell)
+		enemy.hide()
+	_fuse = 1
+	_target_node = Voxels.build(VoxelProps.thing("fish"))
+	add_child(_target_node)
+	_target_node.position = Unit.cell_to_world(_map["target"])
+	for burning: Array in [[Rect2i(4, 9, 8, 7), 3.0], [Rect2i(14, 21, 9, 6), 3.0]]:
+		var rect: Rect2i = burning[0]
+		var spots: Array = []
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				if (x + y) % 2 == 0:
+					spots.append(Vector3(x + 0.5, burning[1], y + 0.5))
+		_effects.cloud(spots, Color(1.0, 0.42, 0.08, 0.95), 1.6, 0.18, 14)
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("ff8a3a")
+		glow.light_energy = 3.0
+		glow.omni_range = 11.0
+		glow.position = Vector3(rect.get_center().x, 5.0, rect.get_center().y)
+		add_child(glow)
+	_set_step(0)
+
+
+func _set_step(step: int) -> void:
+	_step = step
+	var data: Dictionary = Rules.section("prologue")["steps"][step]
+	_target = Vector3i(int(data["at"][0]), int(data["at"][1]), 0)
+	_goal_label.text = data["label"]
+	_goal_label.position = Unit.cell_to_world(_target) + Vector3(0, 1.6, 0)
+	_goal_label.visible = step != 2
+	player.heal(player.max_hp)
+
+
+## Siirtyy vaiheesta toiseen, kun pelaaja on oppinut sen. Palauttaa true, kun prologi on lopussa.
+func _lesson() -> bool:
+	var rules := Rules.section("prologue")
+	match _step:
+		0:
+			if Combat.distance(player.cell, _target) <= 1:
+				_set_step(1)
+		1:
+			if player.cell == _target:
+				_set_step(2)
+				for enemy in _waiting:
+					enemy.cell = grid.nearest_free(_target)
+					enemy.position = Unit.cell_to_world(enemy.cell)
+					grid.units[enemy.cell] = enemy
+					enemy.hp = int(rules["enemy_hp"])
+					enemy.max_hp = enemy.hp
+					enemy.heal(0)
+					enemy.alert = true
+					enemy.face(player.cell)
+					enemies.append(enemy)
+				_waiting.clear()
+				_hud.add_log("Rosvo! Hän ampuu, kun päätät vuoron")
+		2:
+			if enemies.is_empty():
+				_set_step(3)
+				player.tnt = int(rules["tnt"])
+				player.show_tnt()
+				_hud.add_log("Lainasit naapurin TNT:t")
+		3:
+			if grid.routes_to(_target).has(player.cell):
+				_set_step(4)
+			elif player.tnt <= 0 and tnt_list.is_empty():
+				player.tnt = int(rules["tnt"])
+				player.show_tnt()
+				_hud.add_log("Löysit lisää TNT:tä")
+		4:
+			return Combat.distance(player.cell, _target) <= 1
+	return false
+
+
+## Viisi siluettia ratsastaa pois palavalta farmilta.
+func _epilogue() -> void:
+	_fog.hide()
+	_goal_label.hide()
+	_hud.show_turn("Farmi paloi", ENEMY_COLOR)
+	_rig._distance = 19.0
+	_rig.focus(Vector3(32, 0, 14))
+	for i in 5:
+		var rider := Voxels.build(VoxelProps.thing("rider"))
+		add_child(rider)
+		rider.position = Vector3(34.3 + 0.9 * (i % 2), 0, 22.0 + i * 1.7)
+		var tween := rider.create_tween()
+		tween.tween_property(rider, "position:z", rider.position.z - 30.0, 6.0)
+		tween.tween_callback(rider.queue_free)
+	await _pause(4.5)
+	Campaign.mark_prologue()
+	_hud.show_end("Farmi paloi", Rules.section("prologue")["end"], [["Allekirjoita aseenkantolupa", func() -> void:
+		Campaign.pending = {"ironman": practice.get("ironman", true), "setting": practice.get("setting", "normal")}
+		to_menu()]])
+
+
 # --- Haaste ja väijytys ---
 
 func _lose_challenge(id: String) -> void:
@@ -2134,7 +2286,7 @@ func try_whistle() -> bool:
 	player.actions -= 1
 	_whistled = true
 	_horse_cell = c
-	_horse_turn = turn_number + int(Rules.section("abilities")["horse_turns"])
+	_horse_turn = turn_number + Campaign.horse_turns()
 	_exit_overlay.show_tiles(_exit_tiles())
 	_effects.text(player.position, "Fiuuu!", PLAYER_COLOR)
 	_hud.add_log("Vihelsit hevosen: se saapuu kentän reunaan %d vuoron päästä" % (_horse_turn - turn_number))
@@ -2378,7 +2530,9 @@ func try_attack(c: Vector3i) -> bool:
 	if Rules.has_tag(used, "shotgun") and free != "slam" and not _slam_used and player.stat("slamfire") > 0.0:
 		_slam = true
 	var before := _kills
-	if used == "tnt" and not _waiting.is_empty():
+	if _group() == "prologue":
+		fuse = 1
+	if used == "tnt" and _group() == "ambush" and not _waiting.is_empty():
 		fuse = -1   # väijytyksessä TNT viritetään ansalangaksi
 	if aim.has("lamp"):
 		await _shoot_lamp(player, used, aim["lamp"])
@@ -2538,7 +2692,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 				"fire": out["hint"] = "Heitä polttopullo. Tuli palaa 2 vuoroa, %d-%d vauriota vuorossa." % Rules.weapon("fire")["damage"]
 				_:
 					var when := "1-4" if _fuse == 0 else ("%d-%d" % [maxi(1, _fuse - 1), _fuse + 1])
-					out["hint"] = "Viritä ansalanka. Räjähtää, kun vihollinen astuu viereen." if (_fuse < 0 or not _waiting.is_empty()) and weapon == "tnt" else "Heitä %s. Räjähtää %s vuoron päästä." % [Rules.weapon(weapon)["name"], when]
+					out["hint"] = "Viritä ansalanka. Räjähtää, kun vihollinen astuu viereen." if (_fuse < 0 or (_group() == "ambush" and not _waiting.is_empty())) and weapon == "tnt" else "Heitä %s. Räjähtää %s vuoron päästä." % [Rules.weapon(weapon)["name"], when]
 		out["color"] = THROW_OK if out["ok"] else TARGET
 		out["tiles"][c] = out["color"]
 		for b in blast:
@@ -3177,6 +3331,8 @@ func _pick_up(path: Array[Vector3i]) -> void:
 ## injury_bonus: lisä vamman todennäköisyyteen.
 func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus := 0.0) -> void:
 	amount = roundi(amount * (1.0 - minf(unit.stat("armor"), 0.8)))
+	if unit == player and _group() == "prologue":
+		amount = clampi(amount, 0, maxi(0, unit.hp - 1))   # prologissa ei voi kuolla
 	var plated := place == "torso" and unit.plate > 0 and amount > 0
 	if plated:
 		unit.plate -= 1
@@ -3237,7 +3393,9 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	grid.units.erase(unit.cell)
 	enemies.erase(unit)
 	friends.erase(unit)
+	_last_kill = unit.position if unit.side == 1 else null
 	_check_over()
+	_last_kill = null
 
 
 ## Etsintäkuulutettu jää maahan makaamaan, kunnes pelaaja ottaa hänet mukaan.
@@ -3268,7 +3426,7 @@ func _knock_out(unit: Unit) -> void:
 
 
 func _injure(unit: Unit, place: String) -> void:
-	if unit.data.get("thing", false):
+	if unit.data.get("thing", false) or _group() == "prologue":
 		return
 	var all := Rules.section("injuries")
 	var options := all.keys().filter(func(id: String) -> bool:
@@ -3475,7 +3633,7 @@ func _throw_item(thrower: Unit, c: Vector3i, kind := "tnt", fuse := 0) -> void:
 			_ignite(c, thrower)
 		await _pause(0.3)
 		return
-	if fuse > 0 and thrower == player:
+	if fuse > 0 and thrower == player and _group() != "prologue":
 		fuse = maxi(1, fuse + rng.randi_range(-1, 1))   # kotitekoinen lanka palaa epätasaisesti
 	tnt_list.append({"cell": c, "turns": fuse if fuse > 0 else Combat.roll(rng, Rules.weapon(kind)["fuse_turns"]), "node": node, "owner": thrower, "kind": kind, "wire": fuse < 0})
 
@@ -3821,6 +3979,8 @@ func _set_fast(on: bool) -> void:
 
 func _exit_tree() -> void:
 	_set_fast(false)
+	if _filming:
+		_stop_film()
 
 
 func _process(_delta: float) -> void:
@@ -3873,6 +4033,12 @@ func _update_goal() -> void:
 			if _looted:
 				target = _start
 				text = ("Tuo %s lähtöpaikalle" % goal["label"].to_lower()) if goal["group"] == "rescue" else "Palaa lähtöpaikalle"
+		"prologue":
+			target = _target
+			var lesson: Dictionary = Rules.section("prologue")["steps"][_step]
+			var way := Vector3(target.x - player.cell.x, 0, target.y - player.cell.y).rotated(Vector3.UP, -_rig.rotation.y)
+			_hud.show_goal("%s, %d ruutua\n%s" % [lesson["label"], Combat.distance(player.cell, target), lesson["text"]], atan2(way.z, way.x))
+			return
 		"boss":
 			target = _boss.cell if _boss != null else NO_CELL
 			text = "Tapa %s" % (_boss.display_name if _boss != null else "pomo")
@@ -3903,6 +4069,10 @@ func _update_goal() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		_mouse = event.position
+	if _filming:
+		if event.is_pressed() and not event.is_echo():
+			_filming = false
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if weapon == "":
@@ -3952,7 +4122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if state == State.PLAYER:
 					_show_player_turn()
 			KEY_F5, KEY_N:
-				if mission.is_empty() and state in [State.PLAYER, State.OVER]:
+				if mission.is_empty() and _group() != "prologue" and state in [State.PLAYER, State.OVER]:
 					restart(event.physical_keycode == KEY_N)
 
 
@@ -4037,12 +4207,12 @@ func _is_shown(c: Vector3i) -> bool:
 ## Katto piilotetaan niiden hahmojen päältä, jotka ovat sisällä.
 func _update_roofs() -> void:
 	# Lasketaan uudelleen vain, kun jokin on muuttunut.
-	var now := [grid.units.keys(), _roofs, grid.floors.size()]
+	var now := [grid.units.keys(), _roofs, grid.floors.size(), _film_cell]
 	if now == _roof_state:
 		return
 	_roof_state = now
 	var inside: Array[Vector3i] = []
-	for c: Vector3i in grid.units:
+	for c: Vector3i in grid.units.keys() + ([_film_cell] if _film_cell != NO_CELL else []):
 		if grid.floors.has(c - Grid.BELOW) or grid.floors.has(c - Grid.BELOW * 2) or grid.floors.has(c - Grid.BELOW * 3):
 			inside.append(c)
 	for f: Vector3i in grid.floors:

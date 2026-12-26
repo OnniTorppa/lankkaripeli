@@ -16,7 +16,7 @@ const Voxels := preload("res://scripts/voxels.gd")
 const TEST_PATH := "res://data/test_map.txt"
 const KINDS: Array[String] = ["bandit_camp", "ghost_town", "ranch", "mine"]
 const NAMES := {"bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranch": "Karjatila", "mine": "Kaivos",
-	"black_street": "Musta katu", "iron_mine": "Rautakaivos", "treetops": "Latvaleiri", "smoke_gorge": "Savurotko", "silver_fort": "Hopealinnake"}
+	"black_street": "Musta katu", "iron_mine": "Rautakaivos", "treetops": "Latvaleiri", "smoke_gorge": "Savurotko", "silver_fort": "Hopealinnake", "farm": "Kotifarmi"}
 ## Pomojen omat kentät: tyyppi -> pomon tunnus.
 const BOSS_KINDS := {"black_street": "jack", "iron_mine": "rautaleuka", "treetops": "tex", "smoke_gorge": "kalkkaro", "silver_fort": "hopea"}
 const ENEMIES := {"1": "boss_jack", "2": "boss_rautaleuka", "3": "boss_tex", "4": "boss_kalkkaro", "5": "boss_hopea",
@@ -32,6 +32,8 @@ const START_DISTANCE := 16
 static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 	if kind == "test":
 		return _from_file(TEST_PATH, "Testikenttä")
+	if kind == "farm":
+		return farm()
 	for attempt in 60:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(Vector3i(map_seed, attempt, KINDS.find(kind)))
@@ -111,6 +113,34 @@ static func home_town() -> Dictionary:
 	b.map["name"] = "Pölylaakso"
 	b.map["doors"] = doors
 	b.map["buildings"] = {"saloon": Rect2i(3, 5, 9, 7), "store": Rect2i(15, 5, 7, 7), "doctor": Rect2i(25, 5, 7, 7), "guns": Rect2i(4, 19, 8, 6), "map": Rect2i(25, 19, 7, 6)}
+	return b.map
+
+
+## Prologin kotifarmi: aina samanlainen. Rosvo (E) saapuu vasta, kun prologi pyytää.
+static func farm() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var b := Builder.new(rng, "preeria", Vector2i(40, 30))
+	b.house(Rect2i(4, 9, 8, 7), Vector2i.RIGHT, {"role": "house", "tone": 2, "porch": true, "crates": false})
+	b.house(Rect2i(14, 21, 9, 6), Vector2i.UP, {"role": "barn", "tone": 1, "crates": false})
+	for y in b.size.y:
+		for x in [34, 35]:
+			b.map["roads"][Vector2i(x, y)] = true
+	for x in range(26, 31):
+		for y in range(4, 9):
+			var c := Vector2i(x, y)
+			b.put(c, "W" if x in [26, 30] or y in [4, 8] else ",")
+			b.map["tones"][c] = 1
+	for at: Array in [["Z", 19, 16], ["n", 14, 6], ["O", 25, 20], ["O", 26, 20], ["O", 12, 24], ["p", 13, 18], ["V", 27, 24], ["T", 2, 4], ["T", 8, 3], ["T", 2, 24], ["T", 7, 26], ["T", 37, 4], ["J", 37, 22], ["T", 20, 3]]:
+		b.put(Vector2i(at[1], at[2]), at[0])
+	for y in range(3, 27):
+		if y % 9 < 6:
+			b.drop(Vector2i(32, y), "f")
+	b.put(Vector2i(13, 13), "P")
+	b.put(Vector2i(24, 16), "E")
+	b.map["name"] = "Kotifarmi"
+	b.map["objective"] = "prologue"
+	b.map["target"] = Vector3i(28, 6, 0)
 	return b.map
 
 

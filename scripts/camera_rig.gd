@@ -27,6 +27,12 @@ func focus(point: Vector3, instant := false) -> void:
 		_place_camera(_distance)
 
 
+## Viimeisen laukauksen lähikuva.
+func film(point: Vector3) -> void:
+	_distance = 6.0
+	focus(point, true)
+
+
 func _process(delta: float) -> void:
 	var pan := Vector3(
 		_key(KEY_D, KEY_RIGHT) - _key(KEY_A, KEY_LEFT), 0.0,

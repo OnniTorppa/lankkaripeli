@@ -10,16 +10,19 @@ const Town := preload("res://scripts/town.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Unit := preload("res://scripts/unit.gd")
+const VoxelProps := preload("res://scripts/voxel_props.gd")
 const Battle := preload("res://scripts/battle.gd")
 const Scenario := preload("res://scripts/scenario.gd")
 
 const PER_PAGE := 18
 const COLUMNS: Array[float] = [6.5, 9.5, 12.5, 18.5, 21.5, 24.5]
-const CAUSES := {"fall": "putoaminen", "debris": "romahdus"}
+const CAUSES := {"fall": "putoaminen", "debris": "romahdus", "herd": "karjalauma", "cart": "kaivosvaunu"}
 ## Hautakirjoitus kuolintavan mukaan. "" = muu syy.
 const EPITAPHS := {
 	"fall": ["Etsi lyhintä tietä alas", "Katto loppui kesken", "Unohti tikkaat"],
 	"debris": ["Seisoi siellä, missä talo ei enää seissyt", "Koko talo tuli hautajaisiin"],
+	"herd": ["Karja ei väistänyt", "Seisoi väärällä puolella aitaa"],
+	"cart": ["Jäi vaunun alle kiskoilla", "Kuuli kiskojen laulun liian myöhään"],
 	"tnt": ["Luuli sytytyslankaa pidemmäksi", "Laski kolmeen, lanka kahteen"],
 	"keg": ["Nojasi väärään tynnyriin", "Haistoi ruudin liian läheltä"],
 	"revolver": ["Veti toisena", "Puhui, vaikka piti ampua"],
@@ -59,6 +62,13 @@ func _ready() -> void:
 		var person := _figure(_graves[_retired[-1 - i]])
 		person.position = Unit.cell_to_world(Vector3i(12 + i + int(i > 1), 6, 0))
 		add_child(person)
+	# Farmin talon rakentaneille on hienompi kuisti.
+	if _retired.any(func(i: int) -> bool: return "house" in _graves[i].get("farm", [])):
+		for spot: Array in [["rocker", 11.2, 7.9], ["rocker", 18.0, 7.9], ["flowers", 9.4, 7.6], ["flowers", 13.0, 7.9], ["flowers", 16.4, 7.9], ["flowers", 19.6, 7.6]]:
+			var extra := Voxels.build(VoxelProps.thing(spot[0]))
+			extra.position = Vector3(spot[1], 0.05, spot[2])
+			extra.rotation.y = PI if spot[0] == "rocker" else 0.0
+			add_child(extra)
 	_camera.position = Vector3(15.5, 11.5, 27)
 	_camera.rotation.x = deg_to_rad(-36)
 	_camera.fov = 45
@@ -110,6 +120,11 @@ func show_page(page: int) -> void:
 		var stone := Voxels.build(Voxels.gravestone(int(grave.get("level", 1))))
 		stone.position = Vector3(COLUMNS[i % 6], 0.0, 9.0 + 4.0 * (i / 6))
 		add_child(stone)
+		if int(grave.get("helped", 0)) >= int(Rules.section("deeds")["flowers"]):
+			for side: float in [-0.55, 0.55]:
+				var flowers := Voxels.build(VoxelProps.thing("flowers"))
+				flowers.position = Vector3(side, 0.0, 0.45)
+				stone.add_child(flowers)
 		_stones.append(stone)
 		var words := name_at(number, grave)
 		var tag := Ui.button("%s\ntaso %d, %d tappoa" % [words if words.length() <= 17 else words.left(16) + "…", int(grave.get("level", 1)), int(grave.get("kills", 0))], open_grave.bind(number), true, 14)

@@ -106,16 +106,24 @@ func _ready() -> void:
 	Campaign.state["town_seen"] = true
 	_status.position = Vector2(24, 20)
 	_root.add_child(_status)
-	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)
+	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 140)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(_message)
 	var bar := Ui.row([
-		Ui.button("Perkit", open.bind("perks")), Ui.button("Aseet", open.bind("arms")), Ui.button("Valmistus", open.bind("craft")), Ui.button("Hahmo", open.bind("person")),
+		Ui.button("Perkit", open.bind("perks")), Ui.button("Aseet", open.bind("arms")), Ui.button("Valmistus", open.bind("craft")), Ui.button("Hahmo", open.bind("person")), Ui.button("Farmi", open.bind("farm")),
 		Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")),
 		Ui.button("Tallenna ja lopeta", to_menu)])
 	_root.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var deeds: Dictionary = Campaign.state.get("deeds", {})
+	if deeds.has("friend"):
+		var friend := Unit.new()
+		friend.setup("civilian", Vector3i(20, 16, 0), Voxels.person(Battle.FRIEND_LOOKS["civilian"]), Ui.PAPER)
+		add_child(friend)
+		friend.hide_marker()
+		friend.face(_player.cell)
+		_say("%s: \"Hei, %s! En unohda, että autoit minua.\"" % [deeds["friend"], _player.display_name])
 	_refresh()
 	_process.call_deferred(0.0)
 
@@ -240,6 +248,7 @@ func open(id: String) -> void:
 		"smith": _smith()
 		"craft": _craft()
 		"person": _person()
+		"farm": _farm()
 
 
 func _begin(title: String, width: float) -> VBoxContainer:
@@ -249,8 +258,7 @@ func _begin(title: String, width: float) -> VBoxContainer:
 
 
 func travel(mission: Dictionary) -> void:
-	Campaign.travel(mission)
-	Battle.mission = mission
+	Battle.mission = Campaign.travel(mission)
 	get_tree().change_scene_to_file("res://battle.tscn")
 
 
@@ -269,8 +277,12 @@ func _saloon() -> void:
 	var box := _begin("Saluuna", 720)
 	var rules := Rules.section("campaign")
 	box.add_child(_money())
-	box.add_child(Ui.offer("Huone yöksi", "Täydet HP:t. Päivä vaihtuu ja tulee uudet tehtävät.",
-			Ui.button("%d $" % Campaign.cost(rules["rest_price"]), _do.bind("saloon", _rest, "Nukuit hyvin"), Campaign.number("money") >= Campaign.cost(rules["rest_price"]))))
+	var deeds: Dictionary = Campaign.state["deeds"]
+	var price := Campaign.rest_price()
+	if deeds.has("barman"):
+		box.add_child(Ui.label("Baarimikko %s: \"%s\"" % [deeds["barman"], "Sinä pelastit minut. Tämä yö on ilmainen!" if deeds.has("free_night") else "Tervetuloa takaisin, ystävä."], 19, Ui.PAPER, 660))
+	box.add_child(Ui.offer("Oma sänky farmilla" if Campaign.has_room("bed") else "Huone yöksi", "Täydet HP:t. Päivä vaihtuu ja tulee uudet tehtävät.",
+			Ui.button("%d $" % price if price > 0 else "Ilmainen", _do.bind("saloon", _rest, "Nukuit hyvin"), Campaign.number("money") >= price)))
 	box.add_child(Ui.offer("Heinissä tallissa", "+%d HP. Päivä vaihtuu ja tulee uudet tehtävät." % int(rules["rough_heal"]),
 			Ui.button("Ilmainen", _do.bind("saloon", Campaign.sleep_rough, "Heräsit heinä suussa"))))
 	box.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
@@ -307,7 +319,7 @@ func _pals() -> void:
 		buttons.append(Ui.button("Erota", _do.bind("pals", Pals.dismiss.bind(i), "%s lähti" % Campaign.name_of(pal)), true, 15))
 		box.add_child(_pal_row(pal, buttons))
 		for injury: String in pal["injuries"]:
-			var price := Campaign.cost(Rules.section("campaign")["doctor_price"])
+			var price := Campaign.doctor_price()
 			box.add_child(Ui.row([Ui.label("Vamma: %s" % Rules.section("injuries")[injury]["name"], 16, Color("ff9a70"), 300), Ui.button("Lääkäri %d $" % price, _do.bind("pals", Pals.heal.bind(i, injury), "Vamma parani"), Campaign.number("money") >= price, 15)]))
 	box.add_child(Ui.label("Tarjolla (paikkoja %d / %d)" % [pals.size(), Pals.limit()], 20, Ui.GOLD))
 	for i in Pals.candidates().size():
@@ -399,7 +411,7 @@ func _store() -> void:
 
 func _doctor() -> void:
 	var box := _begin("Lääkäri", 760)
-	var price := Campaign.cost(Rules.section("campaign")["doctor_price"])
+	var price := Campaign.doctor_price()
 	box.add_child(_money())
 	if Campaign.state["injuries"].is_empty():
 		box.add_child(Ui.label("Sinulla ei ole vammoja. Vamman voi saada, kun yksi osuma tekee %d vauriota tai enemmän." % int(Rules.section("injury")["threshold"]), 20, Ui.PAPER, 700))
@@ -546,7 +558,7 @@ func _smith() -> void:
 	box.add_child(_money())
 	var smith := int(Campaign.effects().get("smith", 0))
 	box.add_child(Ui.label(["Perkillä Asemuutokset aseen voi nostaa tasolle I ja perkillä Mestariase tasolle II.", "Voit nostaa aseen tasolle I.", "Voit nostaa aseen tasolle II."][mini(2, smith)]
-			+ " Yhden parannuksen arpominen uudelleen maksaa %d $." % Campaign.cost(Rules.section("tiers")["reroll"]), 16, Ui.FADED.lightened(0.25)))
+			+ " Yhden parannuksen arpominen uudelleen maksaa %d $." % Campaign.reroll_price(), 16, Ui.FADED.lightened(0.25)))
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 8)
@@ -584,8 +596,20 @@ func _smith_row(list: Control, where: Array) -> void:
 	if not mods.is_empty():
 		var row: Array = [Ui.label("Arvo uudelleen:", 15, Ui.FADED.lightened(0.25), 200)]
 		for mod: String in mods:
-			row.append(Ui.button(Rules.section("mods")[mod]["name"], _do.bind("smith", Campaign.reroll.bind(where, mod), "Uusi parannus arvottiin"), money >= Campaign.cost(Rules.section("tiers")["reroll"]), 14))
+			row.append(Ui.button(Rules.section("mods")[mod]["name"], _do.bind("smith", Campaign.reroll.bind(where, mod), "Uusi parannus arvottiin"), money >= Campaign.reroll_price(), 14))
 		list.add_child(Ui.row(row, 8))
+
+
+## Palanut farmi rakennetaan uudelleen huone kerrallaan.
+func _farm() -> void:
+	var box := _begin("Kotifarmi", 820)
+	box.add_child(_money())
+	box.add_child(Ui.label("Rosvot polttivat farmin. Rakenna se uudelleen huone kerrallaan.", 18, Ui.FADED.lightened(0.25)))
+	for id: String in Rules.section("farm"):
+		var room: Dictionary = Rules.section("farm")[id]
+		var done := Campaign.has_room(id)
+		box.add_child(Ui.offer(room["name"], room["text"], Ui.button("Rakennettu" if done else "%d $" % int(room["price"]), _do.bind("farm", Campaign.build.bind(id), "Valmistui: %s" % room["name"]), not done and Campaign.number("money") >= int(room["price"]))))
+	box.add_child(Ui.button("Takaisin", close))
 
 
 func _craft() -> void:

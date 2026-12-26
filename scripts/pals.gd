@@ -70,7 +70,7 @@ static func dismiss(index: int) -> void:
 
 static func heal(index: int, injury: String) -> bool:
 	var pal: Dictionary = Campaign.state["pals"][index]
-	if not injury in pal["injuries"] or not Campaign.pay(Campaign.cost(Rules.section("campaign")["doctor_price"])):
+	if not injury in pal["injuries"] or not Campaign.pay(Campaign.doctor_price()):
 		return false
 	pal["injuries"].erase(injury)
 	Campaign.save()

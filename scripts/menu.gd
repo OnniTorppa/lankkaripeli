@@ -29,7 +29,13 @@ func _ready() -> void:
 	add_child(layer)
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_root)
-	show_main()
+	if Campaign.pending.is_empty():
+		show_main()
+	else:   # prologi on juuri pelattu
+		var next := Campaign.pending
+		Campaign.pending = {}
+		_setting = next["setting"]
+		license(begin.bind(next["ironman"]))
 
 
 func _process(delta: float) -> void:
@@ -63,9 +69,29 @@ func choose_mode() -> void:
 	box.add_child(Ui.offer("Vaikeus: %s" % settings[_setting]["name"], settings[_setting]["text"], Ui.button("Vaihda", func() -> void:
 		_setting = names[(names.find(_setting) + 1) % names.size()]
 		choose_mode())))
-	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen.", Ui.button("Valitse", license.bind(begin.bind(true)))))
-	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", license.bind(begin.bind(false)))))
+	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen.", Ui.button("Valitse", choose_prologue.bind(true))))
+	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", choose_prologue.bind(false))))
 	box.add_child(Ui.button("Takaisin", show_main))
+
+
+## Ensimmäinen hahmo pelaa aina prologin. Seuraavat voivat ohittaa sen.
+func choose_prologue(ironman: bool) -> void:
+	if not Campaign.prologue_seen():
+		play_prologue(ironman)
+		return
+	var box := _open("Prologi", 640)
+	box.add_child(Ui.offer("Farmin palo", "Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa.", Ui.button("Pelaa", play_prologue.bind(ironman))))
+	box.add_child(Ui.offer("Ohita prologi", "Suoraan aseenkantolupaan.", Ui.button("Ohita", license.bind(begin.bind(ironman)))))
+	box.add_child(Ui.button("Takaisin", choose_mode))
+
+
+func play_prologue(ironman: bool) -> void:
+	Battle.mission = {}
+	Battle.practice = {"objective": "prologue", "kind": "farm", "weapons": ["revolver"], "melee": "", "perks": [], "knives": 0, "tnt": 0, "bandages": 1, "healed": 0,
+			"hour": 22.0, "plain": true, "ironman": ironman, "setting": _setting}
+	Battle.map_kind = "farm"
+	Battle.map_seed = 1
+	get_tree().change_scene_to_file("res://battle.tscn")
 
 
 ## Aseenkantolupa: hahmon nimi ja sukupuoli. Yksi täytetty nimi riittää. done saa henkilön tiedot viimeisenä.
