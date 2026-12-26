@@ -18,6 +18,7 @@ const Hud := preload("res://scripts/hud.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Shades := preload("res://scripts/shades.gd")
+const ThrowArc := preload("res://scripts/throw_arc.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Fog := preload("res://scripts/fog.gd")
 const Pals := preload("res://scripts/pals.gd")
@@ -71,6 +72,7 @@ const EXIT_COLOR := Color(0.35, 0.85, 0.4, 0.45)
 const ONE_ACTION := Color(0.15, 0.6, 1.0, 0.85)
 const TWO_ACTIONS := Color(1.0, 0.95, 0.75, 0.75)
 const TARGET := Color(0.95, 0.12, 0.08, 1.0)
+const THROW_OK := Color(0.2, 0.9, 0.25, 1.0)
 const PLAYER_COLOR := Color("ffe2a8")
 const ENEMY_COLOR := Color("ff7a5c")
 
@@ -124,6 +126,7 @@ var _ground := Ground.new()
 var _range_overlay := TileOverlay.new(0.92, 0.02)
 var _path_overlay := TileOverlay.new(0.4, 0.035)
 var _cursor_overlay := TileOverlay.new(0.98, 0.028)
+var _arc := ThrowArc.new()
 var _cover_labels: Array[Label3D] = []
 var _reach: Dictionary = {"cost": {}, "from": {}}
 var _roofs := 0       # 0 = piilota vain hahmojen päältä, 1 = näytä kaikki, 2 = piilota kaikki
@@ -199,7 +202,7 @@ func _ready() -> void:
 	add_child(_scenery)
 	_scenery.setup(grid.size, hour, map)
 	_fog.setup(grid.size)
-	for node: Node in [_fog, _danger_overlay, _exit_overlay, _range_overlay, _path_overlay, _cursor_overlay, _rig, _effects, _debris, _hud]:
+	for node: Node in [_fog, _danger_overlay, _exit_overlay, _range_overlay, _path_overlay, _cursor_overlay, _arc, _rig, _effects, _debris, _hud]:
 		add_child(node)
 	for i in 4:
 		var label := Label3D.new()
@@ -547,6 +550,7 @@ func _begin_busy(next := State.BUSY) -> void:
 	_hud.show_hint("")
 	for overlay: TileOverlay in [_range_overlay, _path_overlay, _cursor_overlay]:
 		overlay.show_tiles({})
+	_arc.hide()
 	_show_cover_labels(NO_CELL)
 
 
@@ -1706,8 +1710,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 			out["hint"] = "%s antautuu. Lasketaan tapoksi, +%d $" % [unit.display_name, int(Rules.section("social")["hands_money"])]
 		return out
 	if weapon in THROWN:
-		for b in Combat.blast_cells(grid, c, weapon):
-			out["tiles"][b] = TARGET
+		var blast := Combat.blast_cells(grid, c, weapon)
 		if prop != null:
 			out["hint"] = "Heiton voi tähdätä vain vapaaseen ruutuun"
 		elif Combat.distance(player.cell, c) > int(Rules.weapon(weapon)["throw_range"]) + int(player.stat("throw")):
@@ -1722,8 +1725,13 @@ func _aim_info(c: Vector3i) -> Dictionary:
 				_:
 					var when := "1-4" if _fuse == 0 else ("%d-%d" % [maxi(1, _fuse - 1), _fuse + 1])
 					out["hint"] = "Viritä ansalanka. Räjähtää, kun vihollinen astuu viereen." if _fuse < 0 and weapon == "tnt" else "Heitä %s. Räjähtää %s vuoron päästä." % [Rules.weapon(weapon)["name"], when]
-			if weapon != "smoke" and player.cell in Combat.blast_cells(grid, c, weapon):
-				out["hint"] += " VAROITUS: olet vaara-alueella!"
+		out["color"] = THROW_OK if out["ok"] else TARGET
+		out["tiles"][c] = out["color"]
+		for b in blast:
+			out["tiles"][b] = out["color"]
+		if out["ok"] and weapon != "smoke" and player.cell in blast:
+			out["tiles"][player.cell] = TARGET   # oma ruutu erottuu vihreästä alueesta
+			out["hint"] += " VAROITUS: olet vaara-alueella!"
 		return out
 	if Rules.weapon(weapon).has("cone_deg") and mode != "slug":
 		_aim_cone(c, prop, out)
@@ -2600,7 +2608,7 @@ func _throw_item(thrower: Unit, c: Vector3i, kind := "tnt", fuse := 0) -> void:
 	node.add_child(label)
 	add_child(node)
 	var to := Unit.cell_to_world(c)
-	var fly := func(t: float) -> void: node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * 1.5, 0)
+	var fly := func(t: float) -> void: node.position = ThrowArc.point(from, to, t)
 	var tween := create_tween()
 	tween.tween_method(fly, 0.0, 1.0, 0.5)
 	await tween.finished
@@ -2941,6 +2949,8 @@ func _process(_delta: float) -> void:
 	if c != _hover:
 		_hover = c
 		_refresh_hover()
+	elif _arc.visible:
+		_arc.show_arc(player.muzzle(), Unit.cell_to_world(_hover), _arc.color())   # käsi voi vielä liikkua
 
 
 ## Tehtävä ja nuoli lähimpään kohteeseen, jotta isolla kentällä ei tarvitse etsiä sokkona.
@@ -3145,8 +3155,11 @@ func _refresh_hover() -> void:
 	var cursor := {}
 	var hint := ""
 	var cover_cell := NO_CELL
+	_arc.hide()
 	if weapon != "":
 		var aim := _aim_info(_hover)
+		if aim.has("color"):
+			_arc.show_arc(player.muzzle(), Unit.cell_to_world(_hover), aim["color"])
 		hint = aim["hint"]
 		cursor = aim["tiles"]
 	elif _hover != NO_CELL and _hover != player.cell:

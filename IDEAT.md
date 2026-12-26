@@ -4,6 +4,7 @@ Kehityssessio toteuttaa vain kohdan "Hyväksytyt" ideat. Kaikki alla olevat kuul
 
 ## Toteutuksen tila
 Kehityssession ilmoituksen mukaan (26.12.2026).
+- **Kohdat 39-55** hyväksyttiin 26.12.2026, niitä ei ole vielä koodattu.
 - **Uusin tieto:** kohdat 1-38 on koodattu, lopputestit ovat vielä kesken. Alla olevat osakohtaiset merkinnät ovat vanhempia.
 - **Osa 1 on pelissä, odottaa käyttäjän testausta:** kohdat 1, 2, 3, 4, 5, 6 (paitsi savupommi), 8 (paitsi loottiperkit), 11, 18, 19 ja kohdasta 25 XP, tasojen hinnat ja vihollisryhmien sijoittelu.
 - **Osa 2 on pelissä, odottaa käyttäjän testausta:** kohdat 26, 27, 28 ja 31 sekä kohdasta 36 hautausmaa ja tilastot. Muistelu puuttuu.
@@ -196,8 +197,8 @@ Periaate: Survivalin käsityöhaara parantaa, Crafting tekee aseita ja varusteit
 - **Tuttavat:** kohta 15.
 
 ### 25. Luvut ja säännöt XP-puille ja seikkailulle
-- **XP:** 40 pääkalloa kohti (nykyinen `mission_xp`). Taso n maksaa 150 + 30 x n XP. Nopein läpipeluu (145 pääkalloa) antaa 5800 XP eli 14 perkkiä 43:sta (33 %), ja noin 18 tappopuun pistettä.
-- **Pomon tehtäväsarja:** 1, 1, 2, 2, 3, 3, 4, 4, 4 ja pomo 5 pääkalloa (oletus).
+- **XP:** 40 pääkalloa kohti (nykyinen `mission_xp`). Taso n maksaa 150 + 30 x n XP. Nopein läpipeluu (130 pääkalloa, kohta 39) antaa 5200 XP eli 13 perkkiä 43:sta (30 %).
+- **Pomon tehtäväsarja:** 1, 1, 1, 2, 2, 3, 3, 4, 4 ja pomo 5 pääkalloa (muutettu kohdassa 39).
 - **Toveri:** 200 $ + 25 $ perkiltä, kertamaksu (seriffinä puolet). Tarjolla 3 ehdokasta, jotka vaihtuvat tehtävän jälkeen. Perkit arvotaan aina normaalin luvuilla (1-4 + 1-4). Kuolema on pysyvä. Toveri saa vammoja ja hoitoa kuten pelaaja (oletus).
 - **Toveria ohjaa tekoäly**, ei pelaaja (käyttäjän päätös tasapainon vuoksi).
   - Oletuksia: käyttää vihollisten tekoälyä, mutta seuraa pelaajaa, kun vihollisia ei näy. Ei aloita taistelua ennen kuin pelaaja on huomattu tai ampunut. Väistää aina näkemänsä TNT:n. Ei ammu haulikolla, jos pelaaja on kartiossa, eikä heitä räjähteitä, jos pelaaja on räjähdysalueella.
@@ -205,11 +206,11 @@ Periaate: Survivalin käsityöhaara parantaa, Crafting tekee aseita ja varusteit
 - **Leikkaussarja:** 2 rautaa + 1 side + 1 alkoholi.
 - **Mukana enintään:** 3 sidettä, 1 leikkaussarja, 2 savupommia. Valmistus vain kaupungissa.
 - **Loottiperkki:** yksi päivitys, eli kaksi perkkiä: +50 % ja päivitettynä +100 % (oletus). Survivalissa on siksi 17 perkkiä ja XP-puissa yhteensä 43. Vihollisella päivitys nostaa esineiden osuuden 75 %:sta 100 %:iin (oletus).
-- **Dynamiittirosvo:** 2 pääkallosta alkaen. 2-3 pääkallossa enintään yksi, 4-5 pääkallossa enintään kaksi. Kaksi on 4 pääkallossa epätodennäköistä ja 5 pääkallossa todennäköisempää.
+- **Dynamiittirosvo:** 3 pääkallosta alkaen (muutettu kohdassa 39). 3 pääkallossa enintään yksi, 4-5 pääkallossa enintään kaksi. Kaksi on 4 pääkallossa epätodennäköistä ja 5 pääkallossa todennäköisempää.
 
 | Pääkallot | ei yhtään | yksi | kaksi |
 |---|---|---|---|
-| 2 | 70 % | 30 % | - |
+| 2 | 100 % | - | - |
 | 3 | 60 % | 40 % | - |
 | 4 | 45 % | 40 % | 15 % |
 | 5 | 25 % | 40 % | 35 % |
@@ -435,6 +436,87 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 - "Oma" kannattaa tehdä heti osassa 2, jotta tappopuun ja uudet aseet voi testata. Pomot lisätään valikkoon sitä mukaa kuin ne valmistuvat (oletus).
 - Testihahmot voi piilottaa julkaisuversiosta yhdellä asetuksella (oletus).
 
+### 39. Loivempi alku tarinasarjoihin
+- Pomosarjan pääkallot: 1, 1, 1, 2, 2, 3, 3, 4, 4 ja pomo 5 (ennen 1, 1, 2, 2, 3, 3, 4, 4, 4, 5). Tehtäviä on yhtä monta.
+- Dynamiittirosvoja tulee vasta 3 pääkallosta alkaen. 2 pääkallon todennäköisyys on 0.
+- Vihollisten määrä pysyy säännössä 1x-2x pääkallot.
+
+### 40. Hevosen vihellys
+- Kerran tehtävässä, 1 toiminto. Hevonen saapuu 2 vuoron päästä lähimpään kentän reunaan, ja siitä voi paeta.
+- Pako ei anna palkkiota, ja maahan jääneet puukot katoavat (kohta 31).
+
+### 41. Prologi: farmin palo
+- Ensimmäinen seikkailu alkaa yöllä farmilta. Pelaaja oppii liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa. Viisi siluettia ratsastaa pois, ja farmi palaa.
+- Prologissa ei voi kuolla, ja sen voi ohittaa seuraavilla hahmoilla. Aseenkantolupa (kohta 37) allekirjoitetaan sen jälkeen.
+- Kultakala näkyy vain tässä.
+
+### 42. Nemesis: tappajasi jää henkiin
+- Vihollinen, joka tappoi hahmon, saa nimen ja kantaa hahmon parasta asetta (enintään tier II) seuraavassa seikkailussa.
+- Hän ilmestyy samalla pääkallotasolla, jolla hahmo kuoli. Tehtävä merkitään karttaan, esim. "Bob Virtasen tappaja".
+- Hän käyttää pomon tekoälyä.
+- Jos hän karkaa kentältä, hänet voi kohdata uudestaan toisessa kentässä.
+- 100 HP, yksi tappoperkki yli pääkallorajan. Voitto palauttaa aseen. Yksi nemesis kerrallaan.
+- **Laukaukset:** 1-2 pääkallossa yksi laukaus vuorossa, 3 pääkallosta alkaen kaksi kuten pomoilla.
+- **Karkaaminen:** alle 30 % HP:lla hän yrittää kentän reunalle, ja pelaaja voi ampua häntä matkalla.
+- **Kasvaminen:** jokainen karkaaminen antaa yhden perkin lisää, enintään 3.
+- **Ei nemesistä,** jos hahmo kuoli omaan TNT:hen tai putoamiseen, tai jos tappaja oli yksi viidestä pomosta.
+
+### 43. Äänet
+- Järjestys: laukaukset aseittain, osuma ja huti, räjähdys ja romahdus, askeleet, lataus, vuoron vaihtuminen, lopuksi tuuli ja musiikki.
+- Sumusta kuuluva laukaus tulee oikeasta suunnasta, ja Texin vaimennettu kivääri kuulostaa erilaiselta.
+- Äänet tuotetaan koodilla tai hankitaan vapaalla lisenssillä. Tiedostojen lataaminen vaatii käyttäjän luvan.
+
+### 44. Hälytyskello leirissä
+- Vain leireissä, joissa on vähintään 3 pääkalloa. Leirin keskellä on kello. Kun viholliset huomaavat pelaajan, yksi juoksee soittamaan sitä, ja koko kenttä hälyttyy.
+- Pelaaja voi ampua juoksijan, rikkoa kellon etukäteen (metalli) tai katkaista sen narun (kangas, 10 HP).
+
+### 45. Jengeillä oma tyyli
+- Pomosarjan tehtävissä noin puolet vihollisista on jengin tyyppiä, muut arvotaan kuten ennen. Määrä, HP ja perkkirajat eivät muutu.
+
+| Jengi | Tavallista enemmän | Huivi |
+|---|---|---|
+| Musta Jack | revolverit, pistoolihaaran perkit | musta |
+| Rautaleuka | haulikot, kirveet, rintalevyt | ruosteenpunainen |
+| Yksisilmä-Tex | kiväärit ja jouset, korkeat paikat | vihreä |
+| Kalkkaro | puukot, machetet, savupommit | keltainen |
+| Hopeahammas | pistoolit, dynamiittirosvot | valkoinen |
+
+- Dynamiittirosvojen rajat pätevät myös Hopeahampaan jengiin.
+### 46. TNT:n tähtäys selvemmäksi
+- Kun TNT on valittu, räjähdysalue on vihreä, jos kohde on heittoetäisyydellä, ja punainen, jos ei ole.
+- Kädestä kohteeseen piirretään heittokaari, joka vaihtaa väriä samalla tavalla.
+- Oletuksia: punainen on "ei onnistu" -väri, sama esitys koskee myös muita heitettäviä (savu, palopullo, naulapommi), ja oma ruutu räjähdysalueella näkyy silti erillisenä varoituksena.
+### 47. Puoskari (uusi vihollinen)
+- 100 HP, revolveri, 2 sidettä, valkoinen laukku. Hoitaa viereistä toveria 35 HP yhdellä toiminnolla.
+- Sama harvinaisuus kuin dynamiittirosvolla: 3 pääkallosta alkaen, enintään yksi 3 pääkallossa ja enintään kaksi 4-5 pääkallossa. Todennäköisyydet ovat samat kuin dynamiittirosvon taulukossa (kohta 25), mutta arvonta on oma. Korvaa tavallisen vihollisen, ei tule lisäksi.
+- Pelaaja saa saman kyvyn: viereisen toverin voi hoitaa siteellä.
+
+### 48. Vartiokierrokset
+- Yksi tietämätön vartija ryhmää kohti kiertää kiinteää 6-10 ruudun reittiä, muut pysyvät paikallaan. Suunta näkyy, kun hiiri on vartijan päällä.
+
+### 49. Ruumiit huomataan
+- Ruumis jää kentälle. Vihollinen, joka näkee sen 6 ruudun päästä, hälyttyy ja etsii 3 vuoroa kuolinpaikan ympäriltä, mutta ei tiedä pelaajan paikkaa.
+- Ruumiin voi raahata: 1 toiminto, liike puolittuu.
+
+### 50. Näppäinohje F1 ja nopeutus
+- F1 näyttää kaikki näppäimet yhdellä ruudulla, ja uusi painallus piilottaa ohjeen (tarkennus käyttäjän huomiosta, oletus). Nyt F1 ei tee mitään, ja kulman kiinteästä ohjeesta puuttuu suurin osa näppäimistä.
+- Välilyönti pohjassa vihollisen vuorolla nopeuttaa sen 3-kertaiseksi. Välilyönti päättää myös pelaajan vuoron, joten vihollisen vuorolla alkanut painallus ei saa päättää seuraavaa vuoroa.
+
+### 51. Farmin jälleenrakennus
+- Sänky 400 $ (lepo ilmaiseksi), Paja 800 $ (rerollaus 75 -> 50 $), Talli 800 $ (kohdan 40 hevonen tulee 1 vuorossa), Lääkärin huone 1200 $ (vamman hoito 150 -> 100 $), Talo 2000 $ (ei hyötyä, avaa hienomman Eläkkeellä-kuistin).
+
+### 52. Kaupunki muistaa teot
+- Pelastettu vanki tulee baarimikoksi ja antaa kerran ilmaisen yön, suojeltu pankki antaa 10 % korkoa kerran (enintään 100 $), pelastettu henkilö tervehtii nimeltä. Hautausmaalle ilmestyy kukkia haudoille, joiden hahmo auttoi monia.
+
+### 53. Viimeisen laukauksen kamera
+- Kentän viimeinen tappo näytetään hidastettuna läheltä, enintään 2 sekuntia, ohitettavissa klikkaamalla.
+
+### 54. Kaivosvaunut liikkuvat
+- Kaivosvaunua (metalli, half cover) voi työntää kiskoilla: 1 toiminto, 4 ruutua. Tielle jäänyt saa 20-40 vauriota ja siirtyy sivuun. TNT:n voi laittaa kyytiin. Sopii Rautaleuan kaivokseen.
+
+### 55. Vihollisten perkit sopivat aseeseen
+- Vihollisten aseperkit ja aseiden parannukset arvotaan edelleen satunnaisesti, mutta vain niistä, jotka vaikuttavat vihollisen omiin hyökkäyksiin. Koskee kaikkia vaikeustasoja.
+- Koodin tila: revolverit, haulikot ja kiväärit toimivat jo näin (`foes.gd` usable). Puute: lähitaistelun perkit Parry, Varma isku ja Terävä terä voi saada myös ampuja. Ne kuuluvat vain viholliselle, joka taistelee lähitaisteluaseella.
 ## Harkinnassa
 
 ### AAMULISTA
@@ -443,26 +525,7 @@ Suositus: *** = ottaisin heti, ** = hyvä, * = myöhemmin. Työ: S = pieni, M = 
 
 | Nro | Idea | Mitä se antaa | Työ | Suositus |
 |---|---|---|---|---|
-| 25 | Loivempi alku tarinasarjoihin | botti: 1 -> 2 pääkalloa on jyrkin hyppy | S | *** |
-| 14 | Äänet | pelissä ei ole vielä yhtään ääntä | M | *** |
-| 15 | Liikkeen peruminen | hutiklikkaus ei tapa ironmanissa | S | *** |
-| 16 | Prologi: farmin palo | opettaa pelin ja käynnistää koston | M | *** |
-| 1 | Tappajasi jää henkiin | kosto edellisen hahmon puolesta | M | *** |
-| 2 | Tehtävät heikentävät pomoa | syy tehdä sivutehtäviä | M | *** |
-| 9 | Hevosen vihellys | keino paeta, alun kuolemat vähenevät | S | *** |
-| 13 | Vihollisten huudahdukset | luonnetta ja reilu varoitus | S | *** |
-| 17 | Hälytyskello leirissä | hiipimiselle selvä tavoite | S | *** |
-| 26 | Jengeillä oma tyyli | jokainen pomosarja tuntuu erilaiselta | S | *** |
-| 10 | Farmin jälleenrakennus | käyttöä ylimääräiselle rahalle | L | ** |
-| 27 | Puoskari (uusi vihollinen) | kohde, joka pitää valita ensin | S | ** |
-| 28 | Vartiokierrokset | hiipimisen voi suunnitella | M | ** |
-| 18 | Ruumiit huomataan | hiipiminen syvenee | M | ** |
 | 19 | Etsintäkuulutukset | pomosarjojen eteneminen näkyy | S | ** |
-| 20 | Kaupunki muistaa teot | pelastetut ihmiset näkyvät kaupungissa | M | ** |
-| 21 | Viimeisen laukauksen kamera | voitto tuntuu voitolta | S | ** |
-| 22 | Kaivosvaunut liikkuvat | liikkuva suoja ja ase | M | ** |
-| 23 | Näppäinohje ja nopeutus | pikanäppäimiä on jo yli 20 | S | ** |
-| 3 | Vaikeustaso tuntuvammaksi | helppo ja vaikea eroavat enemmän | S | ** |
 | 12 | Vapaaehtoiset haasteet | vaihtelua samoihin kenttiin | S | ** |
 | 6 | Sanomalehti | hauska palaute tehtävästä | S | ** |
 | 5 | Ympäristö aseena | lamput, vesitorni, karja | M | ** |
@@ -489,76 +552,13 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - Perkit auttavat selvästi. Hyppy 1 -> 2 pääkalloa on jyrkin, koska vihollisten määrä kaksinkertaistuu (1-2 -> 2-4) ja samalla tulevat perkit, dynamiittirosvo ja tier I -aseet.
 - Ideointisession oma malli antoi loppuvaiheelle paljon paremmat luvut (4 pääkalloa 97 %). Malli ei sisällä liikettä, sivustoja eikä dynamiittia, joten se on todennäköisesti liian toiveikas. Totuus selviää vasta ihmisen pelaamisesta.
 
-**25. Loivempi alku tarinasarjoihin.**
-- Pomosarja 1, 1, 2, 2, 3, 3, 4, 4, 4 -> 1, 1, 1, 2, 2, 3, 3, 4, 4. Pomo pysyy 5 pääkallossa ja tehtävien määrä samana. XP 5800 -> 5200 eli 14 -> 13 perkkiä (30 % puista), yhä tavoitteessa 30-40 %.
-- Dynamiittirosvo vasta 3 pääkallosta alkaen (nyt 2 pääkallossa 30 %).
-- Vihollisten määrä pysyy käyttäjän säännössä 1x-2x.
 ### Yön ideat, kolmas erä
-**14. Äänet.** Koodissa ei ole yhtään äänitoistoa. Järjestys: laukaukset aseittain, osuma ja huti, räjähdys ja romahdus, askeleet, lataus, vuoron vaihtuminen, lopuksi tuuli ja musiikki.
-- Ääni voi kertoa sääntöjä: sumusta kuuluva laukaus tulee oikeasta suunnasta, ja Texin vaimennettu kivääri kuulostaa erilaiselta.
-- Äänet voi tuottaa koodilla tai hankkia vapaalla lisenssillä. Tiedostojen lataaminen vaatii käyttäjän luvan.
-
-**15. Liikkeen peruminen.** Viimeisen liikkeen voi perua, jos sen aikana ei paljastunut mitään uutta: kukaan ei huomannut pelaajaa, sumusta ei löytynyt vihollista, puukkoa ei poimittu eikä kukaan ampunut.
-- Laukauksia tai heittoja ei voi perua, joten sillä ei voi huijata.
-
-**16. Prologi: farmin palo.** Ensimmäinen seikkailu alkaa yöllä farmilta. Pelaaja oppii liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa. Viisi siluettia ratsastaa pois, ja farmi palaa.
-- Prologissa ei voi kuolla, ja sen voi ohittaa seuraavilla hahmoilla. Aseenkantolupa allekirjoitetaan sen jälkeen.
-- Kultakala näkyy vain tässä, koska se on alkumotiivi.
-
-**17. Hälytyskello leirissä.** Leirin keskellä on kello. Kun viholliset huomaavat pelaajan, yksi juoksee soittamaan sitä, ja koko kenttä hälyttyy.
-- Pelaaja voi ampua juoksijan tai rikkoa kellon etukäteen (metalli, joten TNT) tai katkaista sen narun (kangas, 10 HP).
-- Vain 3+ pääkallon leireissä, ettei alku vaikeudu.
-
-**18. Ruumiit huomataan.** Vihollinen, joka näkee ruumiin 6 ruudun päästä, hälyttyy ja etsii 3 vuoroa kuolinpaikan ympäriltä, mutta ei tiedä pelaajan paikkaa. Ruumiin voi raahata: 1 toiminto, liike puolittuu.
-- Tekee jousesta, puukosta ja Salamurhaajasta oman pelityylin. Heikkous: ruumiit pitää jättää kentälle, nyt hahmot hajoavat voxeleiksi. Kevyempi versio: paikalle jää hattu, joka huomataan.
-
 **19. Etsintäkuulutukset.** Kaupungin seinällä on viisi julistetta. Julisteessa näkyvät pomon kuva, palkkio ja sarjan eteneminen (esim. 4/9). Voiton jälkeen juliste yliviivataan.
-
-**20. Kaupunki muistaa teot.** Pelastettu vanki tulee baarimikoksi ja antaa kerran ilmaisen yön, suojeltu pankki antaa 10 % korkoa kerran (enintään 100 $), pelastettu henkilö tervehtii nimeltä. Hautausmaalle ilmestyy kukkia haudoille, joiden hahmo auttoi monia.
-
-**21. Viimeisen laukauksen kamera.** Kentän viimeinen tappo näytetään hidastettuna läheltä, enintään 2 sekuntia, ohitettavissa klikkaamalla. Romahdukset ja räjähdykset näyttävät silloin parhaalta.
-
-**22. Kaivosvaunut liikkuvat.** Kaivosvaunua (metalli, half cover) voi työntää kiskoilla: 1 toiminto, 4 ruutua. Vaunun takana voi edetä suojassa. Tielle jäänyt saa 20-40 vauriota ja siirtyy sivuun. TNT:n voi laittaa kyytiin.
-- Sopii Rautaleuan kaivokseen.
-
-**23. Näppäinohje ja nopeutus.** F1 näyttää kaikki näppäimet yhdellä ruudulla. Välilyönnin pitäminen pohjassa vihollisen vuorolla nopeuttaa sen 3-kertaiseksi.
 
 **24. Päivän haaste.** Päivämäärä antaa siemenluvun, joten kaikilla on samana päivänä sama hahmo, kenttä ja vihollisjoukko. Tulos on yksi rivi tekstiä, jonka voi kopioida kaverille. Ei vaadi palvelinta.
 ### Yön ideat, neljäs erä: viholliset
-**26. Jengeillä oma tyyli.** Nyt kaikissa tehtävissä on samoja rosvoja samoilla todennäköisyyksillä. Pomosarjassa jengi muistuttaisi pomoaan, joten pelaaja oppii pomon tempun ennen lopputaistelua.
-
-| Jengi | Tavallista enemmän | Huivi |
-|---|---|---|
-| Musta Jack | revolverit, pistoolihaaran perkit | musta |
-| Rautaleuka | haulikot, kirveet, rintalevyt | ruosteenpunainen |
-| Yksisilmä-Tex | kiväärit ja jouset, korkeat paikat | vihreä |
-| Kalkkaro | puukot, machetet, savupommit | keltainen |
-| Hopeahammas | pistoolit, dynamiittirosvot | valkoinen |
-
-- Noin puolet vihollisista on jengin tyyppiä, muut arvotaan kuten nyt. Määrä, HP ja perkkien enimmäismäärä eivät muutu, joten vaikeus pysyy pääkallojen mukaisena.
-- Dynamiittirosvojen rajat (kohta 25) pätevät myös Hopeahampaan jengiin.
-
-**27. Puoskari.** Alkuperäisen suunnitelman parantaja, joka puuttuu vielä. 100 HP, revolveri, 2 sidettä. Hoitaa viereistä toveria 35 HP yhdellä toiminnolla, vaikka tämä olisi tulilinjalla. Tunnistaa valkoisesta laukusta.
-- Kaksi sidettä on 70 HP eli noin kaksi revolveriosumaa lisää kestoa koko ryhmälle. Se on tuntuva mutta ei ylivoimainen. Enintään yksi, 3 pääkallosta alkaen, ja korvaa tavallisen rosvon.
-- Reiluus (kohta 9): pelaaja saa saman kyvyn, eli viereisen toverin voi hoitaa siteellä.
-
-**28. Vartiokierrokset.** Tietämätön rosvo liikkuu nyt satunnaisesti 3 ruudun säteellä, joten hiipiminen on osin arpapeliä. Tilalle osalle vartijoista kiinteä 6-10 ruudun kierros, jonka suunta näkyy, kun hiiri on vartijan päällä.
-- Yksi vartija ryhmää kohti kiertää, muut istuvat nuotiolla. Pelaaja voi odottaa oikeaa hetkeä, kuten puukon tai jousen käyttöä varten.
-- Toimii yhdessä ideoiden 17 (hälytyskello) ja 18 (ruumiit) kanssa. Nämä kolme kannattaa tehdä samassa osassa.
 ### Yön ideat 26.-27.12.2026
 Ideointisession ehdotuksia, käyttäjä ei ole nähnyt näitä. Tärkeysjärjestyksessä.
-
-**1. Tappajasi jää henkiin.** Vihollinen, joka tappoi hahmon, saa nimen ja kantaa hänen parasta asettaan seuraavassa seikkailussa.
-- Esiintyy yhdessä satunnaisessa 2-4 pääkallon tehtävässä, joka merkitään karttaan ("Bob Virtasen tappaja").
-- 100 HP kuten muilla, mutta yksi tappoperkki yli pääkallorajan. Voitto palauttaa aseen, enintään tier II. Yksi tappaja kerrallaan.
-- Heikkous: hyvä ase aikaisin voi helpottaa alkua liikaa. Siksi vähintään 2 pääkalloa.
-
-**2. Tehtävät heikentävät pomoa.** Jokaisessa pomosarjassa on 2-3 vapaaehtoista valmistelua, jotka vaikuttavat pomotaisteluun.
-- Tarvikkeiden hävittäminen: jengillä ei ole dynamiittia. Hevosten ryöstö: 2 vihollista vähemmän. Tiedon varastaminen: pomon tukikohdan kartta näkyy ilman sumua ensimmäiset 3 vuoroa. Vangin pelastus: vanki avaa takaportin eli toisen aloituspaikan.
-- Pomot eivät vahvistu, pelaaja vain valmistautuu. Antaa sivutehtäville syyn.
-
-**3. Vaikeustaso tuntuvammaksi.** Karkeassa simulaatiossa helpon ja vaikean ero on enimmillään noin 15 prosenttiyksikköä, koska suuri osa satunnaisista perkeistä ei auta vihollista taistelussa.
-- Vaikealla vihollinen arpoo jokaisen perkin kahdesti ja pitää aseelleen sopivamman. Helpolla arvonta on täysin satunnainen. Ei uusia bonuksia, joita pelaaja ei voisi saada.
 
 **4. Sää.** Käyttää sumua (kohta 33). Hiekkamyrsky: näköetäisyys 6, laukaus kuuluu 7. Sade: tuli sammuu heti, askeleet eivät kuulu ja huomaamisetäisyys on 9. Säätila näkyy ennen tehtävää.
 
@@ -571,13 +571,6 @@ Ideointisession ehdotuksia, käyttäjä ei ole nähnyt näitä. Tärkeysjärjest
 **8. Aloituksen suoja.** Kymmenen ensimmäistä 1 pääkallon tehtävää ovat ironmanissa karkein kohta. Pelaajan ensimmäisissä kahdessa tehtävässä on vain yksi vihollinen kerrallaan hälytettynä (ryhmät hajallaan), jotta säännöt ehtii oppia.
 ### Yön ideat, toinen erä (simulaatioiden pohjalta)
 Käyttäjä ei ole nähnyt näitä. Luvut ovat karkeasta mallista (ei liikettä eikä TNT:tä), joten vahvista ne pelin botilla tai pelaamalla.
-
-**9. Pako helpommaksi.** Kuolemat kasautuvat 1-2 pääkallon tehtäviin. Eri vaihtoehdoista onnistunut pako auttoi eniten: jos puolet tappioista muuttuu paoksi, 15 ensimmäisestä tehtävästä selviää 70 % hahmoista (nyt 50 %, kun vihollisten teho mallissa on 0,4). Yksi vihollinen viidessä ensimmäisessä tehtävässä nosti vain 56 %:iin.
-- Ehdotus: **hevosen vihellys**, kerran tehtävässä, 1 toiminto. Hevonen saapuu 2 vuoron päästä lähimpään kentän reunaan, ja siitä voi paeta. Pako ei anna palkkiota, ja maahan jääneet puukot katoavat (kohta 31).
-
-**10. Farmin jälleenrakennus.** Mallissa läpäisseille jäi 4000-6000 $ käyttämättä (malli osti vain yhden aseen tierit, joten todellinen luku on pienempi).
-- Pelaaja rakentaa poltettua farmia: Sänky 400 $ (lepo ilmaiseksi), Paja 800 $ (rerollaus 75 -> 50 $), Talli 800 $ (vihellyksen hevonen tulee 1 vuorossa), Lääkärin huone 1200 $ (vamman hoito 150 -> 100 $), Talo 2000 $ (ei hyötyä, avaa hienomman Eläkkeellä-kuistin).
-- Sopii tarinaan: kosto ja kodin rakentaminen etenevät rinnakkain. Heikkous: vaatii oman näkymän.
 
 **11. Pistoolihaaran hienosäätö.** Täysillä perkeillä yhden vuoron todennäköisyys tappaa 100 HP:n vihollinen half coverista 6 ruudusta:
 
@@ -593,7 +586,6 @@ Käyttäjä ei ole nähnyt näitä. Luvut ovat karkeasta mallista (ei liikettä 
 
 **12. Vapaaehtoiset haasteet.** Tehtävässä voi olla yksi lisähaaste, josta saa +50 % rahaa (ei XP:tä): "Ei räjähteitä", "Kukaan ei saa hälyttää", "Vain lähitaistelua", "Enintään 10 vuoroa". Tekee samoista tehtävätyypeistä erilaisia ilman uusia kenttiä.
 
-**13. Vihollisten huudahdukset.** Rosvo huutaa, mitä aikoo: "Lataan!", "Dynamiittia!", "Kierrän sivulta!", "Bill on kuollut!". Antaa luonnetta ja reilua tietoa tekoälyn aikeista. Halpa, koska teksti näkyy hahmon yllä. Sumussa huuto paljastaa suunnan.
 ### Pomojen tasapaino (karkea laskelma)
 Pomo yksin ilman jengiä, loppupelin hahmo 200 HP. Käyttäjä ei ole nähnyt tätä.
 - **Musta Jack on ylivoimaisesti vaarallisin:** kaksi Fanhammeria vuorossa tekee avoimella keskimäärin 179 ja half coveria vastaan 114 vauriota. Ehdotus: Jack käyttää Fanhammeria kerran vuorossa, ja toinen toiminto menee liikkeeseen tai lataukseen. Pelaajan Fanhammer ei muutu.
@@ -611,6 +603,7 @@ Pomo yksin ilman jengiä, loppupelin hahmo 200 HP. Käyttäjä ei ole nähnyt t�
 
 ## Hylätyt
 
+- Liikkeen peruminen, vihollisten huudahdukset ja tehtävät, jotka heikentävät pomoa: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Pomojen toinen vaihe (vetäytyminen ja tukikohdan muuttuminen puolessa HP:ssa): käyttäjä pitää pomot ennallaan.
 - Pomon haastaminen vasta seikkailussa kohtaamisen jälkeen: käyttäjän pitää nähdä pomotaistelut testausta varten.
 - Puukkosarja, jonka parannus koskee kaikkia puukkoja: jokainen puukko on oma yksilönsä.

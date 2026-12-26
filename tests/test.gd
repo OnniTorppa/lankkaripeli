@@ -30,7 +30,8 @@ func _initialize() -> void:
 
 ## Lopettaa jumiin jääneen testin, esim. skriptivirheen jälkeen.
 func _watchdog() -> void:
-	await create_timer(70.0, true, false, true).timeout
+	# Kaikki tehtävätyypit peräkkäin vievät kuormitetulla koneella yli minuutin.
+	await create_timer(120.0 if "boss" in OS.get_cmdline_user_args() else 70.0, true, false, true).timeout
 	print("VIRHE aikakatkaisu")
 	quit(1)
 
@@ -2447,6 +2448,31 @@ func _test_edges() -> void:
 	_check(not b._modes("knife~1").has("throw") and b._modes("knife~1").has("kick"), "tyhjin käsin ei voi heittää puukkoa")
 	p.arm(["revolver", "shotgun"], "", [Campaign.new_knife()], Battle.Voxels.guns())
 	_check(b._modes("knife").has("throw"), "viimeisen puukon voi heittää")
+
+	# Heiton tähtäys: vihreä, kun heitto onnistuu, muuten punainen. Kaari samalla värillä.
+	await fresh.call({})
+	b = current_scene
+	p = b.player
+	a = b.enemies[0]
+	_place(b, a, Vector3i(16, 4, 0))
+	b.state = b.State.PLAYER
+	p.items["smoke"] = 1
+	for kind: String in ["tnt", "smoke"]:
+		b.weapon = kind
+		b._hover = Vector3i(8, 10, 0)
+		b._refresh_hover()
+		var good: Dictionary = b._aim_info(b._hover)
+		_check(good["ok"] and good["tiles"].size() > 1 and good["tiles"].values().all(func(tint: Color) -> bool: return tint == b.THROW_OK) and b._arc.visible and b._arc._material.albedo_color == b.THROW_OK, kind + ": kantaman sisällä vihreä alue ja kaari")
+		b._hover = Vector3i(4, 25, 0)
+		b._refresh_hover()
+		var far: Dictionary = b._aim_info(b._hover)
+		_check(not far["ok"] and far["tiles"].values().all(func(tint: Color) -> bool: return tint == b.TARGET) and b._arc.visible and b._arc._material.albedo_color == b.TARGET, kind + ": liian kaukana punainen alue ja kaari")
+	b.weapon = "tnt"
+	var close: Dictionary = b._aim_info(near)
+	_check(close["ok"] and close["tiles"][here] == b.TARGET and close["tiles"][near] == b.THROW_OK and "VAROITUS" in close["hint"], "oma ruutu näkyy punaisena vihreällä alueella")
+	b.weapon = "revolver"
+	b._refresh_hover()
+	_check(not b._arc.visible, "kaari näkyy vain heitettävillä")
 
 	# Maihin mennyt: työntö, lattian romahdus.
 	await fresh.call({})
