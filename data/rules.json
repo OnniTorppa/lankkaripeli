@@ -51,6 +51,8 @@
     "hands": { "name": "Kädet ylös!", "class": "tool", "tags": ["hands"] },
     "duel": { "name": "Kaksintaistelu", "class": "tool", "tags": ["duel"], "actions": 0 },
     "hook": { "name": "Heittokoukku", "class": "tool", "tags": ["hook"], "throw_range": 3 },
+    "herd": { "name": "Karjalauma" },
+    "cart": { "name": "Kaivosvaunu" },
     "keg": { "name": "Ruutitynnyri", "damage": [60, 100], "behind_cover_multiplier": 0.5, "material_multiplier": 6 },
     "tnt": { "name": "TNT", "class": "throw", "tags": ["tnt"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "fuse_turns": [1, 4], "behind_cover_multiplier": 0.5, "material_multiplier": 10 }
   },
@@ -110,6 +112,9 @@
     "cart": { "group": "defend", "bonus": 1.4, "ward": "cart", "text": "Suojele kärryä 10 vuoroa tai tapa kaikki", "goal": "Suojele kärryä" },
     "person": { "group": "defend", "bonus": 1.5, "ward": "civilian", "text": "Suojele matkalaista 10 vuoroa tai tapa kaikki", "goal": "Suojele matkalaista" },
     "guard": { "group": "defend", "bonus": 1.6, "ward": "vault", "kinds": ["ghost_town"], "text": "Suojele pankin holvia 10 vuoroa tai tapa kaikki", "goal": "Suojele holvia" },
+    "hanging": { "group": "rescue", "bonus": 1.6, "kinds": ["bandit_camp", "ghost_town", "ranch"], "deadline": 12, "text": "Pelasta tuomittu ennen vuoroa 13 ja tuo hänet lähtöpaikalle", "label": "Tuomittu", "act": "Vapauta tuomittu", "goal": "Pelasta tuomittu" },
+    "demolition": { "group": "destroy", "bonus": 1.4, "kinds": ["mine", "bandit_camp"], "tnt": 3, "text": "Räjäytä sillan 4 merkittyä tukea ja palaa lähtöpaikalle. Saat lainaksi 3 TNT:tä", "label": "Tuki", "goal": "Tuhoa sillan tuet" },
+    "ambush": { "group": "ambush", "bonus": 1.3, "tnt": 2, "text": "Väijytä rosvot: sinulla on 4 vuoroa aikaa ennen kuin he saapuvat. Saat lainaksi 2 ansalankaa", "goal": "Valmistele väijytys" },
     "farmers": { "group": "faction", "bonus": 1.1, "ally": "farmer", "kinds": ["ranch"], "text": "Auta farmareita rosvoja vastaan", "goal": "Taistele farmareiden rinnalla" },
     "sheriff": { "group": "faction", "bonus": 1.1, "ally": "deputy", "kinds": ["ghost_town"], "text": "Auta sheriffiä pankkirosvoja vastaan", "goal": "Taistele sheriffin rinnalla" }
   },
@@ -146,7 +151,22 @@
     "normal": { "name": "Normaali", "perks": [1, 4], "cap": [0, 1, 2, 3, 4], "text": "Vihollisilla on enintään 4 + 4 perkkiä." },
     "hard": { "name": "Vaikea", "perks": [2, 6], "cap": [2, 3, 4, 5, 6], "text": "Vihollisilla on enintään 6 + 6 perkkiä, myös helpoissa tehtävissä." }
   },
-  "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3 },
+  "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
+  "weather": {
+    "chance": 0.3,
+    "storm": { "name": "Hiekkamyrsky", "text": "näkyvyys 6 ruutua, laukaus kuuluu 7 ruutua", "sight": 6, "gunshot": 7 },
+    "rain": { "name": "Sade", "text": "tuli sammuu heti, sinut huomataan vasta 9 ruudun päästä", "notice": 9, "wet": true }
+  },
+  "challenges": {
+    "bombs": { "text": "Ei räjähteitä", "not": ["destroy"] },
+    "quiet": { "text": "Kukaan ei saa hälyttää", "not": ["defend", "faction"] },
+    "melee": { "text": "Vain lähitaistelua", "not": ["destroy"] },
+    "turns": { "text": "Enintään 10 vuoroa", "not": ["defend"] }
+  },
+  "challenge": { "chance": 0.35, "bonus": 0.5, "turns": 10 },
+  "nature": {
+    "tower_area": 2.5, "herd_damage": [25, 45], "herd_run": 14, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "lamp_sight": 5
+  },
   "nemesis": { "at": [0.32, 0.72], "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
@@ -320,7 +340,8 @@
     "r": { "name": "Hälytyskellon naru", "material": "kangas", "cover": "half", "hp": 10 },
     "n": { "name": "Kaivo", "material": "kivi", "cover": "half" },
     "t": { "name": "Hauta", "material": "kivi", "cover": "half" },
-    "g": { "name": "Kyltti", "material": "lankku", "cover": "half" }
+    "g": { "name": "Kyltti", "material": "lankku", "cover": "half" },
+    "x": { "name": "Vesitorni", "material": "lankku", "cover": "full" }
   },
   "units": {
     "player": { "name": "Pyssymies", "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver", "shotgun"], "knives": 1, "tnt": 3 },

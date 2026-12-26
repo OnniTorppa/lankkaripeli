@@ -90,7 +90,14 @@ func select(i: int) -> void:
 		_details.add_child(Ui.label("Vihollisia %d-%d" % [level["enemies"][0], level["enemies"][1]], 20, Color("ff9a70")))
 		_details.add_child(Ui.label("Kokemus: %d XP" % (int(Rules.section("campaign")["mission_xp"]) * int(m["difficulty"])), 20))
 		_details.add_child(Ui.label("Palkkio: %d $" % Campaign.reward_of(m), 22, Ui.GOLD))
-		_details.add_child(Ui.label("Aika: %s, klo %d" % [time_of_day(int(m["hour"])), int(m["hour"])], 20))
+		var dark := Campaign.is_night(float(m["hour"]))
+		_details.add_child(Ui.label("Aika: %s, klo %d%s" % [time_of_day(int(m["hour"])), int(m["hour"]), ". Näkyvyys %d ruutua" % int(Rules.section("alert")["night_sight"]) if dark else ""], 20))
+		var sky := Campaign.weather_of(m)
+		if sky != "":
+			_details.add_child(Ui.label("%s: %s" % [Rules.section("weather")[sky]["name"], Rules.section("weather")[sky]["text"]], 19, Color("9fc8e8"), 330))
+		var dare := Campaign.challenge_of(m)
+		if dare != "":
+			_details.add_child(Ui.label("Haaste, +50 %% rahaa: %s" % Rules.section("challenges")[dare]["text"].to_lower(), 19, Ui.GOLD, 330))
 		_details.add_child(Ui.button("Matkusta", func() -> void: chosen.emit(m), true, 24))
 	_details.add_child(Ui.button("Takaisin kaupunkiin", func() -> void: closed.emit()))
 	queue_redraw()

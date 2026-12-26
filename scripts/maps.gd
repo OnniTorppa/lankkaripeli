@@ -48,6 +48,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		builder.map["gang"] = options.get("gang", "")
 		if kind == "bandit_camp" and int(options.get("difficulty", 1)) >= int(Rules.section("alert")["bell_skulls"]):
 			builder.put_bell()
+		builder.put_extras(kind)
 		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill")) and _place_player(builder.map, rng):
 			builder.map["name"] = "%s, %s, kenttä %d" % [NAMES[kind], Biomes.of(biome)["name"].to_lower(), map_seed]
 			builder.map["attempts"] = attempt + 1
@@ -60,8 +61,9 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 static func _has_target(map: Dictionary) -> bool:
 	match map["objective"]:
 		"loot", "bank": return map.has("safe")
-		"info", "burn", "horse", "treasure", "wagon", "rescue": return map.has("target")
+		"info", "burn", "horse", "treasure", "wagon", "rescue", "hanging": return map.has("target")
 		"supplies": return map["supplies"].size() >= 2
+		"demolition": return map["supplies"].size() == 4
 	return true
 
 
@@ -162,6 +164,9 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 							break
 	for fire: Vector2i in map["fires"]:
 		grid.blocked[Vector3i(fire.x, fire.y, 0)] = "Nuotio"
+	for herd: Dictionary in map.get("herds", []):
+		for c: Vector3i in herd["cows"]:
+			grid.blocked[c] = "Lehmä"
 	if map.has("target") and map.get("objective", "") != "message":
 		grid.blocked[map["target"]] = Rules.section("objectives")[map["objective"]]["label"]
 	return spawns
@@ -297,7 +302,7 @@ class Builder:
 				row.fill(".")
 				rows.append(row)
 			layers.append(rows)
-		map = {"layers": layers, "tones": {}, "signs": {}, "lights": [], "lanterns": [], "fires": [], "roads": {}, "rails": {}, "biome": biome_id}
+		map = {"layers": layers, "tones": {}, "signs": {}, "lights": [], "lanterns": [], "fires": [], "roads": {}, "rails": {}, "pens": [], "herds": [], "biome": biome_id}
 
 	func build(kind: String, objective: String) -> void:
 		match kind:
@@ -413,7 +418,7 @@ class Builder:
 		if role != "barn":
 			rooms.append(r)
 		map["lights"].append([Vector3(middle.x + 0.5, 1.7, middle.y + 0.5), 5.0])
-		map["lanterns"].append(Vector3(r.end.x - 0.4, 0, r.end.y - 0.4))
+		map["lanterns"].append(Vector3(r.end.x - 0.5, 0, r.end.y + 0.08))
 
 	## Kuisti ovien edessä. Kaksikerroksisessa talossa sen päällä on parveke, jolta pääsee katolle.
 	func _porch(r: Rect2i, front: Vector2i, tall: bool) -> void:
@@ -584,6 +589,7 @@ class Builder:
 			var pen := fit(Vector2i(rng.randi_range(8, 12), rng.randi_range(6, 9)), middle, 18)
 			if pen.size.x:
 				ring(pen, "f", 0.06)
+				map["pens"].append(pen)
 				for j in rng.randi_range(3, 6):
 					drop(pen.position + Vector2i(rng.randi_range(2, pen.size.x - 3), rng.randi_range(2, pen.size.y - 3)), pick(["O", "O", "Z"]))
 				post(pen.position + pen.size / 2)
@@ -683,6 +689,7 @@ class Builder:
 				post(p + Vector2i(4, 3))
 			"corral":
 				ring(r, "f", 0.08)
+				map["pens"].append(r)
 				drop(middle, "O")
 				drop(middle + RIGHT, "Z")
 			"small_camp":
@@ -900,7 +907,8 @@ class Builder:
 				var middle := r.position + r.size / 2
 				put(middle, ",")
 				_mark(Vector3i(middle.x, middle.y, 0))
-			"horse", "treasure", "wagon", "rescue":
+			"demolition": _put_bridge()
+			"horse", "treasure", "wagon", "rescue", "hanging":
 				var c := _ground_post()
 				if c.x >= 0:
 					_mark(c)
@@ -1015,6 +1023,58 @@ class Builder:
 				group.append(spot)
 			others.append_array(group)
 		return true
+
+	## Lankkusilta neljän merkityn tuen varassa. Yksi TNT yltää pään kumpaankin tukeen.
+	func _put_bridge() -> void:
+		map["supplies"] = []
+		var r := fit(Vector2i(9, 5))
+		if r.size.x == 0:
+			return
+		var p := r.position + Vector2i.ONE
+		for x in 7:
+			for y in 3:
+				var c := p + Vector2i(x, y)
+				put(c, "=", 1)
+				map["tones"][c] = 2
+				if x in [0, 6] and y != 1:
+					put(c, "K")
+					map["supplies"].append(Vector3i(c.x, c.y, 0))
+		put(p + Vector2i(2, 1), "B", 1)
+		put(p + Vector2i(4, 1), "D", 1)
+		post(p + Vector2i(3, 1))
+		post(p + Vector2i(3, -2))
+
+	## Vesitorni, karjalaumat ja Rautakaivoksen kiskot. Omat nopat, joten kentät pysyvät muuten ennallaan.
+	func put_extras(kind: String) -> void:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = hash([rng.seed, "ympäristö"])
+		var open := func(c: Vector2i) -> bool: return get_at(c) == "." and get_at(c, 1) == "." and not reserved.has(c) and not map["roads"].has(c) and not map["rails"].has(c) \
+				and not posts.has(Vector3i(c.x, c.y, 0)) and map["fires"].all(func(f: Vector2i) -> bool: return (f - c).length() > 2.5)
+		if dice.randf() < {"ranch": 1.0, "ghost_town": 0.7, "bandit_camp": 0.5}.get(kind, 0.0):
+			for i in 80:
+				var c := Vector2i(dice.randi_range(9, size.x - 10), dice.randi_range(9, size.y - 10))
+				if range(9).all(func(k: int) -> bool: return open.call(c + Vector2i(k % 3 - 1, k / 3 - 1))):
+					put(c, "x")
+					break
+		for pen: Rect2i in map["pens"]:
+			var middle := pen.position + pen.size / 2
+			var cows: Array = []
+			for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(0, 1), Vector2i(2, 1), Vector2i(-2, 1)]:
+				if cows.size() < 3 and pen.grow(-1).has_point(middle + d) and open.call(middle + d):
+					cows.append(Vector3i(middle.x + d.x, middle.y + d.y, 0))
+			if cows.size() >= 2:
+				for c: Vector3i in cows:
+					reserved[Vector2i(c.x, c.y)] = true
+				map["herds"].append({"pen": pen, "cows": cows})
+		if kind == "iron_mine":
+			var track := size.y / 2 - 1
+			for x in range(4, size.x - 4):
+				if get_at(Vector2i(x, track)) in [".", "M"]:
+					map["rails"][Vector2i(x, track)] = "rail_x"
+			for i in 4:
+				var c := Vector2i(dice.randi_range(8, size.x - 9), track)
+				if open.call(c + UP) and open.call(c + DOWN) and get_at(c) == ".":
+					put(c, "M")
 
 	## Hälytyskello ja sen naru leirin keskelle, avoimeen paikkaan.
 	func put_bell() -> void:

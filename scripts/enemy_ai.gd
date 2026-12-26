@@ -12,6 +12,11 @@ const Prop := preload("res://scripts/prop.gd")
 
 ## Kaikkien näköetäisyys ruutuina. Kenttä voi muuttaa sitä.
 static var view := 12
+## Valaistut ruudut (yöllä lyhtyjen ympärillä) näkyvät päivän etäisyydeltä.
+static var lit := {}
+static var lit_view := 12
+## Kuinka läheltä viholliset enintään huomaavat pelaajan.
+static var notice := 99
 ## Pelaajan Paha maine: kuinka paljon aiemmin viholliset perääntyvät.
 static var scare := 0.0
 
@@ -23,6 +28,11 @@ static func sight(unit: Unit, c: Vector3i) -> int:
 		if Rules.has_tag(gun, "rifle"):
 			out = maxi(out, Combat.optimal_range(gun, c, unit.stats(gun)))
 	return out
+
+
+## Yltääkö hahmon näkö ruudusta from ruutuun c. Esteitä ei katsota.
+static func sees(unit: Unit, from: Vector3i, c: Vector3i) -> bool:
+	return Combat.distance(from, c) <= maxi(sight(unit, from), lit_view if lit.has(c) else 0)
 
 
 static func sheltered(grid: Grid, c: Vector3i) -> bool:
@@ -52,7 +62,7 @@ static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i) ->
 			return 0.0
 		return Combat.shotgun_share_unit(grid, c, player, player, defence, stats)
 	var reach := maxi(view, Combat.optimal_range(unit.weapons[0], c, stats)) if Rules.has_tag(unit.weapons[0], "rifle") else view
-	if Combat.distance(c, player) > reach or not Combat.can_see(grid, c, player):
+	if Combat.distance(c, player) > maxi(reach, lit_view if lit.has(player) else 0) or not Combat.can_see(grid, c, player):
 		return 0.0
 	return Combat.hit_info(grid, c, player, false, stats.merged(defence))["chance"]
 

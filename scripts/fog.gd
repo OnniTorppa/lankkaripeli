@@ -6,7 +6,7 @@ const LAYERS := [[0.35, 0.42], [1.7, 0.36]]   # [korkeus, peitto]
 const SHADER := "
 shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never, fog_disabled;
-uniform vec3 eyes[3];
+uniform vec3 eyes[12];
 uniform int count = 1;
 uniform vec3 tint : source_color = vec3(0.8);
 uniform float density = 0.4;
@@ -41,13 +41,13 @@ func setup(size: Vector2i) -> void:
 		_materials.append(material)
 
 
-## eyes: [[paikka, näköetäisyys], ...], enintään kolme.
+## eyes: [[paikka, näköetäisyys], ...], enintään 12: hahmot ja yöllä lyhdyt.
 func look(eyes: Array, tint: Color) -> void:
 	var list := PackedVector3Array()
-	for i in 3:
+	for i in 12:
 		var eye: Array = eyes[mini(i, eyes.size() - 1)]
 		list.append(Vector3(eye[0].x, eye[0].z, float(eye[1]) + 0.5))
 	for material in _materials:
 		material.set_shader_parameter("eyes", list)
-		material.set_shader_parameter("count", mini(3, eyes.size()))
+		material.set_shader_parameter("count", mini(12, eyes.size()))
 		material.set_shader_parameter("tint", tint)

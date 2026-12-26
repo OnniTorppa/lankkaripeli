@@ -22,8 +22,9 @@ const SKY: Array = [
 
 var _sun := DirectionalLight3D.new()
 var _env := Environment.new()
-var _lights: Array[OmniLight3D] = []
-var _flames: Array[MeshInstance3D] = []
+var lamps: Array[Dictionary] = []   # {cell, at, reach, light, flame}: rikottavat lyhdyt
+var _dim := 1.0        # sää himmentää auringon
+var _air := Color(0, 0, 0, 0)   # sään väri taivaalla ja sumussa
 var _hour := 14.0
 var _tint := Color.WHITE
 var _fires: Array[Node3D] = []
@@ -44,7 +45,7 @@ func setup(size: Vector2i, hour: float, map: Dictionary) -> void:
 	add_child(world)
 
 	for light: Array in map["lights"]:
-		_light(light[0], light[1])
+		_room_lamp(light[0], light[1])
 	for at: Vector3 in map["lanterns"]:
 		_lantern(at)
 	for fire: Vector2i in map["fires"]:
@@ -62,6 +63,45 @@ func setup(size: Vector2i, hour: float, map: Dictionary) -> void:
 		if biome["cactus"]:
 			_cactus(c)
 	_show_hour(hour)
+
+
+## Sade tai hiekkamyrsky. Hiukkaset palautetaan, jotta taistelu voi siirtää ne kameran kohdalle.
+func set_weather(kind: String) -> CPUParticles3D:
+	if kind == "":
+		return null
+	var rain := kind == "rain"
+	_dim = 0.6 if rain else 0.7
+	_air = Color(0.5, 0.56, 0.64, 0.45) if rain else Color(0.8, 0.62, 0.38, 0.65)
+	_show_hour(_hour)
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.025, 0.5, 0.025) if rain else Vector3(0.4, 0.035, 0.035)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.75, 0.85, 1.0, 0.5) if rain else Color(0.92, 0.76, 0.5, 0.6)
+	drop.material = material
+	var node := CPUParticles3D.new()
+	node.mesh = drop
+	node.amount = 320 if rain else 260
+	node.lifetime = 0.7 if rain else 1.6
+	node.preprocess = 1.0
+	node.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	node.emission_box_extents = Vector3(13, 0.5, 13) if rain else Vector3(13, 2.5, 13)
+	node.direction = Vector3.DOWN if rain else Vector3(1, -0.05, 0.1)
+	node.spread = 2.0 if rain else 6.0
+	node.gravity = Vector3.ZERO
+	node.initial_velocity_min = 13.0 if rain else 9.0
+	node.initial_velocity_max = 15.0 if rain else 14.0
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+
+## Rikki ammuttu lyhty sammuu pysyvästi.
+func put_out(lamp: Dictionary) -> void:
+	lamps.erase(lamp)
+	lamp["light"].queue_free()
+	lamp["flame"].queue_free()
 
 
 ## Sumun väri seuraa taivasta.
@@ -85,25 +125,43 @@ func _show_hour(hour: float) -> void:
 	var t: float = (h - a[0]) / (b[0] - a[0])
 	_sun.rotation_degrees = Vector3(-lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), 0)
 	_sun.light_color = a[3].lerp(b[3], t) * _tint
-	_sun.light_energy = lerpf(a[4], b[4], t)
+	_sun.light_energy = lerpf(a[4], b[4], t) * _dim
 	_env.ambient_light_color = a[5].lerp(b[5], t)
 	_env.ambient_light_energy = lerpf(a[6], b[6], t)
 	_env.background_color = a[7].lerp(b[7], t)
-	var lamps := lerpf(a[8], b[8], t)
-	for light in _lights:
-		light.light_energy = lamps * 1.8
-		light.visible = lamps > 0.02
-	for flame in _flames:
-		flame.visible = lamps > 0.15
+	if _air.a > 0.0:
+		_env.background_color = _env.background_color.lerp(Color(_air, 1.0) * clampf(_sun.light_energy + 0.25, 0.2, 1.0), _air.a)
+	var glow := lerpf(a[8], b[8], t)
+	for lamp in lamps:
+		lamp["light"].light_energy = glow * 1.8
+		lamp["light"].visible = glow > 0.02
+		if lamp["flame"].get_meta("night"):
+			lamp["flame"].visible = glow > 0.15
 
 
-func _light(at: Vector3, reach: float) -> void:
+## Katosta roikkuva lyhty talon tai tornin sisällä.
+func _room_lamp(at: Vector3, reach: float) -> void:
+	var v := {}
+	Voxels.box(v, Vector3i(5, 6, 5), Vector3i(2, 3, 2), Voxels.IRON)
+	Voxels.box(v, Vector3i(4, 5, 4), Vector3i(4, 1, 4), Voxels.IRON)
+	Voxels.box(v, Vector3i(4, 1, 4), Vector3i(4, 1, 4), Voxels.IRON)
+	Voxels.box(v, Vector3i(5, 2, 5), Vector3i(2, 3, 2), Color(1.0, 0.85, 0.5))
+	var node := _add(v, at + Vector3(0, 0.15, 0))
+	node.set_meta("night", false)
+	_lamp(at + Vector3(0, 0.45, 0), _light(at, reach), node, reach)
+
+
+func _lamp(at: Vector3, light: OmniLight3D, flame: Node3D, reach: float) -> void:
+	lamps.append({"cell": Vector3i(floori(at.x), floori(at.z), floori(at.y / (29.0 / 12.0))), "at": at, "reach": roundi(reach), "light": light, "flame": flame})
+
+
+func _light(at: Vector3, reach: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = at
 	light.light_color = LAMP
 	light.omni_range = reach
 	add_child(light)
-	_lights.append(light)
+	return light
 
 
 func _add(v: Dictionary, at: Vector3) -> MeshInstance3D:
@@ -117,19 +175,21 @@ func _add(v: Dictionary, at: Vector3) -> MeshInstance3D:
 func _lantern(at: Vector3) -> void:
 	var v := {}
 	var wood := Color("5f4028")
-	Voxels.box(v, Vector3i(5, 0, 5), Vector3i(2, 34, 2), wood)
-	Voxels.box(v, Vector3i(5, 32, 0), Vector3i(2, 2, 6), wood)
-	Voxels.box(v, Vector3i(5, 29, 3), Vector3i(1, 2, 1), wood.darkened(0.2))
-	Voxels.box(v, Vector3i(4, 30, 0), Vector3i(4, 1, 4), Voxels.IRON)
-	Voxels.box(v, Vector3i(4, 25, 0), Vector3i(4, 1, 4), Voxels.IRON)
+	Voxels.box(v, Vector3i(5, 0, 5), Vector3i(2, 28, 2), wood)
+	Voxels.box(v, Vector3i(5, 26, 0), Vector3i(2, 2, 6), wood)
+	Voxels.box(v, Vector3i(5, 24, 2), Vector3i(1, 2, 1), wood.darkened(0.2))
+	Voxels.box(v, Vector3i(4, 24, 0), Vector3i(4, 1, 4), Voxels.IRON)
+	Voxels.box(v, Vector3i(4, 19, 0), Vector3i(4, 1, 4), Voxels.IRON)
 	for x: int in [4, 7]:
 		for z: int in [0, 3]:
-			Voxels.box(v, Vector3i(x, 25, z), Vector3i(1, 5, 1), Voxels.IRON)
-	_add(v, at)
+			Voxels.box(v, Vector3i(x, 19, z), Vector3i(1, 5, 1), Voxels.IRON)
+	_add(v, at).rotation.y = PI
 	var flame := {}
-	Voxels.box(flame, Vector3i(5, 26, 1), Vector3i(2, 3, 2), Color(1.0, 0.8, 0.45, 0.5))
-	_flames.append(_add(flame, at))
-	_light(at + Vector3(0, 2.2, -0.3), 5.5)
+	Voxels.box(flame, Vector3i(5, 20, 1), Vector3i(2, 3, 2), Color(1.0, 0.8, 0.45, 0.5))
+	var node := _add(flame, at)
+	node.rotation.y = PI
+	node.set_meta("night", true)
+	_lamp(at + Vector3(0, 1.8, 0.35), _light(at + Vector3(0, 1.8, 0.35), 5.5), node, 5.0)
 
 
 ## Ruohotupsut, kivet, luut ja kiskot. Yksi piirtokutsu lajia ja lohkoa kohti.

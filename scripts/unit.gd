@@ -99,6 +99,8 @@ var unit_id := ""
 var captive := false           # vanki, jota ei ole vielä vapautettu
 var route: Array = []          # vartijan kiertämä lenkki
 var route_at := 0
+var knocked := false            # kaatui, nousee seuraavan vuoronsa alussa
+var march := false             # väijytykseen kävelevä kulkee tuplavauhtia
 var search := 0                # vuoroja, jotka etsii ruumiin löydyttyä
 var search_at: Vector3i
 
@@ -647,6 +649,9 @@ func start_turn() -> int:
 		rally_turns -= 1
 	actions = maxi(0, actions - stunned)
 	stunned = 0
+	if knocked:
+		knocked = false
+		set_prone(false)
 	turn_actions = actions
 	var limit := floori(max_hp * float(Rules.section("abilities")["regen_limit"]))
 	var gain := clampi(roundi(max_hp * stat("regen")), 0, maxi(0, limit - hp))

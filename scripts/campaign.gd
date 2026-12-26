@@ -590,6 +590,34 @@ static func goal_text(mission: Dictionary) -> String:
 	return text % mission["boss"] if mission["objective"] in ["boss", "nemesis"] else text
 
 
+## Säätila ja haaste lasketaan tehtävän siemenluvusta, joten ne koskevat myös vanhoja tallennuksia.
+static func weather_of(mission: Dictionary) -> String:
+	if mission.has("weather"):
+		return mission["weather"]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([int(mission["seed"]), "sää"])
+	if mission["objective"] in ["boss", "burn"] or dice.randf() >= float(Rules.section("weather")["chance"]):
+		return ""
+	return "storm" if mission["biome"] in ["aavikko", "punakallio"] else "rain"
+
+
+static func challenge_of(mission: Dictionary) -> String:
+	if mission.has("challenge"):
+		return mission["challenge"]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([int(mission["seed"]), "haaste"])
+	var group: String = Rules.section("objectives")[mission["objective"]]["group"]
+	if group == "boss" or dice.randf() >= float(Rules.section("challenge")["chance"]):
+		return ""
+	var fit: Array = Rules.section("challenges").keys().filter(func(id: String) -> bool: return not group in Rules.section("challenges")[id]["not"])
+	return fit[dice.randi_range(0, fit.size() - 1)]
+
+
+static func is_night(hour: float) -> bool:
+	var night: Array = Rules.section("alert")["night"]
+	return fposmod(hour, 24.0) >= float(night[0]) or fposmod(hour, 24.0) < float(night[1])
+
+
 static func travel(mission: Dictionary) -> void:
 	state["mission"] = mission
 	save()
@@ -619,6 +647,9 @@ static func finish(result: Dictionary) -> Dictionary:
 	var xp := (int(result["kills"]) + int(result.get("team_kills", 0))) * int(rules["kill_xp"])
 	if result["outcome"] == "win":
 		out["money"] = reward_of(mission)
+		if result.get("challenge", false):
+			out["challenge"] = roundi(int(out["money"]) * float(Rules.section("challenge")["bonus"]))
+			out["money"] += out["challenge"]
 		xp += int(rules["mission_xp"]) * difficulty
 		state["wins"] = number("wins") + 1
 		restock()

@@ -3,7 +3,7 @@ extends RefCounted
 
 const Voxels := preload("res://scripts/voxels.gd")
 const N := Voxels.N
-const KINDS := "COVMDSUJXZwfbsckpvntgN-lr"
+const KINDS := "COVMDSUJXZwfbsckpvntgN-lrx"
 
 const WOOD := Color("8a6440")
 const DARK := Color("5f4028")
@@ -42,6 +42,7 @@ static func build(kind: String, rng: RandomNumberGenerator, letter: String, link
 		"n": _well(v)
 		"l": _bell(v)
 		"r": _bell_rope(v)
+		"x": _tower(v)
 		"t": _grave(v, rng)
 		"g": _sign(v, letter)
 		"N": _giant(v)
@@ -106,6 +107,22 @@ static func thing(kind: String) -> Dictionary:
 				v[Vector3i(2 + i, 2, 2 + i)] = Color("c83a2a")
 				v[Vector3i(9 - i, 2, 2 + i)] = Color("c83a2a")
 		"wagon": _cart(v)
+		"cow":
+			var hide := Color("8a5a3a")
+			_box(v, Vector3i(3, 5, 0), Vector3i(6, 7, 12), hide)
+			_box(v, Vector3i(3, 8, 3), Vector3i(6, 4, 4), Color("e8dcc4"))
+			for x: int in [3, 7]:
+				for z: int in [0, 10]:
+					_box(v, Vector3i(x, 0, z), Vector3i(2, 5, 2), hide.darkened(0.25))
+			_box(v, Vector3i(4, 9, -4), Vector3i(4, 4, 4), hide.lightened(0.1))
+			_box(v, Vector3i(4, 9, -5), Vector3i(4, 2, 1), Color("e0b8a0"))
+			_box(v, Vector3i(2, 13, -3), Vector3i(8, 1, 1), Color("efe6cc"))
+		"gallows":
+			_box(v, Vector3i(-2, 0, 5), Vector3i(2, 34, 2), DARK)
+			_box(v, Vector3i(-2, 32, 5), Vector3i(10, 2, 2), WOOD)
+			_box(v, Vector3i(5, 26, 5), Vector3i(1, 6, 1), Color("d8c8a0"))
+			for i in 7:
+				_box(v, Vector3i(-1 + i, 25 + i, 5), Vector3i(1, 1, 2), DARK)
 		"burn":
 			_box(v, Vector3i(3, 0, 3), Vector3i(6, 2, 6), DARK)
 			_box(v, Vector3i(4, 2, 4), Vector3i(4, 3, 4), Color("c8a848"))
@@ -390,6 +407,32 @@ static func _bell(v: Dictionary) -> void:
 					for i in part[1]:
 						v[Vector3i(x, part[0] + i, z)] = brass if part[0] > 10 else brass.darkened(0.25)
 	_box(v, Vector3i(5, 8, 5), Vector3i(2, 2, 2), DARK)
+
+
+## Vesitorni: neljä jalkaa ruudussa ja niiden päällä leveämpi säiliö.
+static func _tower(v: Dictionary) -> void:
+	for x: int in [0, 10]:
+		for z: int in [0, 10]:
+			_box(v, Vector3i(x, 0, z), Vector3i(2, 30, 2), DARK)
+	for i in 10:
+		for y: int in [2, 16]:
+			for z: int in [0, 11]:
+				v[Vector3i(1 + i, y + i, z)] = WOOD
+				v[Vector3i(z, y + i, 10 - i)] = WOOD
+	_box(v, Vector3i(-3, 30, -3), Vector3i(18, 2, 18), WOOD)
+	for y in range(32, 56):
+		for x in range(-3, 15):
+			for z in range(-3, 15):
+				var p := Vector2(x - 5.5, z - 5.5)
+				var r := 8.6 if y < 48 else 9.4 - (y - 48) * 1.15
+				if p.length() > r or (y < 48 and p.length() < r - 1.7) or (y > 48 and p.length() < r - 2.4):
+					continue
+				var color := WOOD.lightened(0.12) if int((p.angle() + PI) / TAU * 24.0) % 2 == 0 else WOOD
+				if y >= 48:
+					color = Color("6b4630") if y % 2 == 0 else Color("7a5238")
+				elif y in [34, 40, 46]:
+					color = IRON
+				v[Vector3i(x, y, z)] = color
 
 
 static func _bell_rope(v: Dictionary) -> void:
