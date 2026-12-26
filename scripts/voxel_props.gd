@@ -3,7 +3,7 @@ extends RefCounted
 
 const Voxels := preload("res://scripts/voxels.gd")
 const N := Voxels.N
-const KINDS := "COVMDSUJXZwfbsckpvntgN-"
+const KINDS := "COVMDSUJXZwfbsckpvntgN-lr"
 
 const WOOD := Color("8a6440")
 const DARK := Color("5f4028")
@@ -40,6 +40,8 @@ static func build(kind: String, rng: RandomNumberGenerator, letter: String, link
 		"p": _logs(v)
 		"v": _bush(v, rng)
 		"n": _well(v)
+		"l": _bell(v)
+		"r": _bell_rope(v)
 		"t": _grave(v, rng)
 		"g": _sign(v, letter)
 		"N": _giant(v)
@@ -372,6 +374,28 @@ static func _well(v: Dictionary) -> void:
 		_box(v, Vector3i(-1, 20 + i, 1 + i), Vector3i(14, 1, 10 - i * 2), WOOD.darkened(0.1 * (i % 2)))
 	_box(v, Vector3i(5, 10, 5), Vector3i(1, 7, 1), Color("d8c8a0"))
 	_box(v, Vector3i(4, 8, 4), Vector3i(3, 3, 3), DARK)
+
+
+## Leirin hälytyskello puutelineessä. Naru on viereisessä ruudussa.
+static func _bell(v: Dictionary) -> void:
+	for z: int in [1, 9]:
+		_box(v, Vector3i(5, 0, z), Vector3i(2, 21, 2), WOOD)
+	_box(v, Vector3i(5, 20, 0), Vector3i(2, 2, 12), DARK)
+	_box(v, Vector3i(7, 20, 5), Vector3i(5, 1, 2), WOOD.darkened(0.15))
+	var brass := Color("c8963c")
+	for part: Array in [[17, 3, 1.6], [14, 3, 2.4], [11, 3, 3.0], [10, 1, 3.7]]:
+		for x in N:
+			for z in N:
+				if Vector2(x - 5.5, z - 5.5).length() <= part[2]:
+					for i in part[1]:
+						v[Vector3i(x, part[0] + i, z)] = brass if part[0] > 10 else brass.darkened(0.25)
+	_box(v, Vector3i(5, 8, 5), Vector3i(2, 2, 2), DARK)
+
+
+static func _bell_rope(v: Dictionary) -> void:
+	_box(v, Vector3i(0, 20, 5), Vector3i(6, 1, 2), WOOD.darkened(0.15))
+	_box(v, Vector3i(5, 5, 5), Vector3i(1, 16, 1), Color("d8c8a0"))
+	_box(v, Vector3i(4, 3, 4), Vector3i(3, 3, 3), Color("b83a2a"))
 
 
 static func _grave(v: Dictionary, rng: RandomNumberGenerator) -> void:

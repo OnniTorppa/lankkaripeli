@@ -50,7 +50,7 @@ static func rows(box: Container, choice: Dictionary, changed: Callable) -> void:
 	add.call("Kenttä: " + kind_name(choice), Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["text"] if boss else "Lopussa ovat viisi pomotaistelua.",
 			"kind", [""] + Array(Maps.KINDS) + Maps.BOSS_KINDS.keys())
 	add.call("Tehtävä: " + ("Tapa pomo" if boss else ""), "" if boss else goal_name(choice["objective"]), "objective",
-			Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss"), not boss)
+			Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false)), not boss)
 	add.call("Maasto: %s" % (Biomes.of(choice["biome"])["name"].to_lower() if choice["biome"] != "" and not boss else "pomon oma" if boss else "satunnainen"), "",
 			"biome", [""] + Biomes.ALL.keys(), not boss)
 	add.call("Vaikeus: %d / 5 pääkalloa" % choice["skulls"], "", "skulls", [1, 2, 3, 4, 5])

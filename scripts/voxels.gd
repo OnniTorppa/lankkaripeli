@@ -482,6 +482,11 @@ static func person(look: Dictionary) -> Dictionary:
 	box(b, Vector3i(9, 7, 5), Vector3i(1, 6, 2), LEATHER)
 	box(b, Vector3i(9, 12, 5), Vector3i(1, 1, 3), LEATHER.lightened(0.15))
 
+	if look.get("bag", false):   # puoskarin valkoinen laukku selässä
+		box(b, Vector3i(3, 10, 9), Vector3i(6, 7, 2), Color("f2eee4"))
+		box(b, Vector3i(5, 11, 11), Vector3i(2, 5, 1), Color("c83a2a"))
+		box(b, Vector3i(4, 13, 11), Vector3i(4, 1, 1), Color("c83a2a"))
+
 	# Käsivarret: nivel on origossa ja käsi osoittaa alas
 	var upper := {}
 	box(upper, Vector3i(-1, -5, -1), Vector3i(2, 6, 3), coat)

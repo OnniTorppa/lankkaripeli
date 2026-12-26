@@ -20,14 +20,15 @@ const NAMES := {"bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranc
 ## Pomojen omat kentät: tyyppi -> pomon tunnus.
 const BOSS_KINDS := {"black_street": "jack", "iron_mine": "rautaleuka", "treetops": "tex", "smoke_gorge": "kalkkaro", "silver_fort": "hopea"}
 const ENEMIES := {"1": "boss_jack", "2": "boss_rautaleuka", "3": "boss_tex", "4": "boss_kalkkaro", "5": "boss_hopea",
-	"E": "bandit", "G": "shotgun_bandit", "Q": "sniper", "q": "boss", "d": "dynamiter", "e": "hunter"}
+	"E": "bandit", "G": "shotgun_bandit", "Q": "sniper", "q": "boss", "d": "dynamiter", "e": "hunter",
+	"m": "medic", "u": "nemesis", "6": "gang_jack", "7": "gang_rautaleuka", "8": "gang_tex", "9": "gang_kalkkaro", "0": "gang_hopea"}
 const LINKED: Array = [["W", "I"], ["A"], ["Y"], ["X"], ["w"], ["f"], ["c"], ["-"]]   # nämä jatkuvat viereiseen ruutuun
 const FLAT: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const SIZE := Vector2i(60, 54)
 const START_DISTANCE := 16
 
 
-## options: biome, difficulty, objective (rules.json "objectives")
+## options: biome, difficulty, objective (rules.json "objectives"), gang (pomon tunnus)
 static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 	if kind == "test":
 		return _from_file(TEST_PATH, "Testikenttä")
@@ -44,6 +45,9 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		builder.build(kind, options.get("objective", "kill"))
 		if not _has_target(builder.map):
 			continue
+		builder.map["gang"] = options.get("gang", "")
+		if kind == "bandit_camp" and int(options.get("difficulty", 1)) >= int(Rules.section("alert")["bell_skulls"]):
+			builder.put_bell()
 		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill")) and _place_player(builder.map, rng):
 			builder.map["name"] = "%s, %s, kenttä %d" % [NAMES[kind], Biomes.of(biome)["name"].to_lower(), map_seed]
 			builder.map["attempts"] = attempt + 1
@@ -951,21 +955,31 @@ class Builder:
 	## Sijoittaa vaikeuden mukaiset viholliset. Palauttaa false, jos paikat eivät riitä.
 	func place_enemies(difficulty: int, objective: String) -> bool:
 		var level: Dictionary = Rules.section("difficulty")[str(clampi(difficulty, 1, 5))]
-		var ids: Array = [map.get("boss_unit", "boss")] if objective == "boss" else []
+		var ids: Array = [map.get("boss_unit", "boss")] if objective == "boss" else (["nemesis"] if objective == "nemesis" else [])
+		var dice := RandomNumberGenerator.new()   # omat nopat, jotta vanhat siemenluvut antavat samat kentät
+		dice.seed = hash([rng.seed, "puoskari ja jengi"])
+		var gang: String = map.get("gang", "")
 		var wanted := rng.randi_range(int(level["enemies"][0]), int(level["enemies"][1]))
 		for i in mini(rng.randi_range(0, int(level["snipers"])), wanted - ids.size()):
 			ids.append("sniper")
 		while ids.size() < wanted:
 			ids.append("shotgun_bandit" if rng.randf() < float(level["shotguns"]) else "bandit")
 		# Dynamiittirosvo ja norsunmetsästäjä korvaavat tavallisen vihollisen.
-		var roll := rng.randf()
+		var roll := rng.randf() * (0.5 if gang == "hopea" else 1.0)   # Hopeahampaalla on enemmän dynamiittimiehiä, rajat ovat samat
 		var throwers := 2 if roll < float(level["dynamite"][1]) else int(roll < float(level["dynamite"][0]) + float(level["dynamite"][1]))
 		if map.get("boss_unit", "") == "boss_hopea":
 			throwers = 2
 		var special: Array = ["dynamiter", "dynamiter"].slice(0, throwers) + (["hunter"] if rng.randf() < float(level["elephant"]) else [])
+		var cures := dice.randf()
+		for i in 2 if cures < float(level["medic"][1]) else int(cures < float(level["medic"][0]) + float(level["medic"][1])):
+			special.push_front("medic")
 		for i in ids.size():
 			if ids[-1 - i] in ["bandit", "shotgun_bandit"] and not special.is_empty() and ids.size() > 1:
 				ids[-1 - i] = special.pop_back()
+		if gang != "":
+			var plain := range(ids.size()).filter(func(i: int) -> bool: return ids[i] in ["bandit", "shotgun_bandit"])
+			for i in mini(plain.size(), roundi(ids.size() / 2.0)):
+				ids[plain.pop_at(dice.randi_range(0, plain.size() - 1))] = "gang_" + gang
 		var guard := posts.slice(0, 1) if map.has("safe") or map.has("target") else []
 		var free: Array = posts.slice(guard.size())
 		_shuffle(free)
@@ -976,7 +990,7 @@ class Builder:
 		var count := ceili(ids.size() / 3.0) if rng.randf() < 0.5 else maxi(1, ids.size() / 2)
 		for g in count:
 			var id: String = ids[g]
-			var pool: Array = high if (id == "sniper" or rng.randf() < 0.25) and not high.is_empty() else free
+			var pool: Array = high if (id in ["sniper", "gang_tex"] or rng.randf() < 0.25) and not high.is_empty() else free
 			var leader := boss_at if g == 0 and id.begins_with("boss") else Vector3i(-1, -1, 0)
 			while not pool.is_empty() and leader.x < 0:
 				var c: Vector3i = pool.pop_front()
@@ -1001,6 +1015,23 @@ class Builder:
 				group.append(spot)
 			others.append_array(group)
 		return true
+
+	## Hälytyskello ja sen naru leirin keskelle, avoimeen paikkaan.
+	func put_bell() -> void:
+		var middle: Vector2i = map["fires"][0]
+		for r in range(2, 10):
+			for x in range(-r, r + 1):
+				for y in range(-r, r + 1):
+					var c := middle + Vector2i(x, y)
+					if maxi(absi(x), absi(y)) != r or not range(-1, 3).all(func(dx: int) -> bool: return [-1, 0, 1].all(func(dy: int) -> bool:
+							var near := c + Vector2i(dx, dy)
+							return get_at(near) == "." and not reserved.has(near) and not near in map["fires"])):
+						continue
+					put(c, "l")
+					put(c + RIGHT, "r")
+					map["bell"] = Vector3i(c.x, c.y, 0)
+					map["rope"] = Vector3i(c.x + 1, c.y, 0)
+					return
 
 	func _can_stand(c: Vector3i) -> bool:
 		if c.z == 0 and reserved.has(Vector2i(c.x, c.y)):

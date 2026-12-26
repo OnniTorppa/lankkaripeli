@@ -60,6 +60,10 @@ const ENEMY_LOOKS := {"dynamiter": DYNAMITER_LOOK, "hunter": HUNTER_LOOK, "bandi
 	"boss_kalkkaro": {"coat": Color("a8804c"), "vest": Color("4a6a2c"), "shirt": Color("d8c088"), "trousers": Color("6a5030"), "hat": Color("8a6a3a"), "scarf": Color("5a9a3a"), "hair": Color("16120e"), "mask": true},
 	"boss_hopea": {"coat": Color("d8d4c8"), "vest": Color("aab4c0"), "shirt": Color("ffffff"), "trousers": Color("8a8a90"), "hat": Color("e8e4d8"), "scarf": Color("6a7a9a"), "hair": Color("d8d8d8")},
 }
+## Jengien huivit. Muut vaatteet ovat tavallisen rosvon.
+const GANG_SCARVES := {"gang_jack": Color("141216"), "gang_rautaleuka": Color("a8482a"), "gang_tex": Color("4a9a3a"), "gang_kalkkaro": Color("e8c030"), "gang_hopea": Color("f4f2ea")}
+const NEMESIS_LOOK := {"coat": Color("7a1c1c"), "vest": Color("201c1e"), "shirt": Color("cdc4b0"), "trousers": Color("2a262a"), "hat": Color("4a1414"), "scarf": Color("c8a040"), "hair": Color("1a1614")}
+const MEDIC_LOOK := {"coat": Color("5a6a7a"), "vest": Color("e8e2d4"), "shirt": Color("f0ece0"), "trousers": Color("4a4640"), "hat": Color("3a3c44"), "scarf": Color("c83a2a"), "hair": Color("8a8078"), "bag": true}
 const FRIEND_LOOKS := {
 	"farmer": {"coat": Color("4a6a9a"), "vest": Color("7a5a3a"), "shirt": Color("d8c8a0"), "trousers": Color("4a6090"), "hat": Color("d8b868"), "scarf": Color("a03a2a"), "hair": Color("6a4a2a")},
 	"deputy": {"coat": Color("6a5a44"), "vest": Color("d8b040"), "shirt": Color("e8e0cc"), "trousers": Color("3c4048"), "hat": Color("8a7a5a"), "scarf": Color("30507a"), "hair": Color("3a2a1c")},
@@ -75,6 +79,12 @@ const TARGET := Color(0.95, 0.12, 0.08, 1.0)
 const THROW_OK := Color(0.2, 0.9, 0.25, 1.0)
 const PLAYER_COLOR := Color("ffe2a8")
 const ENEMY_COLOR := Color("ff7a5c")
+
+
+static func enemy_look(id: String) -> Dictionary:
+	if GANG_SCARVES.has(id):
+		return BANDIT_LOOK.merged({"scarf": GANG_SCARVES[id], "vest": GANG_SCARVES[id].darkened(0.15)}, true)
+	return {"medic": MEDIC_LOOK, "nemesis": NEMESIS_LOOK}.get(id, ENEMY_LOOKS.get(id, BANDIT_LOOK))
 
 
 static func player_look(woman: bool) -> Dictionary:
@@ -148,6 +158,14 @@ var _ward: Unit                  # suojeltava kohde
 var _prisoner: Unit
 var _wanted: Unit                # etsintäkuulutettu, tyrmätään eikä tapeta
 var _bodies: Array[Dictionary] = []
+var _corpses: Array[Dictionary] = []   # ruumiit: {cell, node, side, seen}
+var _dragged: Dictionary = {}    # ruumis, jota pelaaja raahaa
+var _bell := NO_CELL             # leirin hälytyskello ja sen naru
+var _rope := NO_CELL
+var _runner: Unit                # juoksee soittamaan kelloa
+var _alarm_fresh := false        # joku huomasi pelaajan viime vuoron jälkeen
+var _slipped := false            # nemesis karkasi
+var _hover_unit: Unit
 var _duel_until := 0             # vuoro, jonka alussa kaksintaistelu loppuu
 var _lost_pals: Array = []
 var _ransom := 0                 # antautuneista saadut rahat
@@ -188,11 +206,12 @@ func _ready() -> void:
 		options["objective"] = _goal()
 		if practice.get("biome", "") != "":
 			options["biome"] = practice["biome"]
+		options["gang"] = Maps.BOSS_KINDS.get(map_kind, practice.get("gang", ""))
 	else:
 		map_kind = mission["kind"]
 		map_seed = int(mission["seed"])
 		hour = float(mission["hour"])
-		options = {"difficulty": int(mission["difficulty"]), "objective": mission["objective"], "biome": mission["biome"]}
+		options = {"difficulty": int(mission["difficulty"]), "objective": mission["objective"], "biome": mission["biome"], "gang": mission.get("series", "")}
 	if map_kind == "":
 		map_kind = Rules.section("objectives")[_goal()].get("kinds", Maps.KINDS).pick_random()
 	if map_seed == 0:
@@ -205,6 +224,9 @@ func _ready() -> void:
 	EnemyAI.scare = player.stat("scare")
 	_join_pals()
 	_prepare_goal(map)
+	_bell = map.get("bell", NO_CELL)
+	_rope = map.get("rope", NO_CELL)
+	_plan_patrols()
 	add_child(_scenery)
 	_scenery.setup(grid.size, hour, map)
 	_fog.setup(grid.size)
@@ -231,7 +253,7 @@ func _ready() -> void:
 		if enemy.alert:
 			enemy.face(player.cell)
 		else:
-			enemy.face(enemy.cell + Grid.DIRS[rng.randi_range(0, 7)])
+			enemy.face(enemy.cell + Grid.DIRS[rng.randi_range(0, 7)] if enemy.route.is_empty() else enemy.route[1])
 	if not mission.is_empty() or _group() in ["fetch", "destroy", "rescue", "capture", "message"]:
 		_exit_overlay.show_tiles(_exit_tiles())
 	_update_fog()
@@ -251,8 +273,8 @@ func _build_map(map: Dictionary) -> void:
 			"P": player = _spawn("player", spawn[1], Voxels.person(player_look(Campaign.is_woman() if not mission.is_empty() else practice.get("person", {}).get("woman", false))), PLAYER_COLOR)
 			_:
 				var id: String = Maps.ENEMIES[spawn[0]]
-				enemies.append(_spawn(id, spawn[1], Voxels.person(ENEMY_LOOKS[id]), ENEMY_COLOR))
-				if id.begins_with("boss"):
+				enemies.append(_spawn(id, spawn[1], Voxels.person(enemy_look(id)), ENEMY_COLOR))
+				if id.begins_with("boss") or id == "nemesis":
 					_boss = enemies[-1]
 
 
@@ -263,6 +285,12 @@ func _prepare_units(difficulty: int) -> void:
 		luck.seed = hash([map_seed, map_kind])
 		var setting: String = practice.get("setting", "normal") if mission.is_empty() else Campaign.state.get("setting", "normal")
 		for enemy in enemies:
+			if enemy.unit_id == "nemesis":
+				var foe: Dictionary = {} if mission.is_empty() else Campaign.state.get("nemesis", {})
+				if foe.is_empty():
+					foe = Foes.new_nemesis(enemy, "revolver", difficulty, setting, "")
+				Foes.prepare_nemesis(enemy, foe, luck, Voxels.guns())
+				continue
 			Foes.prepare(enemy, setting, difficulty, luck, Voxels.guns())
 		for enemy in enemies:
 			if "pahamaine" in enemy.perks:
@@ -608,7 +636,7 @@ func _run_enemy_turn() -> void:
 	var before := {}
 	for enemy in enemies:
 		before[enemy] = enemy.cell
-	await _wander()
+	await _patrol()
 	for enemy: Unit in enemies.duplicate():
 		if before[enemy] != enemy.cell:
 			await _watch_fire(enemy)
@@ -619,6 +647,7 @@ func _run_enemy_turn() -> void:
 	_spot()
 	if state == State.OVER:
 		return
+	_pick_runner()
 	for enemy: Unit in awake:
 		if enemy.hp <= 0:
 			continue  # kuoli esimerkiksi romahduksessa ennen vuoroaan
@@ -639,6 +668,11 @@ func _is_quiet() -> bool:
 
 
 ## Pelaaja liikkuu pidempään, kun kukaan ei ole huomannut.
+## Pelaajan oma tahti: ruumiin raahaaminen puolittaa liikkeen.
+func _own_pace() -> float:
+	return _pace() * (1.0 if _dragged.is_empty() else float(Rules.section("abilities")["drag_pace"]))
+
+
 func _pace() -> float:
 	return float(Rules.section("turn")["explore_pace"]) if _is_quiet() else 1.0
 
@@ -675,6 +709,9 @@ func _update_fog() -> void:
 	_fog.look(eyes, _scenery.fog_color())
 	for enemy in enemies:
 		enemy.visible = enemy.revealed or eyes.any(func(eye: Array) -> bool: return Vector2(enemy.position.x - eye[0].x, enemy.position.z - eye[0].z).length() < eye[1] + 0.5)
+	for body in _corpses:
+		if not body["node"].visible and _in_sight(body["cell"]):
+			body["node"].show()
 	if _prisoner != null and _prisoner.captive:
 		_prisoner.visible = _in_sight(_prisoner.cell)
 
@@ -684,6 +721,7 @@ func _spot() -> void:
 		if not enemy.alert and (_notices(enemy, player.cell) or friends.any(func(f: Unit) -> bool: return not f.captive and _notices(enemy, f.cell))):
 			_hud.add_log("%s huomasi sinut" % enemy.display_name)
 			_raise_alarm(enemy)
+	_find_corpses()
 
 
 func _noise(at: Vector3i, reach: int) -> void:
@@ -695,6 +733,8 @@ func _noise(at: Vector3i, reach: int) -> void:
 ## Hälytys leviää lähellä oleviin.
 func _raise_alarm(enemy: Unit) -> void:
 	enemy.alert = true
+	enemy.search = 0
+	_alarm_fresh = true
 	enemy.idle_turns = 0
 	enemy.face(player.cell)
 	_effects.text(enemy.position, "!", Color("ffd040"))
@@ -703,24 +743,32 @@ func _raise_alarm(enemy: Unit) -> void:
 			_raise_alarm(other)
 
 
-## Tietämättömät viholliset kuljeskelevat paikkansa ympärillä, kaikki yhtä aikaa.
-func _wander() -> void:
-	var moved := false
+## Tietämättömät: yksi ryhmästä kiertää reittiään, muut pysyvät paikallaan. Ruumiin löytänyt etsii. Kaikki yhtä aikaa.
+func _patrol() -> void:
+	var walking := [0]   # montako on vielä matkalla
 	for enemy in enemies:
-		if enemy.alert or rng.randf() > 0.35:
+		if enemy.alert:
 			continue
-		var reach := grid.flood(enemy.cell, 2.0)
-		var goals: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool:
-				return c.z == enemy.cell.z and c != enemy.cell and Combat.distance(c, enemy.home) <= 3)
-		if goals.is_empty():
+		var path: Array[Vector3i] = []
+		if enemy.search > 0:
+			path = _search_path(enemy)
+		elif not enemy.route.is_empty():
+			path = _next_on_route(enemy)
+		elif enemy.cell != enemy.home:
+			path = _path_towards(enemy, enemy.home, enemy.move_range)
+		if path.is_empty():
 			continue
-		var path := Grid.path_to(reach, goals[rng.randi_range(0, goals.size() - 1)])
 		grid.units.erase(enemy.cell)
 		grid.units[path[-1]] = enemy
-		enemy.walk(path)
-		moved = true
-	if moved:
-		await _pause(0.9)
+		_stroll(enemy, path, walking)
+	while walking[0] > 0 and is_inside_tree():
+		await get_tree().process_frame
+
+
+func _stroll(unit: Unit, path: Array[Vector3i], walking: Array) -> void:
+	walking[0] += 1
+	await unit.walk(path, grid.ladders)
+	walking[0] -= 1
 
 
 ## Paras kohde: hyvä laukaus ratkaisee, sitten läheisyys. null = ei ketään, ketä vastaan toimia.
@@ -833,6 +881,14 @@ func _run_unit(unit: Unit) -> void:
 	unit.watch = {}
 	if healed > 0 and _seen(unit):
 		_effects.text(unit.position, "+%d HP" % healed, Color("8fe070"))
+	if unit == _runner:
+		if _bell_works():
+			await _run_to_bell(unit)
+			return
+		_runner = null
+	if unit.unit_id == "nemesis" and unit.hp < unit.max_hp * float(Rules.section("nemesis")["escape_hp"]):
+		await _slip_away(unit)
+		return
 	var target := _pick_target(unit)
 	if target == null:
 		return
@@ -867,6 +923,8 @@ func _run_unit(unit: Unit) -> void:
 			target = _pick_target(unit)
 			if target == null:
 				break
+		if unit.data.get("medic", false) and await _ai_medic(unit, danger):
+			continue
 		var value := EnemyAI.shot_value(grid, unit, unit.cell, target.cell)
 		if unit.side == 0 and Rules.weapon(gun).has("cone_deg") and Combat.in_cone(grid, unit.cell, target.cell, player.cell, unit.stats(gun)):
 			value = 0.0   # toveri ei ammu haulikolla pelaajan yli
@@ -1043,6 +1101,44 @@ func _ai_treat(unit: Unit, value: float) -> bool:
 	return false
 
 
+## Puoskari hoitaa viereistä toveria tai menee haavoittuneen luo. Palauttaa true, jos toiminto kului.
+func _ai_medic(unit: Unit, danger: Dictionary) -> bool:
+	if unit.bandages <= 0 or unit.prone:
+		return false
+	var amount := roundi(int(Rules.section("shop")["bandages"]["heal"]) * (1.0 + unit.stat("heal_bonus")))
+	var hurt: Array = (enemies if unit.side == 1 else friends).filter(func(o: Unit) -> bool: return o != unit and o.hp > 0 and o.max_hp - o.hp >= amount - 5)
+	hurt.sort_custom(func(a: Unit, b: Unit) -> bool: return a.hp < b.hp)
+	for other: Unit in hurt:
+		if _beside(unit.cell, other.cell):
+			unit.bandages -= 1
+			unit.actions -= 1
+			unit.face(other.cell)
+			other.heal(amount)
+			if _seen(other):
+				_effects.text(other.position, "+%d HP" % amount, Color("8fe070"))
+			_say(unit, "hoitaa: %s +%d HP" % [other.display_name, amount])
+			await _beat(unit, 0.6)
+			return true
+	if hurt.is_empty() or unit.actions < 2:
+		return false
+	var reach := grid.flood(unit.cell, unit.move_range)
+	for other: Unit in hurt:
+		var best := NO_CELL
+		for d: Vector3i in Grid.DIRS:
+			var c := other.cell + d
+			if reach["cost"].has(c) and c != unit.cell and not danger.has(c) and (best == NO_CELL or reach["cost"][c] < reach["cost"][best]):
+				best = c
+		if best != NO_CELL:
+			_say(unit, "kiirehtii hoitamaan toveria")
+			await _move_unit(unit, Grid.path_to(reach, best), 1)
+			return true
+	return false
+
+
+static func _beside(a: Vector3i, b: Vector3i) -> bool:
+	return a.z == b.z and Combat.plan(a - b).length() < 1.5
+
+
 ## Dynamiitti ajaa liikkeelle kohteen, johon on vaikea osua.
 static func _ai_bomb(unit: Unit) -> String:
 	for id: String in ["fire", "nail", "tnt"]:
@@ -1142,7 +1238,7 @@ func _group() -> String:
 func _finish(outcome: String) -> void:
 	_begin_busy(State.OVER)
 	if outcome == "death":
-		_death = {"killer": _killer(), "cause": _cause()}
+		_death = {"killer": _killer(), "cause": _cause(), "slayer": _slayer()}
 	var title: String = {"win": "Voitit!", "flee": "Pakenit", "fail": "Tehtävä epäonnistui", "death": "Kuolit"}[outcome]
 	_hud.show_turn(title, PLAYER_COLOR if outcome == "win" else ENEMY_COLOR)
 	if mission.is_empty():
@@ -1163,13 +1259,15 @@ func _finish(outcome: String) -> void:
 				_gain(bag["loot"])
 		var items := player.items.duplicate()
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
-		var gained := Campaign.finish({"items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true), "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var gained := Campaign.finish({"items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true), "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()})
 		if outcome == "death":
 			_hud.show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") if ironman else (_death["killer"] + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
 					([] if ironman else [["Lataa tallennus", _retry], ["Hautaa hahmo", _bury]]) + ([["Hautausmaalle", _to_graves], ["Päävalikko", to_menu]] if ironman else []))
 		else:
 			var text := "Palkkio %d $\nKokemus %d XP" % [gained["money"], gained["xp"]]
+			if _slipped:
+				text = "%s karkasi ja oppi virheistään. Löydät hänet kartalta uudestaan.\n" % _boss.display_name + text
 			for pal: Dictionary in _lost_pals:
 				text += "\n%s kuoli" % Campaign.name_of(pal)
 			var words := _loot_words(gained.get("loot", {}))
@@ -1213,12 +1311,20 @@ func _retry() -> void:
 
 func _bury() -> void:
 	Campaign.state["kills"] = Campaign.number("kills") + _kills
-	Campaign.bury(_death["killer"], tally, _death["cause"])
+	Campaign.bury(_death["killer"], tally, _death["cause"], false, _death.get("slayer", {}))
 	_to_graves()
 
 
 func _to_graves() -> void:
 	get_tree().change_scene_to_file("res://graveyard.tscn")
+
+
+## Vihollinen, joka tappoi hahmon ja jäi henkiin, odottaa seuraavaa seikkailua. Tyhjä = ei nemesistä.
+func _slayer() -> Dictionary:
+	if mission.is_empty() or not is_instance_valid(_attacker) or _attacker.side != 1 or _attacker.hp <= 0 \
+			or _attacker.unit_id.begins_with("boss") or _weapon_used in ["fall", "debris", ""]:
+		return {}
+	return Foes.new_nemesis(_attacker, Campaign.best_gun(), int(mission["difficulty"]), Campaign.state.get("setting", "normal"), player.display_name, Campaign.state.get("nemesis", {}))
 
 
 func _cause() -> String:
@@ -1272,7 +1378,10 @@ func try_move(target: Vector3i) -> bool:
 	_begin_busy()
 	var level := player.cell.z
 	var jump: int = _reach["jump"].get(target, 0)
+	var from := player.cell
+	var pull := _pull_body(path)
 	await _move_unit(player, path, cost)
+	_drop_behind(from, path, pull)
 	_pick_up(path.slice(0, path.find(player.cell) + 1))
 	_run_shot = player.stat("run_shot") > 0.0 and not _run_used
 	if player.cell.z != level:
@@ -1306,19 +1415,38 @@ func try_reload(id: String) -> bool:
 
 
 ## Side parantaa ja maksaa toiminnon.
-func try_heal() -> bool:
-	if state != State.PLAYER or player.actions <= 0 or player.bandages <= 0 or player.hp >= player.max_hp:
+func try_heal(who: Unit = null) -> bool:
+	var hurt := _can_bandage()
+	if state != State.PLAYER or player.actions <= 0 or player.bandages <= 0 or hurt.is_empty():
+		return false
+	if who == null and hurt.size() > 1:
+		_hud.show_choice("Side", "Kenet hoidat? Maksaa 1 toiminnon.", hurt.map(func(u: Unit) -> Array: return ["%s, HP %d / %d" % ["Sinä" if u == player else u.display_name, u.hp, u.max_hp], try_heal.bind(u)]))
+		return false
+	if who == null:
+		who = hurt[0]
+	if not who in hurt:
 		return false
 	_begin_busy()
 	player.actions -= 1
 	player.bandages -= 1
 	var amount := roundi(int(Rules.section("shop")["bandages"]["heal"]) * (1.0 + player.stat("heal_bonus")))
-	player.heal(amount)
-	_effects.text(player.position, "+%d HP" % amount, Color("8fe070"))
-	_hud.add_log("Sidoit haavasi")
+	who.heal(amount)
+	if who != player:
+		player.face(who.cell)
+	_effects.text(who.position, "+%d HP" % amount, Color("8fe070"))
+	_hud.add_log("Sidoit haavasi" if who == player else "Hoidit: %s" % who.display_name)
 	await _pause(0.5)
 	_finish_player_action()
 	return true
+
+
+## Ketä siteellä voi hoitaa: pelaaja itse ja viereiset toverit.
+func _can_bandage() -> Array[Unit]:
+	var out: Array[Unit] = []
+	for unit: Unit in [player] + friends:
+		if unit.hp > 0 and unit.hp < unit.max_hp and not unit.captive and not unit.data.get("thing", false) and _beside(unit.cell, player.cell):
+			out.append(unit)
+	return out
 
 
 func _can_use_kit() -> bool:
@@ -1360,6 +1488,7 @@ func try_prone() -> bool:
 		return false
 	_begin_busy()
 	player.actions -= 1
+	_dragged = {}
 	player.set_prone(not player.prone)
 	_hud.add_log("Menit maihin" if player.prone else "Nousit ylös")
 	await _pause(0.4)
@@ -1367,11 +1496,274 @@ func try_prone() -> bool:
 	return true
 
 
+# --- Ruumiit ---
+
+func _corpse_near() -> Dictionary:
+	for body in _corpses:
+		if _beside(body["cell"], player.cell):
+			return body
+	return {}
+
+
+## Ruumiin raahaaminen: ote maksaa toiminnon, ja sen jälkeen liike on puolet. Ampuminen tai isku irrottaa otteen.
+func try_drag() -> bool:
+	if state != State.PLAYER:
+		return false
+	if not _dragged.is_empty():
+		_dragged = {}
+		_hud.add_log("Päästit ruumiista irti")
+		_refresh_player_view()
+		return true
+	var body := _corpse_near()
+	if body.is_empty() or player.actions <= 0 or player.prone:
+		return false
+	_begin_busy()
+	player.actions -= 1
+	_dragged = body
+	player.face(body["cell"])
+	_hud.add_log("Raahaat ruumista, liike on puolet")
+	await _pause(0.3)
+	_finish_player_action()
+	return true
+
+
+## Ruumis liukuu askeleen pelaajan perässä.
+func _pull_body(path: Array[Vector3i]) -> Tween:
+	if _dragged.is_empty():
+		return null
+	var tween := create_tween()
+	var before := player.cell
+	for next in path:
+		if next.z != before.z:
+			break
+		tween.tween_property(_dragged["node"], "position", Unit.cell_to_world(before), Unit.STEP_TIME * Combat.plan(next - before).length())
+		before = next
+	return tween
+
+
+## Ruumis jää ruutuun, josta pelaaja viimeksi lähti. Toiseen kerrokseen se ei tule mukana.
+func _drop_behind(from: Vector3i, path: Array[Vector3i], pull: Tween) -> void:
+	if pull != null:
+		pull.kill()
+	if _dragged.is_empty():
+		return
+	var body := _dragged
+	var way: Array[Vector3i] = [from]
+	way.append_array(path)
+	for i in range(1, way.find(player.cell) + 1):
+		if way[i].z != body["cell"].z:
+			_dragged = {}
+			_hud.add_log("Ruumis jäi jälkeen")
+			break
+		body["cell"] = way[i - 1]
+	body["node"].position = Unit.cell_to_world(body["cell"])
+
+
+## Ruumiin nähnyt vihollinen etsii tappajaa, mutta ei tiedä, missä pelaaja on.
+func _find_corpses() -> void:
+	for body in _corpses:
+		if body["side"] != 1:
+			continue
+		for enemy in enemies:
+			if enemy.alert or enemy in body["seen"] or Combat.distance(enemy.cell, body["cell"]) > int(Rules.section("alert")["corpse_sight"]) or not Combat.can_see(grid, enemy.cell, body["cell"]):
+				continue
+			body["seen"].append(enemy)
+			enemy.search = int(Rules.section("alert")["search_turns"])
+			enemy.search_at = body["cell"]
+			enemy.face(body["cell"])
+			_say(enemy, "löysi ruumiin ja etsii tappajaa", "?", Color("ffd040"))
+
+
+# --- Vartiokierrokset ---
+
+## Jokaisesta ryhmästä yksi vartija saa 6-10 ruudun lenkin.
+func _plan_patrols() -> void:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = hash([map_seed, map_kind, "vartiot"])
+	var left: Array = enemies.filter(func(e: Unit) -> bool: return not e.alert)
+	while not left.is_empty():
+		var group: Array = [left.pop_front()]
+		var i := 0
+		while i < group.size():
+			for other: Unit in left.duplicate():
+				if Combat.distance(other.cell, group[i].cell) <= 6:
+					group.append(other)
+					left.erase(other)
+			i += 1
+		group = group.filter(func(e: Unit) -> bool: return e.cell.z == 0 and not e.data.get("boss", false) and not Rules.has_tag(e.weapons[0], "rifle"))
+		while not group.is_empty():
+			var guard: Unit = group.pop_at(luck.randi_range(0, group.size() - 1))
+			guard.route = _make_route(guard.cell, luck)
+			if not guard.route.is_empty():
+				break
+
+
+## Suorakaiteen kehä vartijan paikalta. Ahtaassa paikassa edestakainen reitti.
+func _make_route(home: Vector3i, luck: RandomNumberGenerator) -> Array:
+	var found: Array = []
+	for dims: Vector2i in [Vector2i(2, 3), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 4), Vector2i(4, 2), Vector2i(3, 4), Vector2i(4, 3), Vector2i(2, 5), Vector2i(5, 2)]:
+		var ring: Array = []
+		for x in dims.x:
+			ring.append(Vector3i(x, 0, 0))
+		for y in range(1, dims.y):
+			ring.append(Vector3i(dims.x - 1, y, 0))
+		for x in range(dims.x - 2, -1, -1):
+			ring.append(Vector3i(x, dims.y - 1, 0))
+		for y in range(dims.y - 2, 0, -1):
+			ring.append(Vector3i(0, y, 0))
+		for i in ring.size():
+			var way: Array = range(ring.size()).map(func(k: int) -> Vector3i: return home + ring[(i + k) % ring.size()] - ring[i])
+			if way.all(func(c: Vector3i) -> bool: return c == home or grid.is_free(c)):
+				found.append(way)
+	if not found.is_empty():
+		var route: Array = found[luck.randi_range(0, found.size() - 1)]
+		if luck.randf() < 0.5:
+			route.append(route.pop_front())
+			route.reverse()
+		return route
+	var reach := grid.flood(home, 5.0)
+	var ends: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c.z == home.z and Grid.path_to(reach, c).size() in [3, 4, 5])
+	if ends.is_empty():
+		return []
+	var there: Array = [home] + Array(Grid.path_to(reach, ends[luck.randi_range(0, ends.size() - 1)]))
+	if there.any(func(c: Vector3i) -> bool: return c.z != home.z):
+		return []
+	var back := there.slice(1, -1)
+	back.reverse()
+	return there + back
+
+
+func _next_on_route(guard: Unit) -> Array[Vector3i]:
+	var path: Array[Vector3i] = []
+	if guard.route[guard.route_at] != guard.cell:
+		var at := guard.route.find(guard.cell)
+		if at < 0:
+			path = _path_towards(guard, guard.route[guard.route_at], guard.move_range)
+			return path
+		guard.route_at = at
+	for i in int(Rules.section("alert")["patrol_step"]):
+		var next: Vector3i = guard.route[(guard.route_at + 1) % guard.route.size()]
+		if not grid.is_free(next):
+			break
+		path.append(next)
+		guard.route_at = (guard.route_at + 1) % guard.route.size()
+	return path
+
+
+## Vartijan reitti: seuraavat ruudut kirkkaimpina.
+static func _route_tiles(guard: Unit) -> Dictionary:
+	var out := {}
+	for i in range(guard.route.size() - 1, 0, -1):
+		out[guard.route[(guard.route_at + i) % guard.route.size()]] = Color(1.0, 0.55, 0.2, lerpf(1.0, 0.15, float(i - 1) / guard.route.size()))
+	return out
+
+
+func _path_towards(unit: Unit, goal: Vector3i, budget: float) -> Array[Vector3i]:
+	var routes := grid.routes_to(goal)
+	var reach := grid.flood(unit.cell, budget)
+	var best := unit.cell
+	for c: Vector3i in reach["cost"]:
+		if routes.get(c, INF) < routes.get(best, INF):
+			best = c
+	return Grid.path_to(reach, best)
+
+
+## Etsijä kiertelee kuolinpaikan ympärillä.
+func _search_path(enemy: Unit) -> Array[Vector3i]:
+	enemy.search -= 1
+	if enemy.search == 0:
+		_say(enemy, "lopetti etsinnän")
+	var reach := grid.flood(enemy.cell, enemy.move_range * 2.0)
+	var spots: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c != enemy.cell and Combat.distance(c, enemy.search_at) <= int(Rules.section("alert")["search_area"]))
+	if spots.is_empty():
+		return _path_towards(enemy, enemy.search_at, enemy.move_range * 2.0)
+	return Grid.path_to(reach, spots[rng.randi_range(0, spots.size() - 1)])
+
+
+# --- Hälytyskello ---
+
+func _bell_works() -> bool:
+	return _bell != NO_CELL and grid.props.has(_bell) and grid.props.has(_rope)
+
+
+## Kun joku on huomannut pelaajan, lähin hereillä oleva lähtee soittamaan kelloa.
+func _pick_runner() -> void:
+	if not _alarm_fresh:
+		return
+	_alarm_fresh = false
+	if not _bell_works() or (is_instance_valid(_runner) and _runner.hp > 0) or enemies.all(func(e: Unit) -> bool: return e.alert):
+		return
+	var routes := grid.routes_to(_rope)
+	_runner = null
+	for enemy in enemies:
+		if enemy.alert and not enemy.data.get("boss", false) and routes.has(enemy.cell) and (_runner == null or routes[enemy.cell] < routes[_runner.cell]):
+			_runner = enemy
+	if _runner != null:
+		_say(_runner, "juoksee soittamaan hälytyskelloa!", "Kellolle!", Color("ffd040"))
+
+
+func _run_to_bell(unit: Unit) -> void:
+	_stand_up(unit)
+	var near := func() -> bool: return unit.cell.z == _rope.z and Combat.plan(unit.cell - _rope).length() < 1.01
+	if not near.call():
+		var path := _path_towards(unit, _rope, unit.move_range * unit.actions)
+		if path.is_empty():
+			_runner = null   # tie on poikki
+			return
+		if _in_sight(path[-1]):
+			_rig.focus(Unit.cell_to_world(path[-1]))
+		await _move_unit(unit, path, unit.actions)
+	if state == State.OVER or unit.hp <= 0 or not near.call() or not _bell_works():
+		return
+	unit.face(_rope)
+	_runner = null
+	_effects.text(Unit.cell_to_world(_bell) + Vector3(0, 1.5, 0), "KLANG KLANG!", Color("ffc861"))
+	_hud.add_log("Hälytyskello soi: koko kenttä tietää sinusta")
+	_wake_all()
+	for enemy in enemies:
+		enemy.search = 0
+	await _pause(0.8)
+
+
+func _stand_up(unit: Unit) -> void:
+	if unit.prone:
+		unit.set_prone(false)
+		unit.actions -= 1
+
+
+## Pahasti haavoittunut nemesis juoksee kentän reunalle ja karkaa.
+func _slip_away(unit: Unit) -> void:
+	_stand_up(unit)
+	var on_edge := func(c: Vector3i) -> bool: return c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1)
+	if not on_edge.call(unit.cell):
+		if not unit.retreat_shown:
+			unit.retreat_shown = true
+			_effects.text(unit.position, "Karkuun!", Color("ffd040"))
+			_hud.add_log("%s yrittää karata kentän reunalle!" % unit.display_name)
+			await _pause(0.4)
+		var edge := _nearest_edge(unit.cell)
+		var path: Array[Vector3i] = []
+		if edge != NO_CELL:
+			path = _path_towards(unit, edge, unit.move_range * unit.actions)
+		if not path.is_empty():
+			if _in_sight(path[-1]):
+				_rig.focus(Unit.cell_to_world(path[-1]))
+			await _move_unit(unit, path, unit.actions)
+	if state == State.OVER or unit.hp <= 0 or not on_edge.call(unit.cell):
+		return
+	_slipped = true
+	enemies.erase(unit)
+	grid.units.erase(unit.cell)
+	unit.hide()
+	_hud.add_log("%s karkasi" % unit.display_name)
+	_finish("fail")
+
+
 # --- Hevosen vihellys ---
 
 ## Lähin kentän reunan ruutu, johon pelaaja pääsee kävellen.
-func _nearest_edge() -> Vector3i:
-	var routes := grid.routes_to(player.cell)
+func _nearest_edge(from := player.cell) -> Vector3i:
+	var routes := grid.routes_to(from)
 	var best := NO_CELL
 	for c: Vector3i in routes:
 		if c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1) and grid.is_free(c) \
@@ -1445,12 +1837,12 @@ func _bonus_at(c: Vector3i) -> float:
 
 func _move_price(c: Vector3i) -> int:
 	var distance: float = maxf(0.1, _move_cost[c] - _bonus_at(c))
-	return clampi(player.action_cost(distance, _pace()), 1, maxi(1, player.actions))
+	return clampi(player.action_cost(distance, _own_pace()), 1, maxi(1, player.actions))
 
 
 ## Mihin pelaaja pääsee. Pidennetyllä liikkeellä voi pysähtyä vain suojaan tai vihollisen viereen.
 func _find_reach() -> void:
-	var budget := 0.0 if player.prone else player.move_range * _pace() * player.actions
+	var budget := 0.0 if player.prone else player.move_range * _own_pace() * player.actions
 	var bonus := 0.0 if player.prone else maxf(_dash_bonus(), _charge_bonus())
 	_reach = grid.flood(player.cell, budget + bonus, false, true)
 	_move_cost = _reach["cost"].duplicate()
@@ -1627,6 +2019,7 @@ func try_attack(c: Vector3i) -> bool:
 		_run_enemy_turn()
 		return true
 	_begin_busy()
+	_dragged = {}
 	if free != "":
 		_spend_free(free)
 		player.shots_left += 1
@@ -2465,8 +2858,13 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 			_effects.text(unit.position, "Kassakaapin koodi!", Color("ffc861"))
 			_hud.add_log("Löysit kassakaapin koodin")
 	_hud.add_log("%s kuoli" % unit.display_name)
-	_debris.burst(unit.shatter(), Voxels.PERSON_SIZE, unit.position, 3.5, 450)
-	_effects.smoke(unit.position + Vector3(0, 0.8, 0), 10, 0.8)
+	if unit == player or unit.data.get("thing", false) or _weapon_used in ["tnt", "nail", "keg"]:
+		_debris.burst(unit.shatter(), Voxels.PERSON_SIZE, unit.position, 3.5, 450)
+		_effects.smoke(unit.position + Vector3(0, 0.8, 0), 10, 0.8)
+	else:
+		unit.hide_marker()
+		unit.set_prone(true)
+		_corpses.append({"cell": unit.cell, "node": unit, "side": unit.side, "seen": []})
 	grid.units.erase(unit.cell)
 	enemies.erase(unit)
 	friends.erase(unit)
@@ -2607,7 +3005,7 @@ func _settle() -> void:
 	for unit: Unit in grid.units.values():
 		if not grid.standable(unit.cell):
 			_fall(unit)
-	for item: Dictionary in _dropped + _bags + _bodies:
+	for item: Dictionary in _dropped + _bags + _bodies + _corpses:
 		while not grid.standable(item["cell"]):
 			item["cell"] += Grid.BELOW
 			item["node"].position = Unit.cell_to_world(item["cell"]) + Vector3(0.2, 0.08, 0.2)
@@ -2875,6 +3273,8 @@ func _on_command(id: String) -> void:
 			try_prone()
 		"horse":
 			try_whistle()
+		"drag":
+			try_drag()
 		"act":
 			act()
 		"cancel":
@@ -2981,14 +3381,15 @@ func _refresh_player_view() -> void:
 		"duel": "" if player.stat("duel") <= 0.0 or player.duel_used else "[J] Kaksintaistelu",
 		"watch": "" if player.stat("overwatch") <= 0.0 else "[O] Vartio",
 		"horse": "[M] Vihellä hevonen" if can_whistle else "",
+		"drag": "[U] Päästä irti" if not _dragged.is_empty() else ("[U] Raahaa ruumis" if not _corpse_near().is_empty() else ""),
 		"parry": "" if player.stat("parry") <= 0.0 else "[P] Parry %s" % ("päällä" if player.parry_on else "pois"),
 		"heal": "[4] Side %d" % player.bandages,
 		"kit": "[5] Leikkaussarja" if player.kits > 0 else "",
 		"prone": "" if player.stat("prone") <= 0.0 else ("[X] Nouse" if player.prone else "[X] Maihin"),
 		"reload": "[R] Lataa %s" % (Rules.weapon(reload_id)["name"].to_lower() if reload_id != "" else ""),
 	}, {
-		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any,
-		"act": true, "kit": _can_use_kit(), "prone": any, "heal": any and player.bandages > 0 and player.hp < player.max_hp,
+		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any, "drag": any or not _dragged.is_empty(),
+		"act": true, "kit": _can_use_kit(), "prone": any, "heal": any and player.bandages > 0 and not _can_bandage().is_empty(),
 		"reload": reload_id != "" and (any or player.quick.get(reload_id, 0) > 0), "end": true,
 	})
 
@@ -3034,8 +3435,10 @@ func _process(_delta: float) -> void:
 		_shades.update(grid, _roof_state)
 		_update_goal()
 	var c := _cell_under_mouse()
-	if c != _hover:
+	var over := _enemy_under_mouse() if state == State.PLAYER and weapon == "" else null
+	if c != _hover or over != _hover_unit:
 		_hover = c
+		_hover_unit = over
 		_refresh_hover()
 	elif _arc.visible:
 		_arc.show_arc(player.muzzle(), Unit.cell_to_world(_hover), _arc.color())   # käsi voi vielä liikkua
@@ -3077,7 +3480,9 @@ func _update_goal() -> void:
 			target = nearest.call(enemies.map(func(e: Unit) -> Vector3i: return e.cell))
 			if goal["group"] == "defend":
 				text += ", vuoroja jäljellä %d" % maxi(0, int(Rules.section("missions")["defend_turns"]) - turn_number + 1)
-	var quiet := "\nKukaan ei ole huomannut sinua" if _is_quiet() else ""
+	var quiet := "" if not _is_quiet() else ("\nSinua etsitään: ruumis löytyi" if enemies.any(func(e: Unit) -> bool: return e.search > 0) else "\nKukaan ei ole huomannut sinua")
+	if _runner != null and _runner.hp > 0 and _bell_works():
+		quiet += "\nJoku juoksee soittamaan hälytyskelloa!"
 	if _horse_turn > 0:
 		var left := _horse_turn - turn_number
 		quiet += "\nHevonen odottaa kentän reunalla" if _horse != null else "\nHevonen saapuu %s" % ("ensi vuorolla" if left <= 1 else "%d vuoron päästä" % left)
@@ -3124,6 +3529,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_5: _on_command("kit")
 			KEY_X: _on_command("prone")
 			KEY_M: _on_command("horse")
+			KEY_U: _on_command("drag")
 			KEY_G: _on_command("act")
 			KEY_C: _rig.focus(player.position)
 			KEY_F10: to_menu()
@@ -3175,7 +3581,7 @@ func show_info(unit: Unit) -> void:
 			items.append("%s %d" % item)
 	if not items.is_empty():
 		lines.append("Mukana: " + ", ".join(items))
-	lines.append("Taistelee puolellasi" if unit.side == 0 else "On huomannut sinut" if unit.alert else "Ei tiedä sinusta")
+	lines.append("Taistelee puolellasi" if unit.side == 0 else "On huomannut sinut" if unit.alert else "Etsii sinua" if unit.search > 0 else "Ei tiedä sinusta, kiertää reittiä" if not unit.route.is_empty() else "Ei tiedä sinusta")
 	_hud.show_choice(unit.display_name, "\n".join(lines), [])
 
 
@@ -3284,6 +3690,11 @@ func _refresh_hover() -> void:
 				hint = grid.blocked[_hover]
 			else:
 				hint = "Olet maassa. [X] nouse ylös" if player.prone else "Liian kaukana"
+	if weapon == "" and is_instance_valid(_hover_unit) and _hover_unit.hp > 0 and not _hover_unit.alert:
+		var guard := _hover_unit
+		hint = guard.display_name + (", etsii sinua" if guard.search > 0 else ", kiertää reittiä kohti kirkkainta ruutua" if not guard.route.is_empty() else ", pysyy paikallaan") + ". Oikea nappi: tiedot"
+		if guard.search <= 0:
+			path_tiles.merge(_route_tiles(guard), true)
 	_path_overlay.show_tiles(path_tiles)
 	_cursor_overlay.show_tiles(cursor)
 	_show_cover_labels(cover_cell)

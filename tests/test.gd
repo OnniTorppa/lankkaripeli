@@ -31,7 +31,7 @@ func _initialize() -> void:
 ## Lopettaa jumiin jääneen testin, esim. skriptivirheen jälkeen.
 func _watchdog() -> void:
 	# Kaikki tehtävätyypit peräkkäin vievät kuormitetulla koneella yli minuutin.
-	await create_timer(120.0 if "boss" in OS.get_cmdline_user_args() else 70.0, true, false, true).timeout
+	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "guards"] else 70.0, true, false, true).timeout
 	print("VIRHE aikakatkaisu")
 	quit(1)
 
@@ -69,13 +69,15 @@ func _run() -> void:
 		"saves": await _test_saves()
 		"edges": await _test_edges()
 		"horse": await _test_horse()
+		"guards": await _test_guards()
+		"nemesis": await _test_nemesis()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
 		_ when part.begins_with("stress"): await _stress(int(part.trim_prefix("stress")))
 		_: await _simulate(int(part.trim_prefix("sim").trim_prefix("hard")) * 1000)
 	print("TULOS %s: %s" % [part, "KAIKKI OK" if _failures == 0 else "%d VIRHETTÄ" % _failures])
-	for path: String in [Campaign.save_path, Campaign.grave_path]:
+	for path: String in [Campaign.save_path, Campaign.grave_path, Campaign.nemesis_path()]:
 		if path.contains("testi") and FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	quit(_failures)
@@ -438,7 +440,7 @@ func _test_town() -> void:
 	await _shot("32_kaupunki")
 	_check(Campaign.weapons() == ["revolver"] and Campaign.number("tnt") == 0 and Campaign.state["knives"].size() == 1, "alussa vain revolveri ja puukko")
 	_check(town._tags.values().all(func(t: Label) -> bool: return t.modulate.a > 0.5), "ensikäynnillä kaikki nimet näkyvät")
-	await _wait(1.5)
+	await _until(func() -> bool: return town._tags.values().all(func(t: Label) -> bool: return t.modulate.a < 0.1))
 	_check(town._tags.values().all(func(t: Label) -> bool: return t.modulate.a < 0.1), "nimet häipyvät")
 	Campaign.state["money"] = 400
 	Campaign.state["points"] = 2
@@ -467,10 +469,14 @@ func _test_town() -> void:
 		await _until(func() -> bool:
 				hover.call()
 				return town._hovered == id)
+		town.set_process_input(false)   # oikea hiiri ei siirrä osoitinta tarkistuksen aikana
+		var alone := [false]
 		await _until(func() -> bool:
-				hover.call()
-				return tag.modulate.a > 0.9 and town._tags.values().filter(func(t: Label) -> bool: return t.modulate.a > 0.5).size() == 1)
-		_check(tag.modulate.a > 0.9 and town._tags.values().filter(func(t: Label) -> bool: return t.modulate.a > 0.5).size() == 1, "vain hiiren alla olevan paikan nimi näkyy: %s" % id)
+				town._mouse = middle
+				alone[0] = tag.modulate.a > 0.9 and town._tags.values().filter(func(t: Label) -> bool: return t.modulate.a > 0.5).size() == 1
+				return alone[0])
+		_check(alone[0], "vain hiiren alla olevan paikan nimi näkyy: %s%s" % [id, "" if alone[0] else ", hiirellä %s, päällä %s, paneeli %s, kävelee %s, näkyvissä %s" % [town._hovered, town.get_viewport().gui_get_hovered_control(), town._panel, town._walking, town._tags.values().map(func(t: Label) -> float: return snappedf(t.modulate.a, 0.1))]])
+		town.set_process_input(true)
 		if id == "saloon":
 			await _shot("33a_nimi")
 		_click()
@@ -1903,6 +1909,9 @@ func _test_goals() -> void:
 		elif group == "message":
 			_place(b, b.player, b.grid.nearest_free(b._target))
 			b._check_over()
+		elif group == "boss":
+			b._hurt(b._boss, 9999)
+			b._check_over()
 		elif group == "defend":
 			b.player.hp = 9000
 			b._ward.hp = 9000
@@ -2622,3 +2631,278 @@ func _test_edges() -> void:
 	b._blame(b.friends[0], "revolver")
 	b._hurt(b.enemies[1], 9999)
 	_check(b._kills == 0 and b._team_kills == 1, "toverin tappo ei ole pelaajan tappo")
+
+
+## Osa B: puoskari, jengit, vartiokierrokset, ruumiit ja hälytyskello.
+func _test_guards() -> void:
+	var medics := [0, 0, 0]
+	var bells := [0, 0]
+	for i in 40:
+		for part in 3:
+			var skulls: int = [2, 3, 5][part]
+			var made := Maps.create(Maps.KINDS[i % 4], 4000 + i, {"difficulty": skulls})
+			var here := Maps.fill(made, Grid.new()).filter(func(s: Array) -> bool: return Maps.ENEMIES.get(s[0], "") == "medic").size()
+			medics[part] = maxi(medics[part], here)
+			if i % 4 == 0 and part < 2:
+				bells[part] += int(made.has("bell"))
+	_check(medics[0] == 0 and medics[1] == 1 and medics[2] == 2, "puoskareita enintään 0 / 1 / 2: %s" % [medics])
+	_check(bells[0] == 0 and bells[1] >= 9, "kello vain leireissä 3 pääkallosta alkaen: %s / 10" % [bells])
+	for gang: String in Rules.section("bosses"):
+		var total := 0
+		var own := 0
+		var bombs := 0
+		for i in 16:
+			var ids: Array = Maps.fill(Maps.create(Maps.KINDS[i % 4], 4100 + i, {"difficulty": 4, "gang": gang}), Grid.new()).map(func(s: Array) -> String: return Maps.ENEMIES.get(s[0], ""))
+			ids.erase("")
+			total += ids.size()
+			own += ids.count("gang_" + gang)
+			bombs = maxi(bombs, ids.count("dynamiter"))
+		_check(float(own) / total > 0.33 and float(own) / total < 0.6 and bombs <= 2, "%s: jengiläisiä %d / %d" % [gang, own, total])
+
+	Engine.time_scale = 6.0
+	Battle.practice = {"weapons": ["revolver"], "melee": "", "perks": [], "difficulty": 3, "gang": "jack", "objective": "kill"}
+	Battle.mission = {}
+	Battle.map_kind = "bandit_camp"
+	Battle.map_seed = 4000
+	change_scene_to_file("res://battle.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b: Node = current_scene
+	var p: Unit = b.player
+	p.max_hp = 100000
+	p.hp = 100000
+	var guards: Array = b.enemies.filter(func(e: Unit) -> bool: return not e.route.is_empty())
+	_check(not guards.is_empty() and guards.all(func(e: Unit) -> bool: return e.route.size() >= 4 and e.route.size() <= 10 and e.route[0] == e.cell), "vartijoita %d / %d, reitit %s" % [guards.size(), b.enemies.size(), guards.map(func(e: Unit) -> int: return e.route.size())])
+	var guard: Unit = guards[0]
+	b._rig.focus(guard.position, true)
+	EnemyAI.view = 60
+	await _wait(0.2)
+	_mouse = root.get_final_transform() * b._rig.camera.unproject_position(guard.position + Vector3(0, 1.0, 0))
+	await _until(func() -> bool:
+			var motion := InputEventMouseMotion.new()
+			motion.position = _mouse
+			Input.parse_input_event(motion)
+			return b._hover_unit == guard)
+	_check(b._hover_unit == guard and b._path_overlay.multimesh.instance_count >= guard.route.size() - 1, "vartijan reitti näkyy hiiren alla")
+	await _shot("100_vartija")
+	EnemyAI.view = 12
+	var still: Array = b.enemies.filter(func(e: Unit) -> bool: return e.route.is_empty())
+	var homes: Array = still.map(func(e: Unit) -> Vector3i: return e.cell)
+	var seen := {}
+	for i in 5:
+		await b._patrol()
+		seen[guard.cell] = true
+		if not guard.cell in guard.route:
+			_check(false, "vartija pysyy reitillään")
+	_check(seen.size() >= 2, "vartija kiertää: %d eri paikkaa" % seen.size())
+	_check(still.map(func(e: Unit) -> Vector3i: return e.cell) == homes, "muut pysyvät paikallaan")
+
+	# Ruumis: löytäjä etsii kolme vuoroa eikä tiedä pelaajan paikkaa
+	var foe: Unit = b.enemies[0]
+	var other: Unit = b.enemies[1]
+	for e: Unit in b.enemies.duplicate():
+		if not e in [foe, other]:
+			b.enemies.erase(e)
+			b.grid.units.erase(e.cell)
+			e.hide()
+	_place(b, foe, b.grid.nearest_free(p.cell + Vector3i(1, 0, 0)))
+	_place(b, other, _far_spot(b))
+	b._attacker = p
+	b._weapon_used = "knife"
+	b._hurt(foe, 9999)
+	b._update_fog()
+	_check(b._corpses.size() == 1 and foe.visible and foe.prone, "ruumis jää kentälle")
+	var body: Dictionary = b._corpses[0]
+	b._refresh_player_view()
+	await _shot("101_ruumis")
+	_key(KEY_U)
+	await _until(func() -> bool: return not b._dragged.is_empty() and b.state == b.State.PLAYER)
+	_check(not b._dragged.is_empty() and p.actions == 1, "ote ruumiista maksaa toiminnon")
+	var far: float = b._reach["cost"].values().max()
+	_check(far <= p.move_range + 0.01, "raahatessa liike on puolet: %.1f" % far)
+	var goal: Vector3i = b._reach["cost"].keys().filter(func(c: Vector3i) -> bool: return b._reach["cost"][c] >= 1.9 and c.z == 0)[0]
+	await b.try_move(goal)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(p.cell == goal and Combat.distance(body["cell"], p.cell) == 1 and body["node"].position.distance_to(Unit.cell_to_world(body["cell"])) < 0.05, "ruumis seuraa perässä: pelaaja %s, kohde %s, ruumis %s, malli %s" % [p.cell, goal, body["cell"], body["node"].position])
+	b._refresh_player_view()
+	await _shot("102_raahaus")
+	b.try_drag()
+	_check(b._dragged.is_empty(), "otteesta voi päästää")
+	other.route = []
+	other.alert = false
+	EnemyAI.view = 3   # näkee ruumiin mutta ei pelaajaa
+	var near: Vector3i = body["cell"]
+	for c: Vector3i in b.grid.flood(near, 9.0)["cost"]:
+		if Combat.distance(c, body["cell"]) in [4, 5, 6] and Combat.distance(c, p.cell) > 3 and Combat.can_see(b.grid, c, body["cell"]) and b.grid.is_free(c):
+			near = c
+			break
+	_place(b, other, near)
+	b._spot()
+	_check(other.search == 3 and not other.alert, "ruumiin nähnyt etsii, mutta ei tiedä pelaajasta")
+	EnemyAI.view = 0
+	for i in 3:
+		await b._patrol()
+	_check(other.search == 0 and not other.alert and Combat.distance(other.cell, body["cell"]) <= 6, "etsintä kestää 3 vuoroa ruumiin lähellä")
+	b._spot()
+	_check(other.search == 0, "samasta ruumiista ei hälytytä uudestaan")
+	EnemyAI.view = 12
+
+	# Hälytyskello: juoksija ja katkaistu naru
+	b = await _bell_battle()
+	var runner: Unit = b.enemies[0]
+	var beside: Vector3i = b.grid.nearest_free(b._rope + Vector3i(4, 0, 0))
+	_place(b, runner, beside)
+	b._rig.focus(Unit.cell_to_world(b._bell), true)
+	await _wait(0.3)
+	await _shot("103_kello")
+	_place(b, b.enemies[-1], _far_spot(b))   # joku jää hälytyksen ulkopuolelle
+	b._raise_alarm(runner)
+	b._pick_runner()
+	runner = b._runner
+	_check(runner != null and runner.alert, "yksi lähtee soittamaan kelloa: hereillä %s" % [b.enemies.map(func(e: Unit) -> Array: return [e.cell, e.alert, e.unit_id])])
+	for i in 3:
+		if b._runner != null:
+			runner.start_turn()
+			await b._run_to_bell(runner)
+	_check(b.enemies.all(func(e: Unit) -> bool: return e.alert), "kello hälyttää koko kentän")
+	b = await _bell_battle()
+	runner = b.enemies[0]
+	b._blame(b.player, "revolver")
+	b._damage_prop(b.grid.props[b._rope], 10, b.player.cell)
+	b._settle()
+	b._raise_alarm(runner)
+	b._pick_runner()
+	_check(not b._bell_works() and b._runner == null, "narun katkaisu estää soiton")
+
+	# Puoskari ja viereisen toverin hoito
+	b = await _bell_battle()
+	var medic: Unit = b.enemies[0]
+	var hurt: Unit = b.enemies[1]
+	medic.data = Rules.unit("medic")
+	medic.bandages = 2
+	medic.set_prone(false)
+	_place(b, medic, _far_spot(b))
+	_place(b, hurt, b.grid.nearest_free(medic.cell + Vector3i(3, 0, 0)))
+	hurt.hp = hurt.max_hp - 60
+	medic.start_turn()
+	var before := hurt.hp
+	while medic.actions > 0 and await b._ai_medic(medic, {}):
+		pass
+	_check(hurt.hp >= before + 35 and medic.bandages == 1, "puoskari menee haavoittuneen luo ja hoitaa 35 HP")
+	var pal: Unit = b._add_friend("deputy", b.grid.nearest_free(b.player.cell))
+	pal.hp = 40
+	b.player.bandages = 2
+	b.player.actions = 2
+	b._refresh_player_view()
+	_check(await b.try_heal() and pal.hp == 75, "viereisen toverin voi hoitaa siteellä")
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	b.player.hp = 50
+	_check(not await b.try_heal() and await b.try_heal(b.player) and b.player.hp == 85, "kaksi haavoittunutta: peli kysyy, kumpi hoidetaan")
+
+	# Jengiläiset ja puoskari rinnakkain kuvassa
+	for id: String in ["gang_jack", "gang_rautaleuka", "gang_tex", "gang_kalkkaro", "gang_hopea", "medic", "nemesis"]:
+		var one := Unit.new()
+		one.setup(id, b.grid.nearest_free(b._bell + Vector3i(0, 3, 0)), Voxels.person(Battle.enemy_look(id)), Color.WHITE)
+		b.add_child(one)
+		b.grid.units[one.cell] = one
+		if id.begins_with("gang"):
+			var luck := RandomNumberGenerator.new()
+			luck.seed = 3
+			Foes.prepare(one, "hard", 5, luck, Voxels.guns())
+			_check(one.max_hp >= 60 and (id != "gang_rautaleuka" or one.plate > 0) and (id != "gang_kalkkaro" or one.best_melee() == "machete"), "%s: %s" % [one.display_name, one.weapons])
+		one.hold(one.weapons[0])
+	b._rig.focus(Unit.cell_to_world(b._bell + Vector3i(0, 3, 0)), true)
+	await _wait(0.6)
+	await _shot("104_jengit")
+
+
+func _far_spot(b: Node) -> Vector3i:
+	for c: Vector3i in b.grid.routes_to(b.player.cell):
+		if c.z == 0 and Combat.distance(c, b.player.cell) > 20 and b.grid.is_free(c) and b.grid.flood(c, 4.0)["cost"].size() > 25:
+			return c
+	return b.grid.nearest_free(b.player.cell)
+
+
+func _bell_battle() -> Node:
+	Battle.practice = {"weapons": ["revolver"], "melee": "", "perks": [], "difficulty": 4, "objective": "kill"}
+	Battle.map_kind = "bandit_camp"
+	Battle.map_seed = 4004
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	return current_scene
+
+
+## Kohta 42: tappaja saa nimen ja aseen, ilmestyy kartalle, voi karata ja palauttaa aseen.
+func _test_nemesis() -> void:
+	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
+	_check(Campaign.state["nemesis"].is_empty() and Campaign.state["missions"].size() == 8, "ensimmäisellä hahmolla ei ole nemesistä")
+	Campaign.state["arms"]["two"] = "rifle~2~damage=15~hit=1"
+	Engine.time_scale = 6.0
+	var b := await _mission("kill", 3)
+	b._blame(b.enemies[0], "revolver")
+	b.player.hp = 1
+	b._hurt(b.player, 50)
+	_check(b.state == b.State.OVER and FileAccess.file_exists(Campaign.nemesis_path()), "tappajasta tulee nemesis")
+	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
+	var foe: Dictionary = Campaign.state["nemesis"]
+	_check(foe["victim"] == "Bob Virtanen" and foe["gun"] == "rifle~2~damage=15~hit=1" and int(foe["skulls"]) == 3, "nemesis: %s" % [foe])
+	var found: Array = Campaign.state["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] == "nemesis")
+	_check(found.size() == 1 and int(found[0]["difficulty"]) == 3 and found[0]["place"] == foe["name"], "nemesis on kartalla samoilla pääkalloilla")
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.5)
+	current_scene.open("map")
+	await _wait(0.3)
+	current_scene._panel.select(Campaign.state["missions"].find(found[0]))
+	await _wait(0.3)
+	await _shot("105_nemesis_kartta")
+
+	b = await _mission("nemesis", 3)
+	var him: Unit = b._boss
+	_check(him.unit_id == "nemesis" and him.display_name == foe["name"] and him.weapons[0].begins_with("rifle") and int(him.data["shots_per_turn"]) == 2 and him.perks.size() >= 2, "taistelussa: %s, %s, perkit %s" % [him.display_name, him.weapons, him.perks])
+	b.player.max_hp = 100000
+	b.player.hp = 100000
+	b._wake_all()
+	him.hp = 20
+	b._rig.focus(him.position, true)
+	await _wait(0.3)
+	await _shot("106_nemesis")
+	for e: Unit in b.enemies.duplicate():
+		if e != him:
+			b._hurt(e, 9999)
+	for i in 30:
+		if b.state == b.State.OVER:
+			break
+		him.start_turn()
+		await b._slip_away(him)
+	_check(b._slipped and b.state == b.State.OVER and int(Campaign.state["nemesis"]["escapes"]) == 1 and Campaign.state["nemesis"]["perks"].size() == foe["perks"].size() + 1, "karkaaminen antaa perkin")
+	_check(Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"), "karannut on yhä kartalla")
+
+	b = await _mission("nemesis", 3)
+	b._attacker = b.player
+	b._hurt(b._boss, 9999)
+	b._check_over()
+	_check(b.state == b.State.OVER and Campaign.state["nemesis"].is_empty() and "rifle~2~damage=15~hit=1" in Campaign.state["stash"] and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
+	_check(not Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"), "tehtävä on poissa kartalta")
+
+	b = await _mission("kill", 2)
+	b._blame(null, "fall")
+	b._hurt(b.player, 9999)
+	_check(not FileAccess.file_exists(Campaign.nemesis_path()), "putoamisesta ei tule nemesistä")
+	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
+	Campaign.state["arms"]["one"] = "revolver~3~damage=20~hit=2~reload=2~last=1"
+	_check(Campaign.best_gun() == "revolver~2~damage=20~hit=2", "pomon aseesta tulee tason II ase")
+
+
+func _mission(objective: String, skulls: int) -> Node:
+	var mission: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+	mission.merge({"objective": objective, "kind": "ranch", "difficulty": skulls, "seed": 321}, true)
+	if objective != "nemesis":
+		mission["boss"] = ""
+	Campaign.travel(mission)
+	Battle.mission = mission
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	return current_scene

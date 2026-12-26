@@ -14,7 +14,7 @@ signal command(id: String)
 const HELP: Array = [
 	[["Taistelu", [["Vasen hiiri", "liiku tai ammu"], ["Oikea hiiri", "vihollisen tiedot tai peru"], ["1 ja Z", "yhden käden aseet"], ["2", "kahden käden ase"],
 		["B", "lähitaisteluase"], ["V", "puukko, uudelleen: seuraava"], ["3", "TNT ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
-		["4", "side"], ["5", "leikkaussarja"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
+		["4", "side"], ["5", "leikkaussarja"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
 	[["Perkit", [["O", "Overwatch"], ["X", "Maihinmeno"], ["P", "Parry päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"]]],
 		["Peli", [["F1", "tämä ohje"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"]]]],
@@ -70,7 +70,7 @@ func _ready() -> void:
 	bar.custom_minimum_size.x = 1120
 	bar.add_theme_constant_override("h_separation", 24)
 	bar.alignment = FlowContainer.ALIGNMENT_END
-	for id: String in ["act", "horse", "heal", "kit", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
+	for id: String in ["act", "horse", "drag", "heal", "kit", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
 		var button := Button.new()
 		button.pressed.connect(func() -> void: command.emit(id))
 		Style.free_style(button)

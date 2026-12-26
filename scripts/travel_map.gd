@@ -73,10 +73,14 @@ func select(i: int) -> void:
 			_details.add_child(Ui.button("Jää eläkkeelle", func() -> void: retired.emit()))
 	else:
 		var m: Dictionary = _missions[i]
+		var foe: Dictionary = Campaign.state.get("nemesis", {}) if m["objective"] == "nemesis" else {}
 		_details.add_child(Ui.label(m["place"], 28))
 		if m.get("series", "") != "":
 			var boss: Dictionary = Rules.section("bosses")[m["series"]]
 			_details.add_child(Ui.label("%s: %s" % [boss["name"], boss["text"] if m["objective"] == "boss" else "tehtävä %d / %d" % [int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]], 19, Color("ff9a70"), 330))
+		elif not foe.is_empty():
+			_details.add_child(Ui.label("Tämä vihollinen tappoi: %s" % foe["victim"], 19, Color("ff9a70"), 330))
+			_details.add_child(Ui.label("Kantaa: %s%s" % [Rules.weapon(foe["gun"])["name"], ". Karannut %d" % int(foe["escapes"]) if int(foe["escapes"]) > 0 else ""], 19, Ui.PAPER, 330))
 		else:
 			_details.add_child(Ui.label("Sivutehtävä", 19, Ui.FADED.lightened(0.2)))
 		_details.add_child(Ui.label("%s, %s" % [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()], 20, Ui.FADED.lightened(0.3)))

@@ -27,7 +27,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0,
-		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [],
+		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "nemesis": _read_nemesis(),
 	}
 	sign_license(person)
 	active = true
@@ -85,6 +85,8 @@ static func _update_old_save() -> void:
 			state["money"] = number("money") + old[1]
 	if not state.has("guns"):
 		roll_guns()
+	if not state.get("nemesis") is Dictionary:
+		state["nemesis"] = {}
 	for key: String in ["pals", "candidates"]:
 		if not state.has(key):
 			state[key] = []
@@ -551,10 +553,21 @@ static func roll_missions() -> void:
 	for i in 3:
 		var limits: Array = Rules.section("story")["side"][i]
 		state["missions"].append(_new_mission(rng, _roll_objective(rng), rng.randi_range(int(limits[0]), int(limits[1])), places, spots[i]))
+	if not state.get("nemesis", {}).is_empty():
+		state["missions"].append(_nemesis_mission(rng, places))
+
+
+## Hahmon tappaja omalla merkillään kartalla. Pääkallot ovat samat kuin kuolemassa.
+static func _nemesis_mission(rng: RandomNumberGenerator, places: Array) -> Dictionary:
+	var foe: Dictionary = state["nemesis"]
+	var mission := _new_mission(rng, "nemesis", int(foe["skulls"]), places, Rules.section("nemesis")["at"])
+	mission["boss"] = foe["name"]
+	mission["place"] = foe["name"]
+	return mission
 
 
 static func _roll_objective(rng: RandomNumberGenerator) -> String:
-	var options: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss")
+	var options: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false))
 	return options[rng.randi_range(0, options.size() - 1)]
 
 
@@ -574,7 +587,7 @@ static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: 
 
 static func goal_text(mission: Dictionary) -> String:
 	var text: String = Rules.section("objectives")[mission["objective"]]["text"]
-	return text % mission["boss"] if mission["objective"] == "boss" else text
+	return text % mission["boss"] if mission["objective"] in ["boss", "nemesis"] else text
 
 
 static func travel(mission: Dictionary) -> void:
@@ -591,7 +604,7 @@ static func finish(result: Dictionary) -> Dictionary:
 		active = false
 		if state["ironman"]:
 			state["kills"] = number("kills") + int(result.get("kills", 0))
-			bury(result.get("killer", ""), result.get("tally", {}), result.get("cause", ""))
+			bury(result.get("killer", ""), result.get("tally", {}), result.get("cause", ""), false, result.get("slayer", {}))
 		return out
 	for key: String in ["hp", "tnt", "bandages", "kits", "injuries"]:
 		state[key] = result[key]
@@ -615,6 +628,10 @@ static func finish(result: Dictionary) -> Dictionary:
 			var found := Rules.roll_weapon(dice, kinds[dice.randi_range(0, kinds.size() - 1)], int(Rules.section("missions")["treasure_tier"]))
 			for id: String in _keep_loot({"guns": [found]}):
 				out["loot"]["guns"] = out["loot"].get("guns", []) + [found]
+		if mission["objective"] == "nemesis":
+			for id: String in _keep_loot({"guns": [state["nemesis"]["gun"]]}):
+				out["loot"]["guns"] = out["loot"].get("guns", []) + [state["nemesis"]["gun"]]
+			_set_nemesis({})
 		var series: String = mission.get("series", "")
 		if series != "" and state["story"].has(series):
 			var step: Dictionary = state["story"][series]
@@ -623,6 +640,8 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["story"] = series
 			out["camp_found"] = int(step["done"]) == story_length()
 			out["victory"] = step["won"] and beaten() == state["story"].size()
+	if not result.get("nemesis", {}).is_empty():
+		_set_nemesis(result["nemesis"])
 	out["money"] += int(result.get("ransom", 0))
 	if result.has("pals"):
 		state["pals"] = result["pals"]
@@ -699,6 +718,50 @@ static func _add_tally(more: Dictionary) -> void:
 			total[key] = int(total.get(key, 0)) + int(more[key])
 
 
+## Nemesis odottaa omassa tiedostossaan seuraavaa seikkailua. Heitä on yksi kerrallaan.
+static func nemesis_path() -> String:
+	return grave_path.trim_suffix(".json") + "_nemesis.json"
+
+
+static func _read_nemesis() -> Dictionary:
+	if not FileAccess.file_exists(nemesis_path()):
+		return {}
+	var reader := JSON.new()
+	reader.parse(FileAccess.get_file_as_string(nemesis_path()))
+	var found: Variant = reader.data
+	if not found is Dictionary or not found.has_all(["name", "victim", "gun", "skulls", "perks", "escapes"]) or not Rules.section("weapons").has(Rules.base(found["gun"])):
+		return {}
+	found["perks"] = found["perks"].filter(func(id: String) -> bool: return Rules.section("perks").has(id))
+	return found
+
+
+static func _set_nemesis(foe: Dictionary) -> void:
+	state["nemesis"] = foe
+	if foe.is_empty():
+		if FileAccess.file_exists(nemesis_path()):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(nemesis_path()))
+		return
+	var file := FileAccess.open(nemesis_path(), FileAccess.WRITE)
+	if file == null:
+		push_error("Nemesiksen tallennus ei onnistunut: %s" % nemesis_path())
+		return
+	file.store_string(JSON.stringify(foe))
+
+
+## Hahmon paras mukana oleva ampuma-ase, enintään taso II. Pomojen aseista jää kaksi tavallista parannusta.
+static func best_gun() -> String:
+	var guns: Array = [state["arms"]["one"], state["arms"]["one2"], state["arms"]["two"]].filter(func(id: String) -> bool: return id != "")
+	guns.sort_custom(func(a: String, b: String) -> bool: return float(Rules.weapon(a)["price"]) > float(Rules.weapon(b)["price"]))
+	var id: String = guns[0]
+	if Rules.tier(id) <= 2:
+		return id
+	var with := {}
+	for mod: String in Rules.mods(id):
+		if with.size() < 2 and not Rules.section("mods")[mod].get("unique", false):
+			with[mod] = Rules.mods(id)[mod]
+	return Rules.make_id(Rules.base(id), 2, with)
+
+
 static func graves() -> Array:
 	if not FileAccess.file_exists(grave_path):
 		return []
@@ -726,7 +789,9 @@ static func memory_of(grave: Dictionary) -> Dictionary:
 
 
 ## Siirtää hahmon hautausmaalle ja poistaa seikkailun tallennuksen.
-static func bury(killer: String, tally: Dictionary, cause := "", retired := false) -> void:
+static func bury(killer: String, tally: Dictionary, cause := "", retired := false, slayer: Dictionary = {}) -> void:
+	if not slayer.is_empty():
+		_set_nemesis(slayer)
 	_add_tally(tally)
 	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp()}
 	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:

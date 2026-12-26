@@ -59,7 +59,7 @@ func _init(prop_kind: String, at: Vector3i, sign_letter := "", linked: Array = [
 func max_hp() -> float:
 	match level:
 		Level.FULL: return _material_hp * Rules.section("cover_level_hp")["full"]
-		Level.HALF: return _material_hp * Rules.section("cover_level_hp")["half"]
+		Level.HALF: return float(Rules.section("props")[kind].get("hp", _material_hp * Rules.section("cover_level_hp")["half"]))
 	return 0.0
 
 

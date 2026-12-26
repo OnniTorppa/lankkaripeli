@@ -97,6 +97,10 @@ var scored: Dictionary = {}    # hahmot, joihin tämä on osunut (Legenda)
 var pal: Dictionary = {}       # toverin tallennettavat tiedot
 var unit_id := ""
 var captive := false           # vanki, jota ei ole vielä vapautettu
+var route: Array = []          # vartijan kiertämä lenkki
+var route_at := 0
+var search := 0                # vuoroja, jotka etsii ruumiin löydyttyä
+var search_at: Vector3i
 
 var hand_right := HANG:
 	set(value):
@@ -132,6 +136,7 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	_shown_hp = hp
 	weapons = data["weapons"]
 	tnt = int(data["tnt"])
+	bandages = int(data.get("bandages", 0))
 	for weapon: String in weapons:
 		reload(weapon)
 	cell = start

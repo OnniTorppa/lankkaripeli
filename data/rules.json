@@ -95,6 +95,7 @@
   "objectives": {
     "kill": { "group": "kill", "bonus": 1.0, "text": "Tapa kaikki rosvot" },
     "boss": { "group": "boss", "bonus": 1.5, "text": "Tapa %s" },
+    "nemesis": { "group": "boss", "special": true, "bonus": 1.5, "text": "Kosta: tapa %s" },
     "loot": { "group": "fetch", "bonus": 1.3, "text": "Tyhjennä kassakaappi ja palaa lähtöpaikalle", "label": "Kassakaappi", "act": "Ota saalis", "goal": "Tyhjennä kassakaappi" },
     "bank": { "group": "fetch", "bonus": 1.8, "kinds": ["ghost_town"], "text": "Ryöstä pankin holvi ja palaa lähtöpaikalle", "label": "Pankin holvi", "act": "Ota rahat", "goal": "Tyhjennä holvi" },
     "info": { "group": "fetch", "bonus": 1.3, "text": "Varasta asiakirjat ja palaa lähtöpaikalle", "label": "Asiakirjat", "act": "Ota asiakirjat", "goal": "Varasta asiakirjat" },
@@ -134,18 +135,19 @@
     "flee": 5, "throw_if_worse": 0.4, "throw_chance": 0.35, "foe_fuse": [2, 4], "heal_below": 0.6, "prone_turns": 2, "watch_chance": 0.6
   },
   "difficulty": {
-    "1": { "enemies": [1, 2], "snipers": 0, "shotguns": 0.35, "dynamite": [0, 0], "elephant": 0, "tier1": 0, "injured": true },
-    "2": { "enemies": [2, 4], "snipers": 1, "shotguns": 0.35, "dynamite": [0, 0], "elephant": 0, "tier1": 0.05 },
-    "3": { "enemies": [3, 6], "snipers": 1, "shotguns": 0.35, "dynamite": [0.40, 0], "elephant": 0, "tier1": 0.10 },
-    "4": { "enemies": [4, 8], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.15], "elephant": 0.2, "tier1": 0.15 },
-    "5": { "enemies": [5, 10], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.35], "elephant": 0.35, "tier1": 0.20 }
+    "1": { "enemies": [1, 2], "snipers": 0, "shotguns": 0.35, "dynamite": [0, 0], "medic": [0, 0], "elephant": 0, "tier1": 0, "injured": true },
+    "2": { "enemies": [2, 4], "snipers": 1, "shotguns": 0.35, "dynamite": [0, 0], "medic": [0, 0], "elephant": 0, "tier1": 0.05 },
+    "3": { "enemies": [3, 6], "snipers": 1, "shotguns": 0.35, "dynamite": [0.40, 0], "medic": [0.40, 0], "elephant": 0, "tier1": 0.10 },
+    "4": { "enemies": [4, 8], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.15], "medic": [0.40, 0.15], "elephant": 0.2, "tier1": 0.15 },
+    "5": { "enemies": [5, 10], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.35], "medic": [0.40, 0.35], "elephant": 0.35, "tier1": 0.20 }
   },
   "settings": {
     "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "text": "Vihollisilla on enintään 2 + 2 perkkiä." },
     "normal": { "name": "Normaali", "perks": [1, 4], "cap": [0, 1, 2, 3, 4], "text": "Vihollisilla on enintään 4 + 4 perkkiä." },
     "hard": { "name": "Vaikea", "perks": [2, 6], "cap": [2, 3, 4, 5, 6], "text": "Vihollisilla on enintään 6 + 6 perkkiä, myös helpoissa tehtävissä." }
   },
-  "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7 },
+  "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3 },
+  "nemesis": { "at": [0.32, 0.72], "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
     "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 20, "rough_heal": 25, "doctor_price": 150,
@@ -153,7 +155,7 @@
   },
   "abilities": {
     "dash_bonus": 1, "prone_shot": -2, "prone_near": 2, "rally_turns": 2, "regen_limit": 0.5, "scar_hp": 5, "scar_max": 20,
-    "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2
+    "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2, "drag_pace": 0.5
   },
   "shop": {
     "tnt": { "name": "TNT", "price": 40, "max": 5, "text": "Rikkoo suojat, tuet ja kassakaapit." },
@@ -314,6 +316,8 @@
     "k": { "name": "Sänky", "material": "lankku", "cover": "half" },
     "p": { "name": "Puupino", "material": "tukki", "cover": "half" },
     "v": { "name": "Pensas", "material": "lehdet", "cover": "half" },
+    "l": { "name": "Hälytyskello", "material": "metalli", "cover": "half" },
+    "r": { "name": "Hälytyskellon naru", "material": "kangas", "cover": "half", "hp": 10 },
     "n": { "name": "Kaivo", "material": "kivi", "cover": "half" },
     "t": { "name": "Hauta", "material": "kivi", "cover": "half" },
     "g": { "name": "Kyltti", "material": "lankku", "cover": "half" }
@@ -336,6 +340,13 @@
     "shotgun_bandit": { "name": "Haulikkorosvo", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["shotgun"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.5, "base_fear": 0.4, "keep_distance": 3 },
     "sniper": { "name": "Tarkka-ampuja", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["rifle"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.55, "keep_distance": 7 },
     "dynamiter": { "name": "Dynamiittirosvo", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 3, "flee_tnt_chance": 1.0, "base_fear": 0.45, "keep_distance": 4 },
+    "medic": { "name": "Puoskari", "medic": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "bandages": 2, "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.55, "keep_distance": 6 },
+    "gang_jack": { "name": "Jackin mies", "likes": ["taito", "voima", "kaksi", "sormi", "fan"], "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.5, "base_fear": 0.4, "keep_distance": 4 },
+    "gang_rautaleuka": { "name": "Rautaleuan mies", "melee": "axe", "items": { "plate": 1 }, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["shotgun"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.5, "base_fear": 0.35, "keep_distance": 2 },
+    "gang_tex": { "name": "Texin mies", "guns": ["rifle", "bow"], "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["rifle"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.5, "keep_distance": 7 },
+    "gang_kalkkaro": { "name": "Kalkkaron mies", "melee": "machete", "items": { "smoke": 1 }, "rush": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 2, "tnt": 0, "flee_tnt_chance": 0.6, "base_fear": 0.3, "keep_distance": 1 },
+    "gang_hopea": { "name": "Hopeahampaan mies", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["pistol"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.4, "keep_distance": 5 },
+    "nemesis": { "name": "Tappaja", "boss": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
     "hunter": { "name": "Norsunmetsästäjä", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["elephant"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.5, "keep_distance": 6 },
     "boss": { "name": "Pomo", "perks": ["sitkea", "hp1", "hp2", "hp3", "toipuja", "hengahdys"], "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.15, "keep_distance": 3 }
   }
