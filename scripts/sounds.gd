@@ -32,8 +32,14 @@ static func recall() -> void:
 		return
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if data is Dictionary:
-		sounds = data.get("sounds", true) != false
-		music = data.get("music", true) != false
+		sounds = _setting(data, "sounds")
+		music = _setting(data, "music")
+
+
+## Vain totuusarvo kelpaa. Käsin muokattu outo arvo tarkoittaa oletusta.
+static func _setting(data: Dictionary, key: String) -> bool:
+	var value: Variant = data.get(key, true)
+	return value if value is bool else true
 
 
 static func store() -> void:

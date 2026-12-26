@@ -8,9 +8,23 @@ const Biomes := preload("res://scripts/biomes.gd")
 const Pals := preload("res://scripts/pals.gd")
 
 
+# Perkit, joiden ase lukee vain tekstissä. Vihollisille niitä ei arvota.
+const ONLY := {"kallo5": "pistooli", "juoksu": "sawnoff", "hiljainen": "bow", "murskaus": "heavy", "verenvuoto": "machete"}
+
+
 ## Tietokoneen päivämäärä muodossa 2026-12-26.
 static func today() -> String:
 	return Time.get_date_string_from_system()
+
+
+## Onko perkistä hyötyä jollakin näistä aseista.
+static func suits(id: String, weapons: Array) -> bool:
+	var foe: Variant = Rules.section("perks")[id].get("foe", true)
+	var tag: String = ONLY.get(id, foe if foe is String else "")
+	if tag == "" or tag == "melee":
+		return true   # lähitaisteluase on aina mukana
+	return weapons.any(func(gun: String) -> bool:
+			return not Rules.has_tag(gun, tag.substr(1)) if tag.begins_with("!") else Rules.has_tag(gun, tag))
 
 
 ## Tiedot muodossa Battle.practice. Sama päivä antaa aina saman tuloksen.
@@ -19,18 +33,20 @@ static func setup(date: String) -> Dictionary:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash("länkkäripeli " + date)
 	var pick := func(options: Array) -> Variant: return options[dice.randi_range(0, options.size() - 1)]
-	var perks: Array = []
-	# Kaupankäynnin ja valmistuksen perkeistä ei olisi hyötyä yhdessä tehtävässä.
-	var all: Array = Rules.section("perks").keys().filter(func(id: String) -> bool: return Rules.section("perks")[id]["tree"] in ["survival", "kill"])
-	for i in int(rules["perks"]):
-		var open := all.filter(func(id: String) -> bool: return Campaign.is_open(id, perks))
-		if not open.is_empty():
-			perks.append(pick.call(open))
 	var guns := func(kind: String) -> Array: return Rules.section("weapons").keys().filter(func(id: String) -> bool:
 			return Rules.weapon(id).get("class", "") == kind and Rules.weapon(id).has("price"))
 	var weapons: Array = []
 	for kind: String in ["one", "two"]:
 		weapons.append(Rules.roll_weapon(dice, pick.call(guns.call(kind)), int(rules["tier"])))
+	var blade: String = Rules.roll_weapon(dice, pick.call(guns.call("melee")), 0)
+	var perks: Array = []
+	# Kaupankäynnin ja valmistuksen perkeistä ei olisi hyötyä yhdessä tehtävässä, eikä toisten aseiden perkeistä.
+	var all: Array = Rules.section("perks").keys().filter(func(id: String) -> bool:
+			return Rules.section("perks")[id]["tree"] in ["survival", "kill"] and suits(id, weapons + [blade]))
+	for i in int(rules["perks"]):
+		var open := all.filter(func(id: String) -> bool: return Campaign.is_open(id, perks))
+		if not open.is_empty():
+			perks.append(pick.call(open))
 	var goals: Dictionary = Rules.section("objectives")
 	var objective: String = pick.call(goals.keys().filter(func(id: String) -> bool: return id != "boss" and not goals[id].get("special", false)))
 	var kinds: Array = goals[objective].get("kinds", Maps.KINDS)
@@ -38,7 +54,7 @@ static func setup(date: String) -> Dictionary:
 		"daily": date, "objective": objective, "kind": pick.call(kinds), "seed": dice.randi_range(1, 99999),
 		"biome": pick.call(Biomes.ALL.keys()), "difficulty": int(rules["skulls"]), "setting": "normal", "hour": float(dice.randi_range(7, 21)),
 		"person": Pals.roll(dice)["person"], "perks": perks, "weapons": weapons,
-		"melee": Rules.roll_weapon(dice, pick.call(guns.call("melee")), 0), "tnt": 2, "bandages": 2, "kits": 0, "knives": 2, "healed": 4,
+		"melee": blade, "tnt": 2, "bandages": 2, "kits": 0, "knives": 2, "healed": 4,
 		"items": {"smoke": 1, "fire": 1, "nail": 0, "ap": 0, "slug": 0, "plate": dice.randi_range(0, 1)},
 	}
 

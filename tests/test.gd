@@ -3296,6 +3296,14 @@ func _test_train() -> void:
 		var map := Maps.create("train", seed_value, {"objective": "train", "difficulty": 1 + seed_value % 5})
 		made += int(map.has("train"))
 		most = maxi(most, map.get("attempts", 99))
+	var lost := 0
+	for i in 300:
+		var map := Maps.create("train", 1000 + i, {"objective": "train", "difficulty": 1 + i % 5})
+		var g := Grid.new()
+		var spawns := Maps.fill(map, g)
+		var cost := g.routes_to(map["train"]["start"])
+		lost += int(spawns.any(func(s: Array) -> bool: return not g.standable(s[1]) or s[1].z < 0 or not cost.has(s[1])))
+	_check(lost == 0, "kaikki junan viholliset seisovat junassa, ja heidän luokseen pääsee: %d vikaa" % lost)
 	_check(made == 50, "juna syntyy joka siemenluvulla: %d / 50, enintään %d yritystä" % [made, most])
 	Engine.time_scale = 4.0
 	Rules.section("injury")["chance"] = 0.0
@@ -3367,6 +3375,10 @@ func _test_train() -> void:
 	b.explode(Vector3i(gap, mid, 0))
 	_check(not b.grid.deck.has(Vector2i(gap, mid)) and b.grid.deck.has(Vector2i(gap + 1, mid)) and b.state != b.State.OVER, "TNT katkaisee kytkimen")
 	_check(b.grid.props.has(b._safe), "kassakaapin vaunu pysyy junassa")
+
+	var rear: Vector3i = b._start
+	b._detach(info["gaps"][0])
+	_check(b._start == rear, "jo irronnut kytkin ei siirrä peräpaikkaa")
 
 	# Pelaaja putoaa: epäonnistuminen mutta hengissä
 	_place(b, b.player, Vector3i(gap + 1, mid, 1) if b.grid.floors.has(Vector3i(gap + 1, mid, 1)) else Vector3i(gap + 1, mid, 0))
@@ -3503,9 +3515,14 @@ func _test_daily() -> void:
 	for i in range(1, 29):
 		var plan := Daily.setup("2027-02-%02d" % i)
 		goals[plan["objective"]] = true
+		var kit: Array = plan["weapons"] + [plan["melee"]]
+		if plan["perks"].size() != 14 or not plan["perks"].all(func(id: String) -> bool: return Daily.suits(id, kit)):
+			_check(false, "päivän %d perkit: %s, aseet %s" % [i, plan["perks"], kit])
 		var map := Maps.create(plan["kind"], plan["seed"], {"objective": plan["objective"], "biome": plan["biome"], "difficulty": plan["difficulty"]})
 		if not map.has("attempts"):
 			_check(false, "päivän %d kenttä puuttuu" % i)
+	_check(not Daily.suits("ruuti", ["revolver", "rifle", "machete"]) and Daily.suits("ruuti", ["revolver", "shotgun", "machete"]) and not Daily.suits("kallo5", ["revolver", "rifle", "axe"]), "päivän haasteen perkit sopivat aseisiin")
+	_check(not Sounds._setting({"sounds": false}, "sounds") and Sounds._setting({"sounds": 0.0}, "sounds") and Sounds._setting({}, "sounds"), "outo ääniasetus tarkoittaa oletusta")
 	_check(goals.size() >= 8, "haasteet vaihtelevat: %d tehtävätyyppiä" % goals.size())
 	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "Länkkäripeli, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
 	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "whistle", "wind", "train", "music"]:

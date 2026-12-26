@@ -1204,8 +1204,8 @@ class Builder:
 					return
 
 	func _can_stand(c: Vector3i) -> bool:
-		if c.z == 0 and reserved.has(Vector2i(c.x, c.y)):
-			return false
+		if c.z == 0 and (reserved.has(Vector2i(c.x, c.y)) or (map.has("deck") and not map["deck"].has(Vector2i(c.x, c.y)))):
+			return false   # junan vieressä ei ole lattiaa
 		var here := get_at(Vector2i(c.x, c.y), c.z)
 		return here == "," or here == "=" or (here == "." and c.z == 0 and c.x > 0 and c.y > 0 and c.x < size.x - 1 and c.y < size.y - 1
 				and not Vector2i(c.x, c.y) in map["fires"])

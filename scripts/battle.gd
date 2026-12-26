@@ -2555,6 +2555,8 @@ func _coupling_near() -> Vector3i:
 
 ## Vaunut ruudusta x taaksepäin jäävät junasta. Kassakaapin vaunu on aina veturin puolella.
 func _detach(x: int) -> void:
+	if x < _start.x:
+		return   # nämä vaunut irtosivat jo etummaisen kytkimen mukana
 	var gone := Node3D.new()
 	add_child(gone)
 	for list: Dictionary in [grid.props, grid.floors]:
