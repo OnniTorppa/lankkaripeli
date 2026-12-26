@@ -6,8 +6,19 @@ const Voxels := preload("res://scripts/voxels.gd")
 const Unit := preload("res://scripts/unit.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Rules := preload("res://scripts/rules.gd")
+const Pictures := preload("res://scripts/pictures.gd")
 
 signal command(id: String)
+
+## Näppäinohje palstoittain: [[otsikko, [[näppäin, selitys, vain tehtävässä / vain harjoituksessa], ...]], ...]
+const HELP: Array = [
+	[["Taistelu", [["Vasen hiiri", "liiku tai ammu"], ["Oikea hiiri", "vihollisen tiedot tai peru"], ["1 ja Z", "yhden käden aseet"], ["2", "kahden käden ase"],
+		["B", "lähitaisteluase"], ["V", "puukko, uudelleen: seuraava"], ["3", "TNT ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
+		["4", "side"], ["5", "leikkaussarja"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
+	[["Perkit", [["O", "Overwatch"], ["X", "Maihinmeno"], ["P", "Parry päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
+		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"]]],
+		["Peli", [["F1", "tämä ohje"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"]]]],
+]
 
 const LOG_LINES := 7
 const INK := Color("20140c")
@@ -26,6 +37,7 @@ var _goal := Label.new()
 var _arrow := Arrow.new()
 var _root: Control
 var _choice: Control
+var _help: Control
 var in_mission := false   # tehtävässä ei voi arpoa uutta kenttää
 
 
@@ -37,9 +49,7 @@ func _ready() -> void:
 	_root = root
 
 	var help := Label.new()
-	help.text = "Vasen hiiri: liiku / ammu   Esc: peru\nWASD, Q/E, rulla: kamera\nC: pelaajaan   F: katot   T: kello +3 h\nF10: päävalikko"
-	if not in_mission:
-		help.text += "   F5: alusta   N: uusi kenttä"
+	help.text = "Vasen hiiri: liiku / ammu   Esc: peru\nF1: kaikki näppäimet"
 	_add_label(root, _turn, 34, Control.PRESET_CENTER_TOP)
 	_add_label(root, _goal, 20, Control.PRESET_CENTER_TOP)
 	_goal.offset_top += 46
@@ -55,10 +65,12 @@ func _ready() -> void:
 
 	_guns.add_theme_constant_override("separation", 18)
 	_guns.alignment = BoxContainer.ALIGNMENT_END
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 24)
-	bar.alignment = BoxContainer.ALIGNMENT_END
-	for id: String in ["act", "heal", "kit", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
+	# Rivittyy, jos perkkejä on monta.
+	var bar := HFlowContainer.new()
+	bar.custom_minimum_size.x = 1120
+	bar.add_theme_constant_override("h_separation", 24)
+	bar.alignment = FlowContainer.ALIGNMENT_END
+	for id: String in ["act", "horse", "heal", "kit", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
 		var button := Button.new()
 		button.pressed.connect(func() -> void: command.emit(id))
 		Style.free_style(button)
@@ -124,13 +136,15 @@ func show_goal(text: String, angle: Variant = null) -> void:
 	_arrow.visible = angle != null
 	if angle != null:
 		_arrow.rotation = angle
-	_arrow.position = Vector2(_root.size.x / 2.0, 146)
+	_arrow.position = Vector2(_root.size.x / 2.0, 92 + 27 * text.split("\n").size())
 
 
 ## Taistelun loppu. buttons: [[teksti, toiminto], ...]
 func show_end(title: String, text: String, buttons: Array) -> void:
 	_goal.hide()
 	_arrow.hide()
+	if help_open():
+		toggle_help()
 	var box: VBoxContainer = Ui.panel(_root, title, 560)[1]
 	box.add_child(Ui.label(text, 22, PAPER, 500))
 	for b: Array in buttons:
@@ -157,6 +171,43 @@ func close_choice() -> bool:
 	_choice.queue_free()
 	_choice = null
 	return true
+
+
+func help_open() -> bool:
+	return _help != null
+
+
+## F1: kaikki näppäimet yhdellä ruudulla. Uusi painallus, Esc tai klikkaus piilottaa.
+func toggle_help() -> void:
+	if _help != null:
+		_help.queue_free()
+		_help = null
+		return
+	var made := Ui.panel(_root, "Näppäimet", 1080)
+	_help = made[0]
+	_help.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			toggle_help())
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 44)
+	made[1].add_child(columns)
+	for part: Array in HELP:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		columns.add_child(column)
+		for group: Array in part:
+			column.add_child(Ui.label(group[0], 21, GOLD))
+			var table := GridContainer.new()
+			table.columns = 2
+			table.add_theme_constant_override("h_separation", 16)
+			table.add_theme_constant_override("v_separation", 1)
+			column.add_child(table)
+			for row: Array in group[1]:
+				if row.size() > 2 and in_mission != row[2]:
+					continue
+				table.add_child(Ui.label(row[0], 17, Color("e0b878")))
+				table.add_child(Ui.label(row[1], 17, PAPER))
+	made[1].add_child(Ui.label("F1 tai Esc sulkee ohjeen. Perkkien näppäimet toimivat, kun sinulla on perkki.", 17, PAPER))
 
 
 func show_status(unit: Unit, max_actions: int) -> void:
@@ -281,33 +332,9 @@ class WeaponSlot extends Button:
 
 	func show_model(voxels: Dictionary) -> void:
 		var view := SubViewport.new()
-		view.own_world_3d = true
-		view.transparent_bg = true
 		view.size = Vector2i(_picture.size) * 4
-		view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		add_child(view)
-		var model := Voxels.build(voxels, 1.0, Vector3.ZERO)
-		view.add_child(model)
-		var bounds := AABB(Vector3(voxels.keys()[0]), Vector3.ONE)
-		for v: Vector3i in voxels:
-			bounds = bounds.merge(AABB(Vector3(v), Vector3.ONE))
-		var camera := Camera3D.new()
-		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		var aspect := _picture.size.x / _picture.size.y
-		camera.size = maxf(bounds.size.y + 0.6, (bounds.size.z + 2.0) / aspect)
-		view.add_child(camera)
-		# Kuvataan oikealta kyljeltä, joten piippu osoittaa oikealle.
-		camera.look_at_from_position(bounds.get_center() + Vector3(40, 8, 0), bounds.get_center())
-		var light := DirectionalLight3D.new()
-		view.add_child(light)
-		light.look_at_from_position(Vector3(10, 14, -4), Vector3.ZERO)
-		light.light_energy = 0.8
-		var world := WorldEnvironment.new()
-		world.environment = Environment.new()
-		world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		world.environment.ambient_light_color = Color("fff0dc")
-		world.environment.ambient_light_energy = 0.7
-		view.add_child(world)
+		Pictures.fill(view, voxels, Pictures.SIDE)
 		_picture.texture = view.get_texture()
 
 	func show_state(ammo: Array, enabled: bool, selected: bool) -> void:

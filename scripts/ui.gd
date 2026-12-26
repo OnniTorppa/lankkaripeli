@@ -92,11 +92,11 @@ static func row(parts: Array, gap := 14) -> HBoxContainer:
 
 
 ## Teksti vasemmalla ja nappi oikealla.
-static func offer(title: String, text: String, action: Control) -> HBoxContainer:
+static func offer(title: String, text: String, action: Control, picture: Control = null) -> HBoxContainer:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(label(title, 21))
 	if text != "":
 		words.add_child(label(text, 16, FADED.lightened(0.25)))
 	action.custom_minimum_size.x = 170
-	return row([words, action])
+	return row(([picture] if picture != null else []) + [words, action])

@@ -1,5 +1,5 @@
 {
-  "turn": {
+  "turn": { "fast_forward": 3,
     "explore_pace": 2,
     "actions_per_turn": 2,
     "auto_end_when_no_actions": true
@@ -84,7 +84,7 @@
     "women": ["Clara", "Josie", "Aino", "Hattie", "Elma", "Ruth", "Venla", "Mabel"],
     "last_names": ["Kivijoki", "Harper", "Dalton", "Salonen", "Boone", "Rautio", "McCoy", "Hawkins", "Lehto", "Quinn"]
   },
-  "story": { "skulls": [1, 1, 2, 2, 3, 3, 4, 4, 4, 5], "side": [[1, 1], [1, 3], [3, 5]] },
+  "story": { "skulls": [1, 1, 1, 2, 2, 3, 3, 4, 4, 5], "side": [[1, 1], [1, 3], [3, 5]] },
   "bosses": {
     "jack": { "name": "Musta Jack", "kind": "black_street", "biome": "aavikko", "text": "Kaksintaistelija aavekaupungin pääkadulla. Laske hänen luotinsa: viimeinen tekee tuplavaurion.", "at": [0.12, 0.17] },
     "rautaleuka": { "name": "Rautaleuka", "kind": "iron_mine", "biome": "vuoristo", "text": "Haulikkomies kaivoksen silloilla. Osuma työntää sinut kuiluun.", "at": [0.5, 0.11] },
@@ -135,7 +135,7 @@
   },
   "difficulty": {
     "1": { "enemies": [1, 2], "snipers": 0, "shotguns": 0.35, "dynamite": [0, 0], "elephant": 0, "tier1": 0, "injured": true },
-    "2": { "enemies": [2, 4], "snipers": 1, "shotguns": 0.35, "dynamite": [0.30, 0], "elephant": 0, "tier1": 0.05 },
+    "2": { "enemies": [2, 4], "snipers": 1, "shotguns": 0.35, "dynamite": [0, 0], "elephant": 0, "tier1": 0.05 },
     "3": { "enemies": [3, 6], "snipers": 1, "shotguns": 0.35, "dynamite": [0.40, 0], "elephant": 0, "tier1": 0.10 },
     "4": { "enemies": [4, 8], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.15], "elephant": 0.2, "tier1": 0.15 },
     "5": { "enemies": [5, 10], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.35], "elephant": 0.35, "tier1": 0.20 }
@@ -147,13 +147,13 @@
   },
   "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7 },
   "campaign": {
-    "start_money": 60, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
+    "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
     "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 20, "rough_heal": 25, "doctor_price": 150,
     "practice_difficulty": 1, "exit_radius": 3.5, "group_gap": 7
   },
   "abilities": {
     "dash_bonus": 1, "prone_shot": -2, "prone_near": 2, "rally_turns": 2, "regen_limit": 0.5, "scar_hp": 5, "scar_max": 20,
-    "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1
+    "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2
   },
   "shop": {
     "tnt": { "name": "TNT", "price": 40, "max": 5, "text": "Rikkoo suojat, tuet ja kassakaapit." },
@@ -206,7 +206,7 @@
     "palkkion": { "tree": "social", "needs": "tinkija", "at": [0, 2], "name": "Palkkionmetsästäjä", "effects": { "boss_reward": 0.5 }, "text": "Pomotehtävien palkkio +50 %." },
     "pahamaine": { "tree": "social", "needs": "maine", "at": [3, 1], "name": "Paha maine", "effects": { "scare": 0.1 }, "text": "Viholliset perääntyvät jo, kun HP:ta on 55 % (normaalisti 45 %)." },
     "kadetylos": { "tree": "social", "needs": "pahamaine", "at": [3, 2], "name": "Kädet ylös!", "effects": { "hands": 1 }, "text": "[Y] Enintään 6 ruudun päässä oleva vihollinen, jolla on alle 30 % HP:sta, antautuu. Lasketaan tapoksi ja tuo 15 $. 1 toiminto. Pomot eivät antaudu." },
-    "kaksin": { "tree": "social", "needs": "kadetylos", "at": [3, 3], "name": "Kaksintaistelu", "effects": { "duel": 1 }, "text": "[J] Kerran taistelussa: sinä ja valittu vihollinen menetätte suojan hyödyt toisianne vastaan yhden vuoron ajaksi. Ei maksa toimintoa." },
+    "kaksin": { "foe": "!shotgun", "tree": "social", "needs": "kadetylos", "at": [3, 3], "name": "Kaksintaistelu", "effects": { "duel": 1 }, "text": "[J] Kerran taistelussa: sinä ja valittu vihollinen menetätte suojan hyödyt toisianne vastaan yhden vuoron ajaksi. Ei maksa toimintoa." },
     "legenda": { "tree": "social", "needs": "pahamaine", "at": [4, 2], "name": "Legenda", "effects": { "legend": 1 }, "text": "Vihollisella on -2 osumiin sinua vastaan, kunnes juuri hän osuu sinuun." },
     "toveri": { "foe": false, "tree": "social", "needs": "maine", "at": [6, 1], "name": "Toveri", "effects": { "pals": 1 }, "text": "Voit palkata saluunasta yhden toverin. Hän taistelee itsenäisesti rinnallasi. Kuolema on lopullinen." },
     "toinenase": { "foe": false, "tree": "social", "needs": "toveri", "at": [6, 2], "name": "Toinen ase", "effects": { "pal_gun": 1 }, "text": "Voit antaa toverille varastostasi tavallisen ampuma-aseen (taso 0) revolverin lisäksi." },
@@ -218,14 +218,14 @@
     "naula": { "tree": "craft", "needs": "poltto", "at": [1, 3], "name": "Naulapommi", "effects": {}, "text": "Voit valmistaa naulapommin: TNT ja rauta. Halkaisija 5, vaurio 50-80. Ei riko rakennuksia." },
     "lanka": { "tree": "craft", "needs": "kototnt", "at": [0, 2], "name": "Ansalanka", "effects": { "wire": 1 }, "text": "Voit virittää TNT:n ansaksi: valitse viiveen kohdalta lanka [H]. TNT räjähtää heti, kun vihollinen astuu ruutuun tai sen viereen." },
     "muutos": { "tree": "craft", "needs": "paja", "at": [3, 1], "name": "Asemuutokset", "effects": { "smith": 1 }, "text": "Voit nostaa oman aseesi tasolle I asekaupassa ja sahata haulikon Sahatuksi haulikoksi." },
-    "ap": { "tree": "craft", "needs": "muutos", "at": [3, 2], "name": "Läpäisevät luodit", "effects": {}, "text": "Voit valmistaa 6 läpäisevää luotia: rauta ja ruuti. Half coverin -5 on niillä -2. Vaihda luoteihin taistelussa [L]." },
+    "ap": { "foe": "!shotgun", "tree": "craft", "needs": "muutos", "at": [3, 2], "name": "Läpäisevät luodit", "effects": {}, "text": "Voit valmistaa 6 läpäisevää luotia: rauta ja ruuti. Half coverin -5 on niillä -2. Vaihda luoteihin taistelussa [L]." },
     "slug": { "foe": "shotgun", "tree": "craft", "needs": "ap", "at": [3, 3], "name": "Täyteisluoti", "effects": {}, "text": "Voit valmistaa 4 täyteisluotia haulikkoon: rauta ja ruuti. Yksi kohde, 60-80 vauriota, 8 ruutua, osuminen heitetään." },
     "mestari": { "tree": "craft", "needs": "muutos", "at": [2, 2], "name": "Mestariase", "effects": { "smith": 1 }, "text": "Voit nostaa oman aseesi tasolle II asekaupassa." },
     "levy": { "tree": "craft", "needs": "paja", "at": [5, 1], "name": "Rintalevy", "effects": {}, "text": "Voit valmistaa rintalevyn: 2 rautaa. Taistelun ensimmäinen vartalo-osuma tekee puolet vauriosta eikä anna vammaa, sitten levy hajoaa." },
     "levy2": { "tree": "craft", "needs": "levy", "at": [5, 2], "name": "Vahvistettu levy", "effects": { "plate": 1 }, "text": "Rintalevy kestää kaksi osumaa." },
     "koukku": { "foe": false, "tree": "craft", "needs": "levy", "at": [4, 2], "name": "Heittokoukku", "effects": { "hook": 1 }, "text": "[K] Nouse ylempään kerrokseen enintään 3 ruudun päähän. 1 toiminto." },
     "taskut": { "foe": false, "tree": "craft", "needs": "levy", "at": [6, 2], "name": "Isommat taskut", "effects": { "pockets": 1 }, "text": "Jokaista tarviketta mahtuu yksi enemmän, puukkoja kaksi enemmän." },
-    "taito": { "tree": "kill", "needs": "", "at": [4.5, 0], "levels": 3, "name": "Asetaito", "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla joka tasolla." },
+    "taito": { "foe": "!shotgun", "tree": "kill", "needs": "", "at": [4.5, 0], "levels": 3, "name": "Asetaito", "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla joka tasolla." },
     "vartio": { "tree": "kill", "needs": "taito", "at": [6.2, 1], "name": "Overwatch", "effects": { "overwatch": 1 }, "text": "[O] Vartioi 60 asteen aluetta ja päätä vuoro, 1 toiminto. Alueella liikkuvia ampuu kunnes lipas on tyhjä, jokaista kerran. -2 osumiin, vain vartaloon. Jousi ja norsupyssy ampuvat vain kerran." },
     "voima": { "tree": "kill", "needs": "taito", "at": [4.5, 1], "levels": 3, "name": "Kovat panokset", "effects": { "damage": 0.05 }, "text": "+5 % vauriota kaikilla aseilla joka tasolla." },
     "kaksi": { "foe": "revolver", "tree": "kill", "needs": "voima", "at": [0.5, 2], "name": "Kaksi asetta", "effects": { "dual": 1 }, "text": "Voit kantaa toista yhden käden asetta. Ammu vuorotellen tai molemmilla yhdellä toiminnolla, jolloin kumpikin saa -4 osumiin. Haulikot ampuvat aina erikseen." },
@@ -248,9 +248,9 @@
     "vaijyja": { "foe": "kivaari", "tree": "kill", "needs": "lapi", "at": [4, 7], "group": "rifle", "name": "Väijyjä", "effects": { "watcher": 1 }, "text": "Kiväärin overwatchissa ei ole -2:ta, ja osuma pysäyttää kohteen." },
     "sirpale": { "foe": "norsu", "tree": "kill", "needs": "lapi", "at": [5, 7], "group": "rifle", "name": "Sirpalekuula", "effects": { "shrapnel": 1 }, "text": "Norsupyssyn osuma tekee viereisiin ruutuihin 50 % vauriosta." },
     "hiljainen": { "foe": false, "tree": "kill", "needs": "lapi", "at": [6, 7], "group": "rifle", "name": "Hiljainen kuolema", "effects": { "silent_kill": 1 }, "text": "Jousi tekee 2x vaurion kohteeseen, joka ei ole huomannut sinua." },
-    "parry": { "tree": "kill", "needs": "voima", "at": [8, 2], "name": "Parry", "effects": { "parry": 1 }, "text": "Kun sinua lyödään, molemmat heittävät. Jos tuloksesi on parempi, torjut ja lyöt takaisin ilmaiseksi. Tasatulos torjuu. Jos häviät, isku osuu ja tekee +10 vauriota. [P] kytkee pois." },
-    "isku": { "tree": "kill", "needs": "parry", "at": [8, 3], "levels": 3, "name": "Varma isku", "effects": { "melee_hit": 1 }, "text": "+1 osumiin lähitaistelussa joka tasolla." },
-    "tera": { "tree": "kill", "needs": "isku", "at": [8, 4], "levels": 3, "name": "Terävä terä", "effects": { "melee_crit": 0.05 }, "text": "+5 % crittiin lähitaistelussa joka tasolla." },
+    "parry": { "foe": "melee", "tree": "kill", "needs": "voima", "at": [8, 2], "name": "Parry", "effects": { "parry": 1 }, "text": "Kun sinua lyödään, molemmat heittävät. Jos tuloksesi on parempi, torjut ja lyöt takaisin ilmaiseksi. Tasatulos torjuu. Jos häviät, isku osuu ja tekee +10 vauriota. [P] kytkee pois." },
+    "isku": { "foe": "melee", "tree": "kill", "needs": "parry", "at": [8, 3], "levels": 3, "name": "Varma isku", "effects": { "melee_hit": 1 }, "text": "+1 osumiin lähitaistelussa joka tasolla." },
+    "tera": { "foe": "melee", "tree": "kill", "needs": "isku", "at": [8, 4], "levels": 3, "name": "Terävä terä", "effects": { "melee_crit": 0.05 }, "text": "+5 % crittiin lähitaistelussa joka tasolla." },
     "rynnakko": { "foe": false, "tree": "kill", "needs": "tera", "at": [8, 5], "name": "Rynnäkkö", "effects": { "charge": 2 }, "text": "+2 ruutua liikettä, kun liike päättyy vihollisen viereen." },
     "puukkosade": { "foe": false, "tree": "kill", "needs": "rynnakko", "at": [7, 6], "group": "melee", "name": "Puukkosade", "effects": { "rain": 1 }, "text": "Kaksi puukon heittoa yhdellä toiminnolla." },
     "murskaus": { "foe": false, "tree": "kill", "needs": "rynnakko", "at": [8, 6], "group": "melee", "name": "Murskaus", "effects": { "heavy_injury": 0.4 }, "text": "Kirves ja hakku antavat vamman 75 % todennäköisyydellä." },

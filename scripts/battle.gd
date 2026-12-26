@@ -155,6 +155,12 @@ var _shades := Shades.new()
 var _kills := 0          # pelaajan omat
 var _team_kills := 0     # toverien ja liittolaisten: vain XP:tä
 var _flee_asked := false
+var _whistled := false           # hevosen voi kutsua kerran tehtävässä
+var _horse_turn := 0             # vuoro, jonka alussa hevonen saapuu
+var _horse_cell := NO_CELL
+var _horse: Node3D
+var _fast := false               # vihollisen vuoroa nopeutetaan
+var _normal_speed := 1.0
 var _fuse := 0                   # perkillä valittu TNT:n viive, 0 = satunnainen
 var _slam := false               # seuraava haulikon laukaus on ilmainen
 var _slam_used := false
@@ -481,6 +487,10 @@ func _exit_tiles() -> Dictionary:
 				var c := center + Vector3i(x, y, 0)
 				if (_is_exit(c, center) and grid.is_free(c)) or c == center:
 					out[c] = EXIT_COLOR
+	if _horse_cell != NO_CELL:
+		for d: Vector3i in Grid.DIRS + [Vector3i.ZERO]:
+			if grid.is_free(_horse_cell + d):
+				out[_horse_cell + d] = EXIT_COLOR
 	return out
 
 
@@ -519,6 +529,8 @@ func _start_player_turn() -> void:
 	_check_over()
 	if state == State.OVER:
 		return
+	if _horse_turn > 0 and turn_number >= _horse_turn and _horse == null:
+		_bring_horse()
 	_show_player_turn()
 	_enter_player_state()
 	player_turn_started.emit()
@@ -576,6 +588,7 @@ func end_turn() -> void:
 func _run_enemy_turn() -> void:
 	_begin_busy(State.ENEMY)
 	player.actions = 0
+	_hud.show_hint("[Space] pohjassa: nopeuta")
 	if not player.watch.is_empty():
 		_range_overlay.show_tiles(_watch_tiles(player.watch["weapon"], player.watch["aim"]))
 	_update_status()
@@ -1354,6 +1367,58 @@ func try_prone() -> bool:
 	return true
 
 
+# --- Hevosen vihellys ---
+
+## Lähin kentän reunan ruutu, johon pelaaja pääsee kävellen.
+func _nearest_edge() -> Vector3i:
+	var routes := grid.routes_to(player.cell)
+	var best := NO_CELL
+	for c: Vector3i in routes:
+		if c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1) and grid.is_free(c) \
+				and (best == NO_CELL or routes[c] < routes[best]):
+			best = c
+	return best
+
+
+## Kerran tehtävässä: hevonen saapuu lähimpään reunaan, ja sen vierestä voi paeta.
+func try_whistle() -> bool:
+	if state != State.PLAYER or player.actions <= 0 or mission.is_empty() or _whistled:
+		return false
+	var c := _nearest_edge()
+	if c == NO_CELL:
+		_hud.add_log("Hevonen ei pääse luoksesi täältä")
+		return false
+	_begin_busy()
+	player.actions -= 1
+	_whistled = true
+	_horse_cell = c
+	_horse_turn = turn_number + int(Rules.section("abilities")["horse_turns"])
+	_exit_overlay.show_tiles(_exit_tiles())
+	_effects.text(player.position, "Fiuuu!", PLAYER_COLOR)
+	_hud.add_log("Vihelsit hevosen: se saapuu kentän reunaan %d vuoron päästä" % (_horse_turn - turn_number))
+	await _pause(0.5)
+	_finish_player_action()
+	return true
+
+
+func _bring_horse() -> void:
+	if not grid.is_free(_horse_cell):
+		var other := _nearest_edge()
+		if other == NO_CELL:
+			return   # yritetään uudelleen seuraavalla vuorolla
+		_horse_cell = other
+	_horse = Voxels.build(VoxelProps.thing("horse"))
+	add_child(_horse)
+	_horse.position = Unit.cell_to_world(_horse_cell)
+	# Pää kohti kenttää.
+	var inside := Vector2(signf(grid.size.x / 2.0 - _horse_cell.x), 0) if _horse_cell.x in [0, grid.size.x - 1] else Vector2(0, signf(grid.size.y / 2.0 - _horse_cell.y))
+	_horse.rotation.y = atan2(-inside.x, -inside.y)
+	grid.blocked[_horse_cell] = "Hevosesi: pakene sen vierestä"
+	grid.changed()
+	_exit_overlay.show_tiles(_exit_tiles())
+	_hud.add_log("Hevosesi saapui. Pakene sen vierestä [G]")
+
+
 # --- Suojasta suojaan ---
 
 func _sheltered(c: Vector3i) -> bool:
@@ -1399,6 +1464,8 @@ func _action_here() -> String:
 	if _target != NO_CELL and not _looted and player.actions > 0 and player.cell.z == _target.z and Rules.section("objectives")[_goal()].has("act") \
 			and Combat.plan(player.cell - _target).length() < 1.5 and (_safe == NO_CELL or _safe_open or _has_code):
 		return "loot"
+	if _horse != null and player.cell.z == 0 and Combat.plan(player.cell - _horse_cell).length() < 1.5:
+		return "flee"
 	if not mission.is_empty() and not _looted and _is_exit(player.cell):
 		return "flee"
 	return ""
@@ -2806,6 +2873,8 @@ func _on_command(id: String) -> void:
 			choose_injury()
 		"prone":
 			try_prone()
+		"horse":
+			try_whistle()
 		"act":
 			act()
 		"cancel":
@@ -2896,6 +2965,7 @@ func _refresh_player_view() -> void:
 	if here != "flee":
 		_flee_asked = false
 	_hud.show_action({"": "", "loot": "[G] " + Rules.section("objectives")[_goal()].get("act", ""), "flee": "[G] Vahvista: pakene ilman palkkiota" if _flee_asked else "[G] Pakene"}[here])
+	var can_whistle := not mission.is_empty() and not _whistled
 	var thrown := weapon if weapon in THROWN else "tnt"
 	var ammo := {"tnt": [player.count(thrown), maxi(player.count(thrown), 1)], "knife": [player.knives.size(), _knife_limit()]}
 	var usable := {"tnt": any, "knife": any, player.melee_weapon: any}
@@ -2910,13 +2980,14 @@ func _refresh_player_view() -> void:
 		"hands": "" if player.stat("hands") <= 0.0 else "[Y] Kädet ylös!",
 		"duel": "" if player.stat("duel") <= 0.0 or player.duel_used else "[J] Kaksintaistelu",
 		"watch": "" if player.stat("overwatch") <= 0.0 else "[O] Vartio",
+		"horse": "[M] Vihellä hevonen" if can_whistle else "",
 		"parry": "" if player.stat("parry") <= 0.0 else "[P] Parry %s" % ("päällä" if player.parry_on else "pois"),
 		"heal": "[4] Side %d" % player.bandages,
 		"kit": "[5] Leikkaussarja" if player.kits > 0 else "",
 		"prone": "" if player.stat("prone") <= 0.0 else ("[X] Nouse" if player.prone else "[X] Maihin"),
 		"reload": "[R] Lataa %s" % (Rules.weapon(reload_id)["name"].to_lower() if reload_id != "" else ""),
 	}, {
-		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true,
+		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any,
 		"act": true, "kit": _can_use_kit(), "prone": any, "heal": any and player.bandages > 0 and player.hp < player.max_hp,
 		"reload": reload_id != "" and (any or player.quick.get(reload_id, 0) > 0), "end": true,
 	})
@@ -2938,7 +3009,24 @@ func _refresh_player_view() -> void:
 	_refresh_hover()
 
 
+## Välilyönti pohjassa nopeuttaa vihollisen vuoroa. Nopeus palautuu heti, kun vuoro vaihtuu.
+func _set_fast(on: bool) -> void:
+	if on == _fast:
+		return
+	_fast = on
+	if on:
+		_normal_speed = Engine.time_scale
+		Engine.time_scale = _normal_speed * float(Rules.section("turn")["fast_forward"])
+	else:
+		Engine.time_scale = _normal_speed
+
+
+func _exit_tree() -> void:
+	_set_fast(false)
+
+
 func _process(_delta: float) -> void:
+	_set_fast(state == State.ENEMY and Input.is_physical_key_pressed(KEY_SPACE))
 	# Joka ruudunpäivityksellä, koska kamera voi liikkua hiiren pysyessä paikallaan.
 	_update_fog()
 	if Engine.get_process_frames() % 6 == 0:
@@ -2990,6 +3078,9 @@ func _update_goal() -> void:
 			if goal["group"] == "defend":
 				text += ", vuoroja jäljellä %d" % maxi(0, int(Rules.section("missions")["defend_turns"]) - turn_number + 1)
 	var quiet := "\nKukaan ei ole huomannut sinua" if _is_quiet() else ""
+	if _horse_turn > 0:
+		var left := _horse_turn - turn_number
+		quiet += "\nHevonen odottaa kentän reunalla" if _horse != null else "\nHevonen saapuu %s" % ("ensi vuorolla" if left <= 1 else "%d vuoron päästä" % left)
 	if target == NO_CELL:
 		_hud.show_goal(text + quiet)
 		return
@@ -3013,6 +3104,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_on_command("cancel")
 	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_F1 or (_hud.help_open() and event.physical_keycode == KEY_ESCAPE):
+			_hud.toggle_help()
+			return
+		if _hud.help_open():
+			return
 		match event.physical_keycode:
 			KEY_1, KEY_Z, KEY_2, KEY_B, KEY_V, KEY_3:
 				for slot: Array in _arsenal():
@@ -3027,6 +3123,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4: _on_command("heal")
 			KEY_5: _on_command("kit")
 			KEY_X: _on_command("prone")
+			KEY_M: _on_command("horse")
 			KEY_G: _on_command("act")
 			KEY_C: _rig.focus(player.position)
 			KEY_F10: to_menu()

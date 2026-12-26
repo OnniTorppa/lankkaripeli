@@ -16,6 +16,8 @@ const PerkTree := preload("res://scripts/perk_tree.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Foes := preload("res://scripts/foes.gd")
+const Pictures := preload("res://scripts/pictures.gd")
+const VoxelProps := preload("res://scripts/voxel_props.gd")
 
 const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
 const PLACES := {"saloon": "Saluuna: lepo", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit: kartta ja tehtävät"}
@@ -27,7 +29,11 @@ var _camera := Camera3D.new()
 var _root := Control.new()
 var _status := Ui.label("", 24)
 var _message := Ui.label("", 22, Ui.GOLD)
-var _tags: Dictionary = {}
+var _tags: Dictionary = {}       # paikka -> nimi rakennuksen yläpuolella
+var _boxes: Dictionary = {}      # paikka -> rakennuksen tila, johon hiiri osuu
+var _hovered := ""
+var _mouse := Vector2(-1, -1)
+var _intro := 0.0                # ensikäynnillä kaikki nimet näkyvät hetken
 var _panel: Control
 var _walking := false
 var _draft: Array = []      # koulutettavan toverin uudet perkit
@@ -60,6 +66,10 @@ static func _build(parent: Node3D, map: Dictionary, grid: Grid, hour: float) -> 
 	var scenery := Scenery.new()
 	parent.add_child(scenery)
 	scenery.setup(grid.size, hour, map)
+	var horse := Voxels.build(VoxelProps.thing("horse"))
+	parent.add_child(horse)
+	horse.position = Unit.cell_to_world(Vector3i(31, 17, 0))
+	horse.rotation.y = deg_to_rad(100)
 
 
 func _ready() -> void:
@@ -85,9 +95,15 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_root)
 	for id: String in PLACES:
-		var tag := Ui.button(PLACES[id], go_to.bind(id), true, 21)
+		var tag := Ui.label(PLACES[id], 26)
+		tag.add_theme_constant_override("outline_size", 9)
+		tag.modulate.a = 0.0
 		_root.add_child(tag)
 		_tags[id] = tag
+		_boxes[id] = _box_of(_map["buildings"][id])
+	if not Campaign.state.get("town_seen", true):
+		_intro = 3.0
+	Campaign.state["town_seen"] = true
 	_status.position = Vector2(24, 20)
 	_root.add_child(_status)
 	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)
@@ -104,11 +120,61 @@ func _ready() -> void:
 	_process.call_deferred(0.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_intro = maxf(0.0, _intro - delta)
+	var over := "" if _panel != null or _walking or get_viewport().gui_get_hovered_control() != null else _place_at(_mouse)
+	if over != _hovered:
+		_hovered = over
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if over != "" else Input.CURSOR_ARROW)
 	for id: String in _tags:
-		var door: Vector3i = _map["doors"][id]
-		var at := _camera.unproject_position(Unit.cell_to_world(door) + Vector3(0, 0, -0.4 if id == "map" else 0.3))
-		_tags[id].position = at - _tags[id].size / 2.0
+		var tag: Label = _tags[id]
+		var shown := _panel == null and (id == _hovered or _intro > 0.0)
+		tag.modulate.a = move_toward(tag.modulate.a, 1.0 if shown else 0.0, delta * (6.0 if _panel != null or _intro <= 0.0 and id == _hovered else 3.0))
+		if _panel != null:
+			tag.modulate.a = 0.0
+		var box: AABB = _boxes[id]
+		var at := _camera.unproject_position(box.position + Vector3(box.size.x / 2.0, box.size.y, box.size.z / 2.0))
+		tag.position = (at - Vector2(tag.size.x / 2.0, tag.size.y)).clamp(Vector2(8, 8), _root.size - tag.size - Vector2(8, 8))
+
+
+## Rakennuksen tila katon harjaan asti.
+func _box_of(plot: Rect2i) -> AABB:
+	var top := 0
+	for level: Dictionary in [_grid.props, _grid.floors]:
+		for c: Vector3i in level:
+			if plot.has_point(Vector2i(c.x, c.y)):
+				top = maxi(top, c.z)
+	return AABB(Vector3(plot.position.x, 0, plot.position.y), Vector3(plot.size.x, Unit.cell_to_world(Vector3i(0, 0, top)).y + 1.0, plot.size.y))
+
+
+## Paikka ruudun kohdassa, "" jos siinä ei ole rakennusta.
+func _place_at(at: Vector2) -> String:
+	var from := _camera.project_ray_origin(at)
+	var along := _camera.project_ray_normal(at)
+	var best := ""
+	var nearest := INF
+	for id: String in _boxes:
+		var hit: Variant = (_boxes[id] as AABB).intersects_ray(from, along)
+		if hit != null and from.distance_to(hit) < nearest:
+			nearest = from.distance_to(hit)
+			best = id
+	return best
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_mouse = event.position
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _panel == null:
+		var id := _place_at(event.position)
+		if id != "":
+			go_to(id)
+
+
+func _exit_tree() -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
 func _refresh() -> void:
@@ -309,7 +375,7 @@ func _gear_row(box: Control, id: String, place: String) -> void:
 	var owned: bool = id in Campaign.state["gear"]
 	box.add_child(Ui.offer(item["name"], item["text"],
 			Ui.button("Sinulla on" if owned else "%d $" % Campaign.cost(item["price"]), _do.bind(place, Campaign.buy_gear.bind(id), "Ostit: %s" % item["name"]),
-			not owned and Campaign.number("money") >= Campaign.cost(item["price"]))))
+			not owned and Campaign.number("money") >= Campaign.cost(item["price"])), Pictures.of(id)))
 
 
 func _store() -> void:
@@ -323,7 +389,7 @@ func _store() -> void:
 		var words := "Täynnä" if full else ("Loppu" if stock == 0 else "%d $" % Campaign.cost(item["price"]))
 		box.add_child(Ui.offer("%s   %d / %d" % [item["name"], Campaign.number(id), Campaign.max_of(id)], item["text"] + ("" if stock < 0 else " Varastossa %d." % stock),
 				Ui.button(words, _do.bind("store", Campaign.buy_item.bind(id), "Ostit: %s" % item["name"]),
-				not full and stock != 0 and Campaign.number("money") >= Campaign.cost(item["price"]))))
+				not full and stock != 0 and Campaign.number("money") >= Campaign.cost(item["price"])), Pictures.of(id)))
 	box.add_child(Ui.label("Varasto täydentyy, kun voitat tehtävän.", 16, Ui.FADED.lightened(0.25)))
 	for id: String in Rules.section("gear"):
 		if not Rules.section("gear")[id].get("rare", false):
@@ -447,7 +513,7 @@ static func _unique(list: Array) -> Array:
 func _gun_row(id: String, buttons: Array) -> HBoxContainer:
 	var numbers := Ui.label(weapon_text(id) + ("\n" + Rules.mod_text(id) if Rules.tier(id) > 0 else ""), 15, Ui.FADED.lightened(0.25))
 	numbers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return Ui.row([Ui.label(Rules.weapon(id)["name"], 18, Ui.GOLD.lightened(0.3) if Rules.tier(id) > 0 else Ui.PAPER, 200), numbers] + buttons, 8)
+	return Ui.row([Pictures.of(id, 32.0), Ui.label(Rules.weapon(id)["name"], 18, Ui.GOLD.lightened(0.3) if Rules.tier(id) > 0 else Ui.PAPER, 200), numbers] + buttons, 8)
 
 
 ## Asekaupan arvottu hylly.
@@ -535,7 +601,7 @@ func _craft() -> void:
 		var full := Campaign.number(id) >= Campaign.max_of(id)
 		box.add_child(Ui.offer("%s  %d / %d   (%s)" % [recipe["name"], Campaign.number(id), Campaign.max_of(id), need], recipe["text"],
 				Ui.button("Vaatii perkin" if not known else ("Täynnä" if full else "Valmista"),
-				_do.bind("craft", Campaign.craft.bind(id), "Valmistit: %s" % recipe["name"]), Campaign.can_craft(id), 17)))
+				_do.bind("craft", Campaign.craft.bind(id), "Valmistit: %s" % recipe["name"]), Campaign.can_craft(id), 17), Pictures.of(id)))
 	box.add_child(Ui.button("Takaisin", close))
 
 

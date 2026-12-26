@@ -68,6 +68,7 @@ func _run() -> void:
 		"campaign": _test_campaign()
 		"saves": await _test_saves()
 		"edges": await _test_edges()
+		"horse": await _test_horse()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
@@ -299,6 +300,7 @@ func _test_campaign() -> void:
 	_check(not Campaign.can_learn("hp1") and not Campaign.can_learn("siteet"), "perkki vaatii edeltävän perkin")
 	_check(Campaign.learn("sitkea") and Campaign.can_learn("hp1") and Campaign.can_learn("siteet") and not Campaign.can_learn("hp2") and Campaign.max_hp() == 120 and Campaign.number("hp") == 120, "Sitkeä: 120 HP")
 	s["money"] = 500
+	s["tnt"] = 3
 	_check(Campaign.buy_item("tnt") and Campaign.buy_item("tnt") and not Campaign.buy_item("tnt"), "TNT:tä mahtuu 5")
 	_check(Campaign.buy_gear("liivi") and not Campaign.buy_gear("liivi") and Campaign.number("money") == 240, "varuste ostetaan kerran")
 	s["injuries"].append("vatsa")
@@ -434,6 +436,10 @@ func _test_town() -> void:
 	_check(current_scene._player.display_name == "Mr. Mäkelä", "nimi näkyy kaupungissa")
 	var town: Node = current_scene
 	await _shot("32_kaupunki")
+	_check(Campaign.weapons() == ["revolver"] and Campaign.number("tnt") == 0 and Campaign.state["knives"].size() == 1, "alussa vain revolveri ja puukko")
+	_check(town._tags.values().all(func(t: Label) -> bool: return t.modulate.a > 0.5), "ensikäynnillä kaikki nimet näkyvät")
+	await _wait(1.5)
+	_check(town._tags.values().all(func(t: Label) -> bool: return t.modulate.a < 0.1), "nimet häipyvät")
 	Campaign.state["money"] = 400
 	Campaign.state["points"] = 2
 	Campaign.state["injuries"] = ["kasi", "silma"]
@@ -448,11 +454,25 @@ func _test_town() -> void:
 	town.close()
 	await _wait(0.1)
 	for id: String in ["saloon", "store", "doctor", "map"]:
-		# Oikea klikkaus napin keskelle
-		var tag: Button = town._tags[id]
-		var middle: Vector2 = tag.global_position + tag.size / 2.0
-		_check(Rect2(Vector2.ZERO, tag.get_viewport_rect().size).encloses(tag.get_global_rect()), "nappi on kokonaan ruudulla: %s" % id)
+		# Oikea klikkaus rakennuksen seinään
+		var tag: Label = town._tags[id]
+		var middle: Vector2 = town._camera.unproject_position((town._boxes[id] as AABB).get_center())
+		_check(Rect2(Vector2.ZERO, tag.get_viewport_rect().size).encloses(tag.get_global_rect()), "nimi on kokonaan ruudulla: %s" % id)
 		_mouse = root.get_final_transform() * middle
+		var motion := InputEventMouseMotion.new()
+		motion.position = _mouse
+		Input.parse_input_event(motion)
+		# Oikea osoitin voi osua testi-ikkunan päälle, joten paikka lähetetään uudelleen.
+		var hover := func() -> void: Input.parse_input_event(motion.duplicate())
+		await _until(func() -> bool:
+				hover.call()
+				return town._hovered == id)
+		await _until(func() -> bool:
+				hover.call()
+				return tag.modulate.a > 0.9 and town._tags.values().filter(func(t: Label) -> bool: return t.modulate.a > 0.5).size() == 1)
+		_check(tag.modulate.a > 0.9 and town._tags.values().filter(func(t: Label) -> bool: return t.modulate.a > 0.5).size() == 1, "vain hiiren alla olevan paikan nimi näkyy: %s" % id)
+		if id == "saloon":
+			await _shot("33a_nimi")
 		_click()
 		await _until(func() -> bool: return town._panel != null)
 		await _wait(0.3)
@@ -462,7 +482,7 @@ func _test_town() -> void:
 			await _wait(0.2)
 		await _shot("33_" + id)
 		town.close()
-		await _wait(0.1)   # suljettu paneeli poistuu ruudunpäivityksen lopussa
+		await _wait(0.4)   # suljettu paneeli poistuu ruudunpäivityksen lopussa
 	town.open("perks")
 	await _wait(0.3)
 	town._show_perk("maihin")
@@ -1222,6 +1242,7 @@ func _test_weapons() -> void:
 func _test_buying() -> void:
 	var s := Campaign.state
 	s["money"] = 700
+	s["arms"]["two"] = "shotgun"
 	_check(Campaign.weapons() == ["revolver", "shotgun"] and s["knives"].size() == 1, "alussa revolveri, haulikko ja puukko")
 	_check(Campaign.buy_weapon("machete") and s["arms"]["melee"] == "machete" and Campaign.buy_weapon("rifle") and s["stash"] == ["rifle"], "machete menee suoraan mukaan, kivääri varastoon")
 	_check(Campaign.carry("rifle", "two") and Campaign.weapons() == ["revolver", "rifle"] and s["stash"] == ["shotgun"], "kivääri vaihtuu haulikon tilalle")
@@ -1636,6 +1657,11 @@ func _test_foes() -> void:
 				var before := Foes.need(id, gun)
 				right = right and Foes.usable(id, gun) and (all[id]["tree"] == "kill") == kill and (before == "" or before in got) and got.count(id) <= int(all[id].get("levels", 1))
 	_check(right, "vihollisen perkit noudattavat esivaatimuksia ja asetta")
+	var useless := {"revolver": ["parry", "isku", "tera", "slug", "hajonta", "pitka"], "shotgun": ["parry", "isku", "tera", "taito", "ap", "kaksin", "sormi", "fan", "pitka"],
+			"rifle": ["parry", "isku", "tera", "sormi", "kaksi", "ruuti", "slug", "sirpale"], "elephant": ["parry", "isku", "tera", "sormi", "raateleva", "ruuti"]}
+	for gun: String in useless:
+		_check(useless[gun].all(func(id: String) -> bool: return not Foes.usable(id, gun)), "%s: ei hyödyttömiä perkkejä" % gun)
+	_check(Foes.usable("taito", "rifle") and Foes.usable("ap", "revolver") and Foes.usable("isku", "machete") and Foes.usable("vartio", "shotgun"), "hyödylliset perkit ovat yhä arvonnassa")
 	_check(kinds.size() >= 25, "arvonta antaa %d eri perkkiä" % kinds.size())
 	var counts := func(setting: String, skulls: int) -> Array:
 		var seen: Array = []
@@ -2280,6 +2306,100 @@ func _test_saves() -> void:
 		_check(Campaign.resume() and Campaign.state["missions"].size() == 8, what + ": tilanne on tallessa tehtävän jälkeen")
 	FileAccess.open(Campaign.save_path, FileAccess.WRITE).store_string("{\"missions\": [")
 	_check(not Campaign.resume(), "rikkinäinen tallennus ei kaada peliä")
+
+
+## Hevosen vihellys, F1-ohje ja vihollisen vuoron nopeutus oikeassa tehtävässä.
+func _test_horse() -> void:
+	_check(Rules.section("story")["skulls"] == [1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0, 5.0], "pomosarjan pääkallot")
+	var throwers := [0, 0]
+	for i in 40:
+		for part in 2:
+			var made := Maps.create(Maps.KINDS[i % Maps.KINDS.size()], 900 + i, {"difficulty": 2 + part, "objective": "kill"})
+			throwers[part] += Maps.fill(made, Grid.new()).filter(func(s: Array) -> bool: return Maps.ENEMIES.get(s[0], "") == "dynamiter").size()
+	_check(throwers[0] == 0 and throwers[1] > 0, "dynamiittirosvoja vasta 3 pääkallosta: %s" % [throwers])
+
+	Engine.time_scale = 4.0
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var b: Node
+	var p: Unit
+	var open := func(kind: String, number: int) -> Node:
+		var mission: Dictionary = Campaign.state["missions"][5]
+		mission.merge({"objective": "kill", "kind": kind, "difficulty": 1, "seed": number}, true)
+		Campaign.travel(mission)
+		Battle.mission = mission
+		change_scene_to_file("res://battle.tscn")
+		await process_frame
+		await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+		return current_scene
+	for kind: String in Maps.KINDS:
+		b = await open.call(kind, 41)
+		p = b.player
+		var c: Vector3i = b._nearest_edge()
+		_check(c != b.NO_CELL and b.grid.routes_to(p.cell).has(c), "%s: hevonen löytää reunan %s" % [kind, c])
+	var actions: int = p.actions
+	_key(KEY_M)
+	await _until(func() -> bool: return b._whistled and b.state == b.State.PLAYER)
+	var called: int = b.turn_number
+	_check(b._whistled and p.actions == actions - 1 and b._horse == null, "vihellys maksaa toiminnon")
+	await b.try_whistle()
+	_check(p.actions == actions - 1, "toista kertaa ei voi viheltää")
+	b._rig.focus(Unit.cell_to_world(b._horse_cell), true)
+	await _wait(0.3)
+	await _shot("95_vihellys")
+
+	_key(KEY_F1)
+	await _until(func() -> bool: return b._hud.help_open())
+	await _wait(0.2)
+	await _shot("96_ohje")
+	_key(KEY_SPACE)
+	await _wait(0.2)
+	_check(b._hud.help_open() and b.turn_number == called and b.state == b.State.PLAYER, "F1 avaa ohjeen, eivätkä muut näppäimet toimi sen alla")
+	_key(KEY_F1)
+	await _until(func() -> bool: return not b._hud.help_open())
+	_check(not b._hud.help_open(), "F1 sulkee ohjeen")
+
+	# Välilyönti alas pelaajan vuorolla ja pohjassa seuraavan vuoron alkuun asti. Rosvot hereillä, jotta vuoro kestää.
+	p.max_hp = 100000
+	p.hp = 100000
+	b._wake_all()
+	for e: Unit in b.enemies:
+		_place(b, e, b.grid.nearest_free(p.cell + Vector3i(3, 0, 0)))
+	var hold := InputEventKey.new()
+	hold.physical_keycode = KEY_SPACE
+	hold.keycode = KEY_SPACE
+	hold.pressed = true
+	Input.parse_input_event(hold)
+	await _until(func() -> bool: return b.state == b.State.ENEMY and Engine.time_scale > 4.0)
+	_check(is_equal_approx(Engine.time_scale, 12.0), "vihollisen vuoro 3x: %.1f" % Engine.time_scale)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	var echo := hold.duplicate() as InputEventKey
+	echo.echo = true
+	Input.parse_input_event(echo)
+	await _wait(0.3)
+	_check(b.turn_number == called + 1 and b.state == b.State.PLAYER and is_equal_approx(Engine.time_scale, 4.0), "pohjassa pidetty välilyönti ei päätä seuraavaa vuoroa, nopeus palautuu")
+	hold.pressed = false
+	Input.parse_input_event(hold)
+	_check(b._horse == null, "hevonen ei ole vielä täällä")
+	b.end_turn()
+	await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number == called + 2)
+	_check(b._horse != null and b.grid.blocked.has(b._horse_cell), "hevonen saapuu 2 vuoron päästä")
+	var spot: Vector3i = Grid.DIRS.map(func(d: Vector3i) -> Vector3i: return b._horse_cell + d).filter(func(c: Vector3i) -> bool: return b.grid.is_free(c))[0]
+	_place(b, p, spot)
+	b._refresh_player_view()
+	b._rig.focus(p.position, true)
+	await _wait(0.3)
+	await _shot("97_hevonen")
+	var money := Campaign.number("money")
+	var knives: int = p.knives.size()
+	b._drop_knife(b.grid.nearest_free(p.cell), p.knives.pop_front(), true)
+	await b.act()
+	_check(b.state == b.State.PLAYER and b._flee_asked, "pako kysyy vahvistuksen")
+	await b.act()
+	_check(b.state == b.State.OVER and Campaign.number("money") == money and Campaign.state["knives"].size() == knives - 1 and Campaign.state["mission"].is_empty(), "pako hevosella: ei palkkiota, maahan jäänyt puukko katoaa")
+
+	b = await _open_battle("ranch", "kill", 5)
+	b._on_command("horse")
+	_check(not b._whistled and b._action_here() == "", "harjoituksessa ei ole hevosta")
 
 
 func _write_save(what: Dictionary) -> void:

@@ -23,9 +23,9 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 	var player := Rules.unit("player")
 	state = {
 		"ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
-		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(player["tnt"]), "bandages": 1,
+		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
-		"arms": {"one": "revolver", "one2": "", "two": "shotgun", "melee": ""}, "stash": [], "knives": [new_knife()],
+		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0,
 		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [],
 	}
@@ -424,7 +424,7 @@ static func _dice() -> RandomNumberGenerator:
 ## Taisteluun mukaan otettavat ampuma-aseet. Toinen samanlainen saa oman tunnuksen.
 static func weapons() -> Array:
 	var arms: Dictionary = state["arms"]
-	var out: Array = [arms["one"], arms["two"]]
+	var out: Array = [arms["one"]] + ([arms["two"]] if arms["two"] != "" else [])
 	if arms["one2"] != "" and effects().has("dual"):
 		out.insert(1, arms["one2"] + (":2" if arms["one2"] == arms["one"] else ""))
 	return out
@@ -712,7 +712,9 @@ static func memory_of(grave: Dictionary) -> Dictionary:
 	var arms: Dictionary = grave.get("arms", {})
 	var perks: Array = grave.get("perks", []).filter(func(id: String) -> bool: return Rules.section("perks").has(id))
 	var one: String = arms.get("one", "") if known.call(arms.get("one", "")) else "revolver"
-	var weapons: Array = [one, arms.get("two", "") if known.call(arms.get("two", "")) else "shotgun"]
+	# Vanhoissa haudoissa ei ole asetietoja lainkaan: silloin mukana oli haulikko.
+	var two: String = arms.get("two", "shotgun")
+	var weapons: Array = [one] + ([two] if known.call(two) else [])
 	if known.call(arms.get("one2", "")) and effects_of(perks).has("dual"):
 		weapons.insert(1, arms["one2"] + (":2" if arms["one2"] == one else ""))
 	var items := {}

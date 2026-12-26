@@ -1,6 +1,7 @@
 extends RefCounted
 ## Vihollisten satunnaiset perkit ja niiden tuomat esineet. Samat perkit kuin pelaajalla.
-## Perkin kohta "foe" (rules.json): false = ei hyödytä vihollista, tunniste = vaatii sellaisen aseen.
+## Perkin kohta "foe" (rules.json): false = ei hyödytä vihollista, tunniste = vaatii sellaisen aseen,
+## "!tunniste" = ei hyödytä sellaisella aseella.
 
 const Rules := preload("res://scripts/rules.gd")
 const Unit := preload("res://scripts/unit.gd")
@@ -13,7 +14,9 @@ static func usable(id: String, gun: String) -> bool:
 	var foe: Variant = perk.get("foe", true)
 	if perk.get("soon", false):
 		return false
-	return foe if foe is bool else Rules.has_tag(gun, foe)
+	if foe is bool:
+		return foe
+	return not Rules.has_tag(gun, foe.substr(1)) if foe.begins_with("!") else Rules.has_tag(gun, foe)
 
 
 ## Edeltävä perkki, jonka tämä hahmo voi saada. Hyödyttömät ohitetaan ketjussa.

@@ -97,13 +97,14 @@ static func home_town() -> Dictionary:
 	for y in range(17, 27):
 		for x in [17, 18, 19]:
 			b.map["roads"][Vector2i(x, y)] = true
-	doors["map"] = Vector3i(18, 21, 0)
+	doors["map"] = Vector3i(28, 18, 0)
 	for at: Array in [["n", 14, 18], ["Z", 23, 12], ["Z", 13, 12], ["V", 22, 19], ["O", 22, 21], ["O", 22, 22], ["B", 2, 13], ["C", 14, 24], ["T", 34, 14], ["T", 1, 17]]:
 		b.put(Vector2i(at[1], at[2]), at[0])
 	b.scatter(12)
 	b.put(Vector2i(18, 15), "P")
 	b.map["name"] = "Pölylaakso"
 	b.map["doors"] = doors
+	b.map["buildings"] = {"saloon": Rect2i(3, 5, 9, 7), "store": Rect2i(15, 5, 7, 7), "doctor": Rect2i(25, 5, 7, 7), "guns": Rect2i(4, 19, 8, 6), "map": Rect2i(25, 19, 7, 6)}
 	return b.map
 
 

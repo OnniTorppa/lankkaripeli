@@ -4,7 +4,12 @@ Kehityssessio toteuttaa vain kohdan "Hyväksytyt" ideat. Kaikki alla olevat kuul
 
 ## Toteutuksen tila
 Kehityssession ilmoituksen mukaan (26.12.2026).
-- **Kohdat 39-55** hyväksyttiin 26.12.2026, niitä ei ole vielä koodattu.
+- **Kohdat 39-66** hyväksyttiin 26.12.2026, ja käyttäjä pyysi aloittamaan ne. Kaikki tehdään kerralla ilman taukoja käyttäjän testausta varten, ja testaajasessio testaa valmiit osat. Ideointisession ehdottama järjestys:
+  - Osa A, pieni ja kiireellisin: 46 TNT:n tähtäys, 39 loivempi alku, 40 hevosen vihellys, 50 F1 ja nopeutus, 55 vihollisten perkit
+  - Osa B, viholliset ja hiipiminen: 47 puoskari, 45 jengien tyylit, 48 vartiokierrokset, 49 ruumiit, 44 hälytyskello, 42 nemesis
+  - Osa C, kentät ja tehtävät: 57 yö, 60 sää, 59 ympäristö aseena, 54 kaivosvaunut, 56 haasteet, 58 uudet tehtävätyypit
+  - Osa D, tarina ja kaupunki: 41 prologi, 51 farmi, 52 kaupunki muistaa teot, 62 jengit reagoivat, 53 viimeisen laukauksen kamera
+  - Osa E, suurimmat ja erilliset: 43 äänet, 61 päivän haaste, 63 junaryöstö
 - **Uusin tieto:** kohdat 1-38 on koodattu, lopputestit ovat vielä kesken. Alla olevat osakohtaiset merkinnät ovat vanhempia.
 - **Osa 1 on pelissä, odottaa käyttäjän testausta:** kohdat 1, 2, 3, 4, 5, 6 (paitsi savupommi), 8 (paitsi loottiperkit), 11, 18, 19 ja kohdasta 25 XP, tasojen hinnat ja vihollisryhmien sijoittelu.
 - **Osa 2 on pelissä, odottaa käyttäjän testausta:** kohdat 26, 27, 28 ja 31 sekä kohdasta 36 hautausmaa ja tilastot. Muistelu puuttuu.
@@ -515,32 +520,67 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 - Kaivosvaunua (metalli, half cover) voi työntää kiskoilla: 1 toiminto, 4 ruutua. Tielle jäänyt saa 20-40 vauriota ja siirtyy sivuun. TNT:n voi laittaa kyytiin. Sopii Rautaleuan kaivokseen.
 
 ### 55. Vihollisten perkit sopivat aseeseen
+- Käyttäjän sääntö: jokaisen vihollisen perkin pitää tukea häntä jollain tavalla, esim. haulikkorosvo ei saa pistooliperkkejä. Koskee myös XP-puiden perkkejä.
 - Vihollisten aseperkit ja aseiden parannukset arvotaan edelleen satunnaisesti, mutta vain niistä, jotka vaikuttavat vihollisen omiin hyökkäyksiin. Koskee kaikkia vaikeustasoja.
 - Koodin tila: revolverit, haulikot ja kiväärit toimivat jo näin (`foes.gd` usable). Puute: lähitaistelun perkit Parry, Varma isku ja Terävä terä voi saada myös ampuja. Ne kuuluvat vain viholliselle, joka taistelee lähitaisteluaseella.
+### 56. Vapaaehtoiset haasteet
+- Tehtävässä voi olla yksi lisähaaste, josta saa +50 % rahaa (ei XP:tä): "Ei räjähteitä", "Kukaan ei saa hälyttää", "Vain lähitaistelua" tai "Enintään 10 vuoroa".
+
+### 57. Yö
+- Yöllä näköetäisyys on 8 ruutua (päivällä 12), mutta lyhtyjen valaisemat ruudut näkyvät kauempaa. Koskee myös vihollisia. Lampun rikkominen pimentää alueen.
+
+### 58. Uudet tehtävätyypit
+- **Hirttäjäiset:** pelasta tuomittu ennen kuin määrätty vuoro tulee.
+- **Räjäytystehtävä:** tuhoa sillan tai kaivoksen merkityt tuet, jolloin rakenne romahtaa.
+- **Väijytys:** pelaaja sijoittuu ja asettaa TNT:t ennen kuin viholliset saapuvat.
+
+### 59. Ympäristö aseena
+- Lampun ampuminen sytyttää alla olevan ruudun (kohdan 23 tuli).
+- Vesitornin tuhoaminen kaataa 5 ruudun alueella olevat, ja he menettävät 1 toiminnon.
+- Karja-aidan rikkominen laukauksella päästää lauman juoksemaan suoraa linjaa.
+
+### 60. Sää
+- Hiekkamyrsky: näköetäisyys 6, laukaus kuuluu 7 ruutua. Sade: tuli sammuu heti, askeleet eivät kuulu ja huomaamisetäisyys on 9. Säätila näkyy ennen tehtävää.
+- Yöllä ja säällä yhtä aikaa voimassa on pienin näköetäisyys (oletus).
+
+### 61. Päivän haaste
+- Oma pelimuoto päävalikossa. Päivämäärä antaa siemenluvun, joten kaikilla on samana päivänä sama valmis hahmo, aseet, kenttä ja viholliset. Ei vaikuta omaan seikkailuun.
+- Tulos on yksi rivi tekstiä, jonka voi kopioida kaverille. Ei vaadi palvelinta.
+
+### 62. Jengit reagoivat
+- Kun pelaaja on tehnyt saman pomon sarjasta 5 tehtävää, jengi väijyttää hänet kerran matkalla toiseen tehtävään (3 pääkalloa). Pelaaja voi paeta ilman haittaa. Voitosta saa loottia.
+
+### 63. Junaryöstö liikkuvassa junassa
+- Kenttä on liikkuva juna. Vaunusta toiseen pääsee sisällä tai kattoa pitkin. Tavoite on viimeisen vaunun kassakaappi.
+- **Jos pelaaja putoaa junasta,** tehtävä epäonnistuu ja hän pakenee automaattisesti. Hahmo jää henkiin.
+- **Jos vihollinen putoaa junasta,** hänet lasketaan karanneeksi, ei tapetuksi. Pudonnut nemesis voi tulla vastaan myöhemmin (kohta 42).
+- Oletuksia: karanneesta ei saa tappopistettä eikä loottia. Katon läpi vaunuun putoaminen on tavallinen putoaminen, ei junasta putoaminen. Pudonnut toveri palaa kaupunkiin tehtävän jälkeen.
+- Toteutusvinkki: juna voi pysyä ruudukossa paikallaan, kun maisema ja raiteet liikkuvat ohi. Silloin liikkumisen, suojien ja näkyvyyden säännöt eivät muutu.
+- **Vaunun irrotus:** vaunujen välisen kytkimen voi tuhota (metalli, TNT) tai irrottaa viereisestä ruudusta 2 toiminnolla. Irronneen vaunun viholliset lasketaan karanneiksi. Kassakaapin vaunua ei voi irrottaa.
+- **Tunneli:** varoitus näkyy 1 vuoroa ennen. Katolla seisova putoaa junasta, matalana oleva ei.
+- **Reunan reiluus:** ennen ampumista näkyy, jos osuma voi työntää junasta. Työntävät potku, Työntö-perkki ja Rautaleuan haulikko.
+
+### 64. Kauppojen nimet kaupungissa
+- Rakennusten nimet eivät näy automaattisesti. Kun hiiri on rakennuksen kohdalla, nimi ilmestyy sen yläpuolelle pelkkänä tekstinä ilman laatikkoa.
+- Seuraus: nimilaatikko on nyt myös painike, jolla kauppaan mennään. Siksi koko rakennusta pitää voida klikata.
+- Oletuksia: hiiren osoitin muuttuu kädeksi, tekstillä on ohut tumma reuna luettavuuden vuoksi, eikä nimi näy, kun kaupan ikkuna on auki. Koskee kaikkia viittä paikkaa (saluuna, kauppa, asekauppa, lääkäri, tallit).
+- Seikkailun ensimmäisellä kaupunkikäynnillä kaikki nimet näkyvät 3 sekuntia ja häipyvät sitten. Sen jälkeen nimi näkyy vain hiirellä.
+
+### 65. Kuvat kauppojen listoissa
+- Kauppojen listoissa on kuva jokaisesta aseesta ja varusteesta.
+- Kuva piirretään pelin omasta voxel-mallista samalla tavalla kuin taistelun asekuvat (`hud.gd`), jolloin kaikki näyttää samalta eikä kuvatiedostoja tarvita.
+- Aseiden, puukon, TNT:n ja pommien mallit ovat jo pelissä. Uusi malli tarvitaan 14 esineelle: side, kangas, ruuti, rauta, alkoholi, leikkaussarja, läpäisevät luodit, täyteisluodit, rintalevy, nahkaliivi, ratsastussaappaat, duellistin hansikkaat, teräsvuorattu liivi ja onnenkolikko.
+- Oletuksia: samat kuvat myös Aseet- ja Valmistus-ikkunoissa. Kuvat ovat tummalla taustalla ilman laatikkoa.
+
+### 66. Aloitusvarusteet
+- Uuden seikkailun hahmolla on aseina vain tier 0 -revolveri ja yksi tier 0 -puukko. Ei haulikkoa eikä TNT:tä (ennen haulikko ja 3 TNT:tä).
+- Oletuksia: 1 side ja 60 $ säilyvät, koska ne eivät ole aseita. Prologissa (kohta 41) saa TNT:n lainaksi opettelua varten, mutta se ei jää varusteisiin. Harjoitustila ja vanhat tallennukset eivät muutu.
+- Kahden käden aseen paikka on alussa tyhjä.
 ## Harkinnassa
 
-### AAMULISTA
-Kaikki avoimet ideat yhdessä paikassa. Käyttäjä käy listan läpi aamulla, mitään tästä ei toteuteta ennen sitä. Tarkemmat kuvaukset ovat taulukon alla numeroittain.
-Suositus: *** = ottaisin heti, ** = hyvä, * = myöhemmin. Työ: S = pieni, M = keskikokoinen, L = suuri.
+Ei avoimia ideoita.
 
-| Nro | Idea | Mitä se antaa | Työ | Suositus |
-|---|---|---|---|---|
-| 19 | Etsintäkuulutukset | pomosarjojen eteneminen näkyy | S | ** |
-| 12 | Vapaaehtoiset haasteet | vaihtelua samoihin kenttiin | S | ** |
-| 6 | Sanomalehti | hauska palaute tehtävästä | S | ** |
-| 5 | Ympäristö aseena | lamput, vesitorni, karja | M | ** |
-| 4 | Sää | hiekkamyrsky ja sade | M | ** |
-| - | Yö: näköetäisyys 8 | kellonajasta taktiikkaa | S | ** |
-| - | Musta Jack: Fanhammer kerran vuorossa | ei yhden vuoron kuolemaa avoimella | S | ** |
-| - | Hirttäjäiset, räjäytystehtävä, Väijytys | lisää tehtävätyyppejä | M | ** |
-| - | Raukeava aseenkantolupa | leima hautakiveen | S | ** |
-| 24 | Päivän haaste | sama kenttä kaikille, vertailu kaverin kanssa | S | * |
-| 7 | Jengit reagoivat | väijytys, jos hyökkää yhteen jengiin liikaa | M | * |
-| 8 | Aloituksen suoja | viholliset hajallaan kahdessa ekassa | S | * |
-| 11 | Silmien väliin 5 -> 3 tasoa | vain, jos pistooli on liian vahva | S | * |
-| - | Junaryöstö | oma, erilainen kenttä | L | * |
-
-### Botin voittoprosentit ja idea 25
+### Taustatietoa: botin voittoprosentit ennen kohtaa 39
 Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonompi, käyttää vain tier 0 -revolveria ja -haulikkoa, ja pelejä on vähän (3-18 kohtaa kohti). Luvut ovat suuntaa antavia.
 
 | Hahmo | 1 | 2 | 3 | 4 | 5 |
@@ -552,57 +592,9 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - Perkit auttavat selvästi. Hyppy 1 -> 2 pääkalloa on jyrkin, koska vihollisten määrä kaksinkertaistuu (1-2 -> 2-4) ja samalla tulevat perkit, dynamiittirosvo ja tier I -aseet.
 - Ideointisession oma malli antoi loppuvaiheelle paljon paremmat luvut (4 pääkalloa 97 %). Malli ei sisällä liikettä, sivustoja eikä dynamiittia, joten se on todennäköisesti liian toiveikas. Totuus selviää vasta ihmisen pelaamisesta.
 
-### Yön ideat, kolmas erä
-**19. Etsintäkuulutukset.** Kaupungin seinällä on viisi julistetta. Julisteessa näkyvät pomon kuva, palkkio ja sarjan eteneminen (esim. 4/9). Voiton jälkeen juliste yliviivataan.
-
-**24. Päivän haaste.** Päivämäärä antaa siemenluvun, joten kaikilla on samana päivänä sama hahmo, kenttä ja vihollisjoukko. Tulos on yksi rivi tekstiä, jonka voi kopioida kaverille. Ei vaadi palvelinta.
-### Yön ideat, neljäs erä: viholliset
-### Yön ideat 26.-27.12.2026
-Ideointisession ehdotuksia, käyttäjä ei ole nähnyt näitä. Tärkeysjärjestyksessä.
-
-**4. Sää.** Käyttää sumua (kohta 33). Hiekkamyrsky: näköetäisyys 6, laukaus kuuluu 7. Sade: tuli sammuu heti, askeleet eivät kuulu ja huomaamisetäisyys on 9. Säätila näkyy ennen tehtävää.
-
-**5. Ympäristö aseena.** Lampun ampuminen sytyttää alla olevan ruudun (kohdan 23 tuli). Vesitornin tuhoaminen kaataa 5 ruudun alueella olevat, ja he menettävät 1 toiminnon. Karja-aidan rikkominen laukauksella päästää lauman juoksemaan suoraa linjaa.
-
-**6. Sanomalehti.** Tehtävän jälkeen kaupungissa on lehti, jonka otsikko syntyy tilastoista, esim. "BOB VIRTANEN RÄJÄYTTI SALUUNAN - ITSENSÄ MUKANA". Halpa toteuttaa, koska hautausmaa kerää samat tilastot. Lehdet jäävät hautakiven taakse luettaviksi.
-
-**7. Jengit reagoivat.** Kun pelaaja on tehnyt saman pomon sarjasta 5 tehtävää, jengi väijyttää hänet kerran matkalla toiseen tehtävään (3 pääkalloa, saa paeta ilman haittaa). Ohjaa vaihtelemaan sarjoja.
-
-**8. Aloituksen suoja.** Kymmenen ensimmäistä 1 pääkallon tehtävää ovat ironmanissa karkein kohta. Pelaajan ensimmäisissä kahdessa tehtävässä on vain yksi vihollinen kerrallaan hälytettynä (ryhmät hajallaan), jotta säännöt ehtii oppia.
-### Yön ideat, toinen erä (simulaatioiden pohjalta)
-Käyttäjä ei ole nähnyt näitä. Luvut ovat karkeasta mallista (ei liikettä eikä TNT:tä), joten vahvista ne pelin botilla tai pelaamalla.
-
-**11. Pistoolihaaran hienosäätö.** Täysillä perkeillä yhden vuoron todennäköisyys tappaa 100 HP:n vihollinen half coverista 6 ruudusta:
-
-| Hyökkäys | Nyt (Silmien väliin 5 tasoa) | 3 tasoa |
-|---|---|---|
-| Pistooli päähän 5x | 83 % | 69 % |
-| Revolveri päähän 3x | 62 % | 48 % |
-| Fanhammer, 3 ruutua / 6 ruutua | 69 % / 24 % | sama |
-| Kivääri päähän, paikallaan | 74 % | - |
-
-- Fanhammer on lähellä tasoissa, joten sitä ei tarvitse muuttaa. Avoimella pistooli tappaa käytännössä aina (100 %).
-- Ehdotus: pelaa ensin. Jos pistooli on liian vahva, Silmien väliin 5 -> 3 tasoa. 5x vaurio säilyy.
-
-**12. Vapaaehtoiset haasteet.** Tehtävässä voi olla yksi lisähaaste, josta saa +50 % rahaa (ei XP:tä): "Ei räjähteitä", "Kukaan ei saa hälyttää", "Vain lähitaistelua", "Enintään 10 vuoroa". Tekee samoista tehtävätyypeistä erilaisia ilman uusia kenttiä.
-
-### Pomojen tasapaino (karkea laskelma)
-Pomo yksin ilman jengiä, loppupelin hahmo 200 HP. Käyttäjä ei ole nähnyt tätä.
-- **Musta Jack on ylivoimaisesti vaarallisin:** kaksi Fanhammeria vuorossa tekee avoimella keskimäärin 179 ja half coveria vastaan 114 vauriota. Ehdotus: Jack käyttää Fanhammeria kerran vuorossa, ja toinen toiminto menee liikkeeseen tai lataukseen. Pelaajan Fanhammer ei muutu.
-### Raukeava lupa
-- Hautakiven klikkaus näyttää hahmon aseenkantoluvan, jossa on punainen leima "RAUENNUT".
-
-### Yö ja sumu
-- Ehdotus: yöllä näköetäisyys on 8 ruutua, mutta lyhtyjen valaisemat ruudut näkyvät kauempaa. Koskee myös vihollisia. Lampun rikkominen pimentää alueen.
-
-### Lisää tehtävätyyppejä
-- Hirttäjäiset: pelasta tuomittu ennen kuin määrätty vuoro tulee.
-- Junaryöstö: kenttä on pysähtynyt juna, vaunusta toiseen tai kattoa pitkin.
-- Sillan tai kaivoksen räjäytys: tuhoa merkityt tuet, jolloin rakenne romahtaa.
-- Väijytys: pelaaja sijoittuu ja asettaa TNT:t ennen kuin viholliset saapuvat.
-
 ## Hylätyt
 
+- Etsintäkuulutukset, Sanomalehti, Raukeava lupa, Aloituksen suoja, Silmien väliin 5 -> 3 tasoa ja Musta Jackin Fanhammerin raja: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Liikkeen peruminen, vihollisten huudahdukset ja tehtävät, jotka heikentävät pomoa: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Pomojen toinen vaihe (vetäytyminen ja tukikohdan muuttuminen puolessa HP:ssa): käyttäjä pitää pomot ennallaan.
 - Pomon haastaminen vasta seikkailussa kohtaamisen jälkeen: käyttäjän pitää nähdä pomotaistelut testausta varten.
