@@ -1388,6 +1388,8 @@ func _test_town() -> void:
 	var before: int = b.player.hp
 	await b.try_heal()
 	_check(b.player.hp == before + 35 and b.player.bandages == 0, "side parantaa 35 HP")
+	b._watchers = b._look_out()
+	_check(b.grid.routes_to(b.player.cell).keys().all(func(c: Vector3i) -> bool: return b._glimpsed(c) == b._in_sight(c)), "piirtäminen näkee samat ruudut kuin säännöt")
 	b.player.actions = 2
 	b._rig.focus(b.player.position, true)
 	b._refresh_player_view()
@@ -5142,7 +5144,8 @@ func _test_report() -> void:
 		for turn in 2:
 			b.end_turn()
 			if with:
-				await _wait(0.25)
+				for i in 3:   # ruutuina, koska vuoron kesto riippuu koneesta
+					await process_frame
 				_check(b.state == b.State.ENEMY, "vihollisen vuoro on kesken")
 				await press.call(KEY_F8)
 				var where: Array = b.enemies.map(func(e: Unit) -> Vector3: return e.position)

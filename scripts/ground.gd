@@ -5,6 +5,7 @@ extends Node3D
 const Voxels := preload("res://scripts/voxels.gd")
 const N := 8              # voxelia per ruutu pelialueella
 const CHUNK := 3          # ruutua per lohko
+const WIDE := 4         # näin monta lohkoa sivulla piirretään yhtenä tasona, kunnes räjähdys rikkoo jonkin niistä
 const MARGIN := 14        # taustan leveys ruutuina
 const MAX_CRATER := 3     # kuopan syvyys voxeleina
 
@@ -66,6 +67,7 @@ var _burnt: Dictionary = {}
 var _kinds: Dictionary = {}     # Vector2i (ruutu) -> Kind
 var _chunks: Dictionary = {}    # Vector2i -> MeshInstance3D
 var _planes: Dictionary = {}    # koko -> PlaneMesh
+var _wide: Dictionary = {}      # Vector2i (ison tason paikka) -> MeshInstance3D
 var _biome: Dictionary
 var _noise := FastNoiseLite.new()
 
@@ -94,13 +96,16 @@ func setup(size: Vector2i, kinds: Dictionary, biome: Dictionary) -> void:
 	material.set_shader_parameter("plank", FLOOR)
 	for x in ceili(float(size.x) / CHUNK):
 		for y in ceili(float(size.y) / CHUNK):
-			_add_plane(Vector2i(x, y), material)
+			var chunk := Vector2i(x, y)
+			_chunks[chunk] = _add_plane(chunk * CHUNK, CHUNK, material)
+			_chunks[chunk].visible = false
+			if chunk % WIDE == Vector2i.ZERO:
+				_wide[chunk / WIDE] = _add_plane(chunk * CHUNK, CHUNK * WIDE, material)
 	_build_canyon()
 
 
-func _add_plane(chunk: Vector2i, material: Material) -> void:
-	var from := chunk * CHUNK
-	var cells := (_size - from).min(Vector2i(CHUNK, CHUNK))
+func _add_plane(from: Vector2i, side: int, material: Material) -> MeshInstance3D:
+	var cells := (_size - from).min(Vector2i(side, side))
 	if not _planes.has(cells):
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(cells)
@@ -114,7 +119,7 @@ func _add_plane(chunk: Vector2i, material: Material) -> void:
 	node.position = Vector3(from.x + cells.x / 2.0, 0, from.y + cells.y / 2.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	_chunks[chunk] = node
+	return node
 
 
 func crater(center: Vector2i, radius: float) -> void:
@@ -135,7 +140,21 @@ func crater(center: Vector2i, radius: float) -> void:
 			if d < 1.0:
 				_heights[c] = maxi(-MAX_CRATER, mini(_heights.get(c, 0), -roundi((1.0 - d) * 4.5)))
 	for chunk: Vector2i in touched:
+		_split(chunk / WIDE)
 		_build_chunk(chunk)
+
+
+## Iso taso vaihtuu pieniksi lohkoiksi, joista räjähdys muuttaa vain omansa.
+func _split(wide: Vector2i) -> void:
+	if not _wide.has(wide):
+		return
+	_wide[wide].queue_free()
+	_wide.erase(wide)
+	for x in WIDE:
+		for y in WIDE:
+			var chunk := wide * WIDE + Vector2i(x, y)
+			if _chunks.has(chunk):
+				_chunks[chunk].visible = true
 
 
 ## Samat värit kuin varjostimessa.

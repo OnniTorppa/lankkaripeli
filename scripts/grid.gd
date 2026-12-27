@@ -73,7 +73,8 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 	var from := {}
 	var low := capped and not ignore_units
 	# Jono on lokeroitu hinnan mukaan puolen ruudun tarkkuudella, joten pienintä ei tarvitse etsiä.
-	var buckets := {0: [start]}
+	var buckets := {0: [start], "last": 0}
+	var free := {}   # ruutu -> mahtuuko siihen; samaa kysytään monesta suunnasta
 	var last := 0
 	var at := 0
 	while at <= last:
@@ -82,7 +83,6 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 			var here: float = cost[cur]
 			if ceili(here * 2.0) != at:
 				continue  # ruutuun löytyi jo halvempi reitti
-			var found: Array = []
 			if low and cur.z > 0:
 				for foot: Vector3i in ladders:
 					var top: Vector3i = ladders[foot]
@@ -102,31 +102,31 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 			var open: Array[bool] = []
 			for i in 4:
 				var next := cur + DIRS[i]
-				open.append(_passable(next, ignore_units))
-				if open[i]:
-					found.append([next, here + 1.0])
+				var fits: Variant = free.get(next)
+				if fits == null:
+					fits = _passable(next, ignore_units)
+					free[next] = fits
+				open.append(fits)
+				if fits:
+					_reach(next, here + 1.0, cur, budget, low, cost, from, buckets)
 				elif cur.z > 0 and not floors.has(next) and _passable(next + BELOW, ignore_units):
-					found.append([next + BELOW, here + drop])  # hyppy reunalta alas
+					_reach(next + BELOW, here + drop, cur, budget, low, cost, from, buckets)  # hyppy reunalta alas
 			for i in range(4, 8):
 				var d := DIRS[i]
 				# Kulman saa oikaista, mutta kahden vinottaisen esteen välistä ei mahdu.
-				if (open[0 if d.x > 0 else 1] or open[2 if d.y > 0 else 3]) and _passable(cur + d, ignore_units):
-					found.append([cur + d, here + diagonal])
+				if open[0 if d.x > 0 else 1] or open[2 if d.y > 0 else 3]:
+					var next := cur + d
+					if here + diagonal >= cost.get(next, INF):
+						continue
+					var fits: Variant = free.get(next)
+					if fits == null:
+						fits = _passable(next, ignore_units)
+						free[next] = fits
+					if fits:
+						_reach(next, here + diagonal, cur, budget, low, cost, from, buckets)
 			if climbs.has(cur) and _passable(climbs[cur], ignore_units):
-				found.append([climbs[cur], here + ladder])
-			for step: Array in found:
-				var next: Vector3i = step[0]
-				var c: float = step[1]
-				if low and next.z > 0:
-					continue
-				if c <= budget and c < cost.get(next, INF):
-					cost[next] = c
-					from[next] = cur
-					var slot := ceili(c * 2.0)
-					if not buckets.has(slot):
-						buckets[slot] = []
-					buckets[slot].append(next)
-					last = maxi(last, slot)
+				_reach(climbs[cur], here + ladder, cur, budget, low, cost, from, buckets)
+			last = maxi(last, buckets["last"])
 		at += 1
 	var jump := {}
 	if high_jumps and not low:
@@ -145,6 +145,20 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 					from[to] = cur
 					jump[to] = levels
 	return {"cost": cost, "from": from, "jump": jump}
+
+
+## Merkitsee ruudun, jos siihen löytyi entistä halvempi reitti.
+func _reach(next: Vector3i, c: float, cur: Vector3i, budget: float, low: bool, cost: Dictionary, from: Dictionary, buckets: Dictionary) -> void:
+	if c > budget or c >= cost.get(next, INF) or (low and next.z > 0):
+		return
+	cost[next] = c
+	from[next] = cur
+	var slot := ceili(c * 2.0)
+	if not buckets.has(slot):
+		buckets[slot] = []
+	buckets[slot].append(next)
+	if slot > buckets["last"]:
+		buckets["last"] = slot
 
 
 ## Reitti ilman lähtöruutua.

@@ -140,6 +140,7 @@ var _reach: Dictionary = {"cost": {}, "from": {}}
 var _roofs := 0       # 0 = piilota vain hahmojen päältä, 1 = näytä kaikki, 2 = piilota kaikki
 var _ladder_nodes: Dictionary = {}  # alapää -> malli
 var _roof_state: Array = []
+var _watchers: Array = []   # ks. _look_out
 var _exit_overlay := TileOverlay.new(0.96, 0.012)
 var _goal_label := Label3D.new()
 var _start := NO_CELL            # lähtöpaikka, josta tehtävästä poistutaan
@@ -942,11 +943,30 @@ func _in_sight(c: Vector3i) -> bool:
 	return EnemyAI.sees(player, player.cell, c) or friends.any(func(f: Unit) -> bool: return not f.captive and EnemyAI.sees(f, f.cell, c))
 
 
+## Pelaajan puolen katselijat: [ruutu, näköetäisyys, hahmo]. Näköetäisyyden laskenta on raskas,
+## joten piirtäminen laskee sen kerran ruudunpäivityksessä. Säännöt käyttävät aina funktiota _in_sight.
+func _look_out() -> Array:
+	var out: Array = []
+	for unit: Unit in [player] + friends:
+		if is_instance_valid(unit) and not unit.captive:
+			out.append([unit.cell, EnemyAI.sight(unit, unit.cell), unit])
+	return out
+
+
+func _glimpsed(c: Vector3i) -> bool:
+	var glow := EnemyAI.lit_view if EnemyAI.lit.has(c) else 0
+	for one: Array in _watchers:
+		if Combat.distance(one[0], c) <= maxi(one[1], glow):
+			return true
+	return false
+
+
 func _update_fog() -> void:
 	var eyes: Array = []
-	for unit: Unit in [player] + friends:
-		if is_instance_valid(unit) and not unit.captive and (unit.hp > 0 or unit == player):
-			eyes.append([unit.position, EnemyAI.sight(unit, unit.cell)])
+	_watchers = _look_out()
+	for one: Array in _watchers:
+		if one[2].hp > 0 or one[2] == player:
+			eyes.append([one[2].position, one[1]])
 	var lights: Array = []
 	if _night or _tunnel > 0:
 		for lamp in _scenery.lamps:
@@ -958,12 +978,12 @@ func _update_fog() -> void:
 	if _rainfall != null:
 		_rainfall.position = _rig.position + Vector3(0, 9.0 if _rainfall.direction == Vector3.DOWN else 2.5, 0)
 	for enemy in enemies:
-		enemy.visible = enemy.revealed or _in_sight(enemy.cell) or eyes.any(func(eye: Array) -> bool: return Vector2(enemy.position.x - eye[0].x, enemy.position.z - eye[0].z).length() < eye[1] + 0.5)
+		enemy.visible = enemy.revealed or _glimpsed(enemy.cell) or eyes.any(func(eye: Array) -> bool: return Vector2(enemy.position.x - eye[0].x, enemy.position.z - eye[0].z).length() < eye[1] + 0.5)
 	for body in _corpses:
-		if not body["node"].visible and _in_sight(body["cell"]):
+		if not body["node"].visible and _glimpsed(body["cell"]):
 			body["node"].show()
 	if _prisoner != null and _prisoner.captive:
-		_prisoner.visible = _in_sight(_prisoner.cell)
+		_prisoner.visible = _glimpsed(_prisoner.cell)
 
 
 func _spot() -> void:
@@ -5073,12 +5093,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _enemy_under_mouse() -> Unit:
+	if _watchers.is_empty():
+		_watchers = _look_out()
 	var origin := _rig.camera.project_ray_origin(_mouse)
 	var direction := _rig.camera.project_ray_normal(_mouse)
 	var best: Unit = null
 	var best_distance := INF
 	for enemy in enemies:
-		if not _seen(enemy):
+		if not (enemy.side == 0 or enemy.revealed or _glimpsed(enemy.cell)):
 			continue
 		var point: Variant = AABB(enemy.position - Vector3(0.45, 0, 0.45), Vector3(0.9, 1.8, 0.9)).intersects_ray(origin, direction)
 		if point != null and origin.distance_to(point) < best_distance:

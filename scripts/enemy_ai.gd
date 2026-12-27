@@ -67,10 +67,12 @@ static func is_retreating(unit: Unit) -> bool:
 
 
 ## Kuinka hyvä laukaus ruudusta c on, 0..1. Nolla = ei kannata ampua.
-static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i) -> float:
-	var target: Unit = grid.units.get(player)
-	var defence := {} if target == null else target.defence_from(unit)
-	var stats := unit.stats(unit.weapons[0])
+## ready = aim_data(...), kun samaa kohdetta punnitaan monesta ruudusta: lukemat eivät riipu ruudusta.
+static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i, ready: Array = []) -> float:
+	if ready.is_empty():
+		ready = aim_data(grid, unit, player)
+	var stats: Dictionary = ready[0]
+	var defence: Dictionary = ready[1]
 	if Rules.weapon(unit.weapons[0]).has("cone_deg"):
 		if not Combat.in_cone(grid, c, player, player, stats):
 			return 0.0
@@ -79,6 +81,12 @@ static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i) ->
 	if Combat.distance(c, player) > maxi(reach, lit_view if lit.has(player) else 0) or not Combat.can_see(grid, c, player):
 		return 0.0
 	return Combat.hit_info(grid, c, player, false, stats.merged(defence))["chance"]
+
+
+## Ampujan lukemat ja kohteen puolustus.
+static func aim_data(grid: Grid, unit: Unit, player: Vector3i) -> Array:
+	var target: Unit = grid.units.get(player)
+	return [unit.stats(unit.weapons[0]), {} if target == null else target.defence_from(unit)]
 
 
 ## Kuinka vaarallinen ruutu on, jos pelaaja ampuu sinne nykyiseltä paikaltaan.
@@ -185,9 +193,10 @@ static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictiona
 	var careful: bool = mind.get("careful", false) and not rush and not retreating
 	var best := unit.cell
 	var best_score := -INF
+	var ready := aim_data(grid, unit, player)
 	for c: Vector3i in reach["cost"]:
 		var score: float = -0.5 * reach["cost"][c]
-		var shot := shot_value(grid, unit, c, player)
+		var shot := shot_value(grid, unit, c, player, ready)
 		var distance := Combat.plan(c - player).length()
 		if shot > 0.0:
 			score += (30.0 + 100.0 * shot) * (1.0 - 0.6 * scared)
