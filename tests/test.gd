@@ -4104,6 +4104,11 @@ func _test_prologue() -> void:
 	last_button.pressed.emit()
 	await _wait(1.0)
 	_check(current_scene.scene_file_path.ends_with("town.tscn") and current_scene._player.display_name == "Aino Salo" and Campaign.state["ironman"], "loppunappi vie omalla hahmolla kaupunkiin")
+	# Vika 28: prologin asetukset eivät jää päälle seikkailun tehtäviin
+	_check(Battle.practice.get("plain", false), "prologin asetukset ovat yhä muistissa")
+	b = await _mission("kill", 4, {"seed": 4242, "named": true})
+	_check(b._named != null and not b._named_foe.is_empty() and b.enemies.any(func(e: Unit) -> bool: return not e.perks.is_empty()) and not b.enemies.all(func(e: Unit) -> bool: return e.alert), "prologin jälkeen vihollisilla on perkit eivätkä ne ole valmiiksi hälytettyjä")
+	Battle.mission = {}
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
 	Campaign.draft = hero
 	# Kesken jäänyt prologi: hahmo on valmiina, kun aloittaa uudelleen
@@ -4228,6 +4233,29 @@ func _test_train() -> void:
 	_check(b.state == b.State.OVER and b.player.hp > 0 and b._fail_title == "Putosit junasta", "putoaminen epäonnistaa tehtävän, hahmo jää henkiin")
 	await _wait(0.6)
 	await _shot("155_putosit")
+
+	# Vika 29: katolta pääsee lähtöpaikalle, vaikka tikkaiden viereinen kytkin irtoaa
+	b = await _open_battle("train", "train", 54797, {"difficulty": 1})
+	_place(b, b.player, Vector3i(44, 9, 1))
+	b._detach(42)
+	_check(b.grid.flood(Vector3i(45, 8, 1), INF, true)["cost"].has(b._start), "katolta pääsee alas etummaisen kytkimen irrottua")
+	for enemy: Unit in b.enemies:
+		_place(b, enemy, b.grid.nearest_free(Vector3i(54, 7, 0)))
+	b.player.actions = 2
+	b._enter_player_state()
+	b._rig._yaw = deg_to_rad(-60.0)
+	b._rig.focus(Vector3(43, 0, 9), true)
+	b._rig._distance = 11.0
+	Engine.time_scale = 1.0
+	b.try_move(b._start)
+	await _until(func() -> bool: return b.player.position.x < 43.0 and b.player.position.y < 1.6)
+	_check(absf(b.player.position.z - 9.5) < 0.1 and b.player.position.x < 43.0, "tikkaita kiivetään vaunun päädyssä, ei katon läpi: %s" % b.player.position)
+	await _shot("156_tikkaat")
+	Engine.time_scale = 4.0
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(b.player.cell == b._start, "pelaaja kiipeää alas päädyn tikkaita: %s" % b.player.cell)
+	await _wait(0.5)
+	await _shot("157_alhaalla")
 
 	# Koko ryöstö: kaappi auki, saalis ja paluu perään
 	b = await _open_battle("train", "train", 12, {"difficulty": 3, "setting": "normal", "named": true})

@@ -848,6 +848,15 @@ Käyttäjän päätös 27.12.2026.
   - Uudessa seikkailussa hahmojen tappajat säilyvät, ja tason 0 bosseja täydennetään heti kolmeen.
   - Vanha tallennus saa kolme bossia, kun se avataan.
 
+### 82. Vikaraporttinappi
+- Yksi näppäin tallentaa pelin tilanteen, kun pelaaja näkee jotain outoa. Testaaja toistaa vian sen avulla (käyttäjä hyväksyi 27.12.2026).
+- Oletuksia:
+  - Näppäin on F8, ja se toimii taistelussa, kaupungissa, kartalla, valikoissa ja vihollisten vuorolla. Se ei kuluta mitään eikä muuta pelin tilaa tai arvontoja.
+  - Kuva otetaan ennen kuin mitään ikkunaa näytetään. Sen jälkeen voi kirjoittaa lyhyen kuvauksen tai jättää sen tyhjäksi. Enter tallentaa, Esc peruu.
+  - Raportti on oma kansionsa `user://viat/<aika>/`: kuva, kuvaus, pelin versio, kentän siemen ja tyyppi, tehtävän tai harjoituksen valinnat, seikkailun tallennus, vuoro, kaikkien hahmojen paikka, HP, toiminnot, aseet, luodit, perkit ja vammat sekä taistelun viimeiset 30 tapahtumaa ja virheilmoitusta.
+  - Vain omalle koneelle, mitään ei lähetetä verkkoon. Lopuksi peli näyttää "Vika tallennettu" ja kansion sijainnin.
+  - Näppäin mainitaan ohjeissa ja valikossa. Raportit eivät poistu itsestään.
+
 ## Harkinnassa
 
 Ei avoimia ideoita.
@@ -888,3 +897,4 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - Rinnan koon valinta hahmon luonnissa (kohta 74): käyttäjä poisti sen turhana 27.12.2026.
 - **Eliitin tappo kahtena tappona:** käyttäjä hylkäsi 27.12.2026. Tappolaskuri laskee sieluja, eikä eliitillä ole niitä enempää kuin muilla.
 - **Bossien kymmenen valmista erikoisasua** (hautausurakoitsija, rautakäsi, korppi jne.): käyttäjä korvasi ne 27.12.2026 vihollisen omalla ulkonäöllä ja komeammalla asulla.
+- **Salainen testitila** (huijausvalikko kesken pelin): hylättiin 27.12.2026, koska testaaja ohjaa peliä jo suoraan koodilla. Tilalle tuli vikaraporttinappi (kohta 82).

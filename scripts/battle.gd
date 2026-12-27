@@ -364,7 +364,7 @@ func _build_map(map: Dictionary) -> void:
 
 ## Perkit, varusteet ja vammat pelaajalle, vaikeustaso vihollisille.
 func _prepare_units(difficulty: int) -> void:
-	if map_kind != "test" and practice.get("plain", false) == false:
+	if map_kind != "test" and not (mission.is_empty() and practice.get("plain", false)):
 		var luck := RandomNumberGenerator.new()
 		luck.seed = hash([map_seed, map_kind])
 		var setting: String = practice.get("setting", "normal") if mission.is_empty() else Campaign.state.get("setting", "normal")
@@ -945,7 +945,7 @@ func _stop_at_wire(unit: Unit, path: Array[Vector3i]) -> Array[Vector3i]:
 
 func _stroll(unit: Unit, path: Array[Vector3i], walking: Array) -> void:
 	walking[0] += 1
-	await unit.walk(path, grid.ladders)
+	await unit.walk(path, grid.ladders, grid.hung)
 	walking[0] -= 1
 
 
@@ -2678,8 +2678,16 @@ func _detach(x: int) -> void:
 				list.erase(c)
 	for foot: Vector3i in grid.ladders.keys():
 		if foot.x <= x:
+			var top: Vector3i = grid.ladders[foot]
+			var door := Vector3i(x + 1, _map["train"]["mid"], 0)
 			grid.ladders.erase(foot)
-			_ladder_nodes[foot].reparent(gone)
+			if top.x > x and grid.standable(door):
+				grid.ladders[door] = top   # jäljelle jäävän vaunun päädyssä: niille noustaan nyt ovelta
+				grid.hung[door] = foot
+				_ladder_nodes[door] = _ladder_nodes[foot]
+			else:
+				_ladder_nodes[foot].reparent(gone)
+			_ladder_nodes.erase(foot)
 	for c: Vector2i in grid.deck.keys():
 		if c.x <= x:
 			grid.deck.erase(c)
@@ -3216,7 +3224,7 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 	if fires.is_empty() and tnt_list.all(func(tnt: Dictionary) -> bool: return not tnt["wire"]) and _foes(unit).all(func(foe: Unit) -> bool: return foe.watch.is_empty()):
 		grid.units.erase(unit.cell)
 		grid.units[path[-1]] = unit
-		await unit.walk(path, grid.ladders)
+		await unit.walk(path, grid.ladders, grid.hung)
 		return
 	# Joku vartioi: jokaisen askeleen jälkeen katsotaan, ampuuko hän.
 	var burned := false
@@ -3224,7 +3232,7 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 		var step: Array[Vector3i] = [next]
 		grid.units.erase(unit.cell)
 		grid.units[next] = unit
-		await unit.walk(step, grid.ladders)
+		await unit.walk(step, grid.ladders, grid.hung)
 		if not burned and fires.any(func(fire: Dictionary) -> bool: return next in fire["cells"]):
 			burned = true
 			_blame(null, "fire")

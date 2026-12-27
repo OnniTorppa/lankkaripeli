@@ -756,15 +756,15 @@ func face(target: Vector3i) -> void:
 
 # --- Liikkuminen ---
 
-## ladders: tikkaiden alapää -> yläpää.
-func walk(path: Array[Vector3i], ladders: Dictionary = {}) -> void:
+## ladders: tikkaiden alapää -> yläpää. hung: alapää -> ruutu, jossa tikkaat riippuvat.
+func walk(path: Array[Vector3i], ladders: Dictionary = {}, hung: Dictionary = {}) -> void:
 	moved = true
 	for next in path:
 		var from := cell
 		if next.z > from.z:
-			await _climb(from, next, true)
+			await _climb(from, next, true, hung.get(from, from))
 		elif next.z < from.z and ladders.get(next) == from:
-			await _climb(next, from, false)
+			await _climb(next, from, false, hung.get(next, next))
 		elif next.z < from.z:
 			await _jump(next)
 		else:
@@ -789,20 +789,26 @@ func _stride(t: float) -> void:
 
 ## Tikkaat kiivetään pystysuoraan ruudun keskellä kasvot seinään päin,
 ## ja katon reunan yli astutaan vasta sen yläpuolella. Alas tullaan samaa reittiä.
-func _climb(foot: Vector3i, top: Vector3i, up: bool) -> void:
+func _climb(foot: Vector3i, top: Vector3i, up: bool, side: Vector3i) -> void:
 	var gun := _held
 	var levels := top.z - foot.z
 	cell = foot
 	await draw("")
+	cell = side
 	face(top)
-	var bottom := cell_to_world(foot)
+	cell = foot
+	var bottom := cell_to_world(side)
 	var ledge := Vector3(bottom.x, cell_to_world(top).y, bottom.z)
 	if up:
+		if side != foot:
+			await _hop(position, bottom)
 		await _climb_to(bottom, ledge, levels)
 		await _hop(ledge, cell_to_world(top))
 	else:
 		await _hop(cell_to_world(top), ledge)
 		await _climb_to(ledge, bottom, levels)
+		if side != foot:
+			await _hop(bottom, cell_to_world(foot))
 	cell = top if up else foot
 	_left.rotation.x = 0.0
 	_right.rotation.x = 0.0

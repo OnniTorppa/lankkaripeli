@@ -15,6 +15,7 @@ var size: Vector2i
 var props: Dictionary = {}   # ruutu -> Prop
 var floors: Dictionary = {}  # ruutu (kerros 1+) -> Prop, jonka päällä seistään
 var ladders: Dictionary = {} # alapää -> yläpää
+var hung: Dictionary = {}    # alapää -> ruutu, jossa tikkaat riippuvat, jos ne eivät ole alapään kohdalla
 var units: Dictionary = {}   # ruutu -> hahmo
 var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei anna suojaa
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
