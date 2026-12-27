@@ -455,7 +455,7 @@ func _join_pals() -> void:
 	for pal: Dictionary in (practice.get("pals", []) if mission.is_empty() else Campaign.state["pals"]):
 		var woman: bool = pal["person"]["woman"]
 		var look := Looks.model({"woman": woman, "look": Looks.roll_seed(int(pal["seed"]), woman)})
-		Pals.prepare(_add_friend("companion", grid.nearest_free(player.cell), look), pal, Voxels.guns())
+		Pals.prepare(_add_friend("companion", _pal_spot(), look), pal, Voxels.guns())
 
 
 ## Vihollisen valmis ansalanka ryhmän lähellä. Pelaaja huomaa sen vasta läheltä.
@@ -645,11 +645,11 @@ func _prepare_goal(map: Dictionary) -> void:
 			_wanted.heal(0)
 			_target = NO_CELL
 		"defend":
-			_ward = _add_friend(goal["ward"], grid.nearest_free(player.cell))
+			_ward = _add_friend(goal["ward"], _pal_spot())
 			_wake_all()
 		"faction":
 			for i in rng.randi_range(int(Rules.section("missions")["allies"][0]), int(Rules.section("missions")["allies"][1])):
-				_add_friend(goal["ally"], grid.nearest_free(player.cell))
+				_add_friend(goal["ally"], _pal_spot())
 			_wake_all()
 	if _target != NO_CELL:
 		_goal_label.text = goal["label"]
@@ -981,7 +981,8 @@ func _noise(at: Vector3i, reach: int, who: Unit = null) -> void:
 	_news += 1
 	var heard := {player: {"cell": at, "news": _news}}
 	if who != null:
-		heard = {who: {"cell": at, "news": _news}} if who.side == 0 else who.known
+		_forget_dead(who)
+		heard = {who: {"cell": at, "news": _news}} if who.side == 0 else who.known.duplicate()
 	for enemy in enemies:
 		if Combat.distance(enemy.cell, at) > reach:
 			continue
@@ -1044,8 +1045,19 @@ func _track(unit: Unit, path: Array[Vector3i]) -> void:
 				_learn(enemy, {unit: {"cell": c, "news": _news}})
 
 
+## Kuolleet ja kentältä poistuneet pois muistista. Viimeisen paikalta alkaa etsintä.
+func _forget_dead(unit: Unit) -> void:
+	var foes := _foes(unit)
+	for foe: Variant in unit.known.keys():
+		if not is_instance_valid(foe) or foe.hp <= 0 or not foe in foes:
+			unit.search_at = unit.known[foe]["cell"]
+			unit.hunt_goal = unit.search_at
+			unit.known.erase(foe)
+
+
 ## Vihollinen katsoo ympärilleen: näkyvät muistiin, tyhjäksi todetut paikat pois.
 func _look(unit: Unit) -> void:
+	_forget_dead(unit)
 	var foes := _foes(unit).filter(func(f: Unit) -> bool: return f.hp > 0)
 	if not unit.informed:
 		_news += 1
@@ -1197,10 +1209,41 @@ func _say(unit: Unit, text: String, words := "", color := Color.WHITE) -> void:
 func _run_friend(friend: Unit) -> void:
 	if friend.captive or friend.data.get("thing", false):
 		return
-	if not friend.weapons.is_empty() and not _is_quiet() and _pick_target(friend) != null:
+	if _boxed_in():
+		await _follow(friend)
+	elif not friend.weapons.is_empty() and not _is_quiet() and _pick_target(friend) != null:
 		await _run_unit(friend)
 	else:
 		await _follow(friend)
+
+
+## Ovatko toverit tukkineet pelaajan tien. mover = toveri, joka kuvitellaan ruutuun at.
+func _boxed_in(mover: Unit = null, at := NO_CELL) -> bool:
+	var units := grid.units
+	var budget := player.move_range * 2.0
+	grid.units = units.duplicate()
+	for friend in friends:
+		grid.units.erase(friend.cell)
+	var room: int = grid.flood(player.cell, budget)["cost"].size()
+	for friend in friends:
+		if friend != mover:
+			grid.units[friend.cell] = friend
+	if at != NO_CELL:
+		grid.units[at] = player   # ruutu on varattu, kuka tahansa kelpaa
+	var left: int = grid.flood(player.cell, budget)["cost"].size()
+	grid.units = units
+	return left < 8 and left * 2 < room
+
+
+## Toverin aloitusruutu: lähin vapaa, joka ei tuki pelaajan tietä.
+func _pal_spot() -> Vector3i:
+	var routes := grid.routes_to(player.cell)
+	var spots: Array = routes.keys().filter(func(c: Vector3i) -> bool: return routes[c] <= 6.0 and c != player.cell and c.z == player.cell.z and grid.is_free(c))
+	spots.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return routes[a] < routes[b])
+	for c: Vector3i in spots:
+		if not _boxed_in(null, c):
+			return c
+	return grid.nearest_free(player.cell)
 
 
 func _follow(friend: Unit) -> void:
@@ -1211,13 +1254,16 @@ func _follow(friend: Unit) -> void:
 		friend.actions -= 1
 	var danger := _danger_for(friend)
 	var routes := grid.routes_to(player.cell)
-	if routes.get(friend.cell, 99.0) <= 2.0 and not danger.has(friend.cell):
+	var boxed := _boxed_in()
+	if routes.get(friend.cell, 99.0) <= 2.0 and not danger.has(friend.cell) and not boxed:
 		return
 	var reach := grid.flood(friend.cell, friend.move_range * friend.actions * _pace())
 	var best := friend.cell
 	var best_score := INF
 	for c: Vector3i in reach["cost"]:
 		var score: float = absf(routes.get(c, 99.0) - 1.5) + 0.02 * reach["cost"][c] + (100.0 if danger.has(c) else 0.0) + (2.0 if c.z == 0 and _is_exit(c) and not _looted else 0.0)
+		if boxed and _boxed_in(friend, c):
+			score = 60.0 - minf(routes.get(c, 0.0), 40.0) + (100.0 if danger.has(c) else 0.0)   # tie yhä tukossa: niin kauas kuin pääsee
 		if score < best_score:
 			best = c
 			best_score = score
@@ -2705,6 +2751,7 @@ func _run_to_bell(unit: Unit) -> void:
 	_wake_all()
 	for enemy in enemies:
 		enemy.search = 0
+		_forget_dead(unit)
 		if enemy != unit and not unit.known.is_empty():
 			_learn(enemy, unit.known)
 	await _pause(0.8)
@@ -4180,7 +4227,9 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 		if unit.side == 1:
 			var hitter: Unit = _attacker if _attacker != null and is_instance_valid(_attacker) and _attacker.side == 0 else null
 			if not unit.alert:
-				_raise_alarm(unit, {} if hitter == null else _news_of([hitter]))
+				# Ilman ampujaa (putoaminen, tuli) hän alkaa etsiä omalta paikaltaan.
+				_news += 1
+				_raise_alarm(unit, {player: {"cell": unit.cell, "news": _news}} if hitter == null else _news_of([hitter]))
 			elif hitter != null:
 				_learn(unit, _news_of([hitter]))   # osuma kertoo, mistä ammuttiin
 		var injury := Rules.section("injury")

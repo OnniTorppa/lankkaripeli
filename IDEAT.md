@@ -1224,6 +1224,26 @@ Käyttäjän päätös 27.12.2026.
   - Palkkio ei muutu. Lisävihollisista saa tappoja ja loottia kuten muistakin.
   - Vihollisten vuoron kesto ja ruudunpäivitys mitataan 17 vihollisella. Vihollisen vuoro, jota pelaaja ei näe, kulkee ilman taukoja.
 
+### 113. Kieleksi voi valita englannin
+- Pelin kielen voi vaihtaa suomen ja englannin välillä (käyttäjän pyyntö 28.12.2026).
+- Laajuus laskettuna versiosta 20: noin 920 tekstiä koodissa ja 430 `rules.json`-tiedostossa, yhteensä noin 4 500 sanaa. Noin 260 tekstissä on muuttuvia osia (%s, %d).
+- Oletuksia:
+  - Valinta "Kieli: Suomi / English" on päävalikossa ja muistikirjan Asetukset-sivulla. Se tallentuu asetuksiin ja vaihtuu heti ilman uudelleenkäynnistystä, taistelussa viimeistään seuraavasta tekstistä. Oletuskieli on suomi.
+  - Koko peli käännetään: valikot, kaupat, perkit, tehtävät, tietosivu, taisteluloki, vihjeet, hautakivet, etsintäkuulutukset, aseenkantolupa ja vikaraportti.
+  - Suomi on lähdekieli. Käännökset ovat yhdessä tiedostossa `data/en.json` (suomenkielinen teksti -> englanti). Puuttuva käännös näkyy suomeksi eikä kaada peliä.
+  - Muuttuvien osien järjestys voi olla englannissa eri, joten ne nimetään ({name}, {count}) niissä teksteissä, joissa järjestys vaihtuu. Yksikkö ja monikko (1 turn / 2 turns) huomioidaan.
+  - Tallennuksiin kirjoitetaan tunnukset, ei käännettyjä tekstejä, joten sama seikkailu toimii kummallakin kielellä. Vanhat tallennukset aukeavat.
+  - Pelaajan itse kirjoittama nimi ei muutu. Bossien ja hahmojen nimet pysyvät samoina, mutta lempinimet ja paikannimet käännetään.
+  - Sävy on villi länsi, mutta selkeä: HP, XP, half cover, full cover, headshot, Overwatch ja TNT sellaisinaan.
+- Testit: uusi testi kaatuu, jos tekstiltä puuttuu käännös tai muuttuvat osat eivät täsmää. Kuvakaappaukset englanniksi kaikista ikkunoista, koska tekstien pituus muuttuu. Testit ja botti ajetaan yhä suomeksi.
+- **Aikataulu (käyttäjän päätös 28.12.2026):**
+  - Nyt tehdään yksi versio, jossa koko peli on käännetty ja englannin voi valita.
+  - Sitä seuraavissa versioissa kielivalinta on pois päältä, kunnes käyttäjä sanoo toisin. Peli on silloin aina suomeksi, vaikka asetuksiin olisi tallentunut englanti.
+  - Tehdyt käännökset säilytetään, jotta työtä ei tarvitse tehdä uudelleen. Uusia tekstejä ei käännetä sillä välin.
+  - Kun käyttäjä pyytää englannin takaisin, käännetään vain uudet ja muuttuneet tekstit.
+- Oletuksia aikatauluun: valinta piilotetaan yhdellä kytkimellä (`rules.json`, esim. `languages`). Puuttuvien käännösten testi kaataa testisarjan vain, kun kytkin on päällä, muuten se vain listaa puuttuvat. Koodin uudet tekstit kirjoitetaan silti käännettävään muotoon. Englanninkielinen paketti jää GitHubiin omalla tunnuksellaan.
+- Järjestys: seuraava versio version 21 jälkeen.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

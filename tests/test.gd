@@ -2821,6 +2821,42 @@ func _test_smart() -> void:
 	ai["smart"].merge(smart, true)
 	b.practice = {}
 
+	# Vika 39: muistissa ollut toveri kuolee, etsintä alkaa hänen paikaltaan
+	walls.call(row.call(9, 0, 12))
+	setup.call("bandit", Vector3i(8, 14, 0), Vector3i(3, 6, 0), "easy", smart.keys())
+	var lost: Unit = b._add_friend("farmer", Vector3i(13, 14, 0))
+	a.informed = true
+	a.known = {lost: {"cell": lost.cell, "news": 1}}
+	b.friends.erase(lost)
+	g.units.erase(lost.cell)
+	lost.free()
+	b._look(a)
+	_check(a.known.is_empty() and a.hunt_goal == Vector3i(13, 14, 0), "kuollut toveri unohtuu: %s" % a.hunt_goal)
+	await b._run_unit(a)
+	_check(Combat.distance(a.cell, Vector3i(13, 14, 0)) < 5, "etsii toverin paikalta: %s" % a.cell)
+
+	# Vika 40: toverit väistävät umpikujan suulta
+	var tunnel: Array = [Vector3i(1, 6, 0)] + row.call(5, 1, 9) + row.call(7, 1, 9)
+	walls.call(tunnel)
+	_place(b, p, Vector3i(2, 6, 0))
+	_place(b, a, Vector3i(14, 19, 0))
+	a.alert = false
+	_check(not b._boxed_in(), "tyhjä käytävä ei ole tukossa")
+	var pals: Array = [3, 4].map(func(x: int) -> Unit: return b._add_friend("farmer", Vector3i(x, 6, 0)))
+	_check(b._boxed_in(), "toverit tukkivat käytävän")
+	var rounds := 0
+	while b._boxed_in() and rounds < 6:
+		rounds += 1
+		for one: Unit in pals:
+			await b._run_friend(one)
+	_check(rounds > 0 and rounds <= 3, "tie aukeaa %d vuorossa: %s" % [rounds, pals.map(func(f: Unit) -> Vector3i: return f.cell)])
+	for one: Unit in pals:
+		b.friends.erase(one)
+		g.units.erase(one.cell)
+		one.queue_free()
+	var spot: Vector3i = b._pal_spot()
+	_check(not b._boxed_in(null, spot), "aloituspaikka ei tuki tietä: %s" % spot)
+
 
 func _test_graves() -> void:
 	Engine.time_scale = 3.0
@@ -5849,7 +5885,8 @@ func _test_slots() -> void:
 	_check(await b.try_attack(spot) and b.player.tnt == 1 and b.weapon == "", "TNT ei jää valituksi heiton jälkeen")
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
 	b._finish("win")
-	_check(Campaign.state["knives"].size() == 2 and int(Campaign.state["knives"][0]["tier"]) == 1, "puukot säilyvät parannuksineen")
+	var kept: Array = Campaign.state["knives"]   # palkintona voi tulla kolmas
+	_check(kept.size() >= 2 and int(kept[0]["tier"]) == 1 and int(kept[0]["mods"].get("hook", 0)) == 2 and int(kept[1]["tier"]) == 0, "puukot säilyvät parannuksineen: %s" % [kept])
 	var old := Campaign.memory_of({"arms": {"one": "revolver", "two": "", "melee": "axe"}, "knives": [Campaign.new_knife()]})
 	Battle.mission = {}
 	Battle.map_kind = ""   # edellinen tehtävä voi olla juna, joka vaatii oman tehtävänsä
