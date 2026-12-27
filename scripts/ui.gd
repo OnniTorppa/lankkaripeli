@@ -5,6 +5,7 @@ const INK := Color("20140c")
 const PAPER := Color("ffeccc")
 const GOLD := Color("ffc861")
 const FADED := Color("a8957a")
+const SHORT := Color("ff5a46")   # raha ei riitä
 
 
 static func label(text: String, size := 20, color := PAPER, wrap := 0.0) -> Label:
@@ -46,8 +47,34 @@ static func box(color: Color, border: Color, width: int, margin: int) -> StyleBo
 	return out
 
 
-## Keskellä oleva puupaneeli. Palauttaa [paneeli, sisältölaatikko].
-static func panel(root: Control, title: String, width: float) -> Array:
+## Punainen raksi ikkunan oikeaan yläkulmaan.
+class Cross extends Button:
+	const SHAPE: Array[String] = ["##.....##", "###...###", ".###.###.", "..#####..", "...###...", "..#####..", ".###.###.", "###...###", "##.....##"]
+	const DOT := 3.0
+
+	func _init(action: Callable) -> void:
+		custom_minimum_size = Vector2(44, 44)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for look: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			add_theme_stylebox_override(look, StyleBoxEmpty.new())
+		pressed.connect(action)
+
+	func _draw() -> void:
+		var from := ((size - Vector2.ONE * SHAPE.size() * DOT) / 2.0).round()
+		for pass_number in 2:   # ensin tumma reuna, sitten raksi
+			for y in SHAPE.size():
+				for x in SHAPE.size():
+					if SHAPE[y][x] == "#":
+						var at := Rect2(from + Vector2(x, y) * DOT, Vector2.ONE * DOT)
+						if pass_number == 0:
+							draw_rect(at.grow(DOT), INK)
+						else:
+							draw_rect(at, Color("ff6a5a") if is_hovered() else (Color("d8342c") if y < 5 else Color("b0241f")))
+
+
+## Keskellä oleva puupaneeli. Palauttaa [paneeli, sisältölaatikko]. shut = mitä kulman raksi tekee, ilman sitä raksia ei ole.
+static func panel(root: Control, title: String, width: float, shut := Callable()) -> Array:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -59,7 +86,12 @@ static func panel(root: Control, title: String, width: float) -> Array:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
 	frame.add_child(content)
-	content.add_child(label(title, 32, GOLD))
+	var head := label(title, 32, GOLD)
+	if shut.is_valid():
+		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content.add_child(row([head, Cross.new(shut)]))
+	else:
+		content.add_child(head)
 	return [center, content]
 
 
@@ -94,6 +126,18 @@ static func row(parts: Array, gap := 14) -> HBoxContainer:
 	for part: Control in parts:
 		out.add_child(part)
 	return out
+
+
+## Hinta omassa kohdassaan ja ostonappi. Hinta näkyy aina, myös kun ostaa ei voi. why = muu este kuin raha.
+static func deal(price: int, money: int, text: String, action: Callable, why := "", size := 20) -> HBoxContainer:
+	var tag := label("%d $" % price, size, GOLD if money >= price else SHORT)
+	tag.name = "hinta"
+	tag.custom_minimum_size.x = size * 3.4
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var buy := button(why if why != "" else (text if money >= price else "Ei varaa"), action, why == "" and money >= price, size)
+	buy.custom_minimum_size.x = size * 6.0
+	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return row([tag, buy], 10)
 
 
 ## Teksti vasemmalla ja nappi oikealla.

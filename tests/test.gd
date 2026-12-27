@@ -16,6 +16,7 @@ const Notebook := preload("res://scripts/notebook.gd")
 const Facts := preload("res://scripts/facts.gd")
 const Sundial := preload("res://scripts/sundial.gd")
 const Foes := preload("res://scripts/foes.gd")
+const Ui := preload("res://scripts/ui.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Daily := preload("res://scripts/daily.gd")
 const Looks := preload("res://scripts/looks.gd")
@@ -88,6 +89,7 @@ func _run() -> void:
 		"plots": await _test_plots()
 		"prologue": await _test_prologue()
 		"home": await _test_home()
+		"cross": await _test_crosses()
 		"train": await _test_train()
 		"daily": await _test_daily()
 		"fixes": await _test_fixes()
@@ -827,7 +829,7 @@ func _test_cart(town: Node) -> void:
 	_check(s["money"] == 1000 - price and s["bandages"] == 2 and s["stock"]["bandages"] == 0 and gear in s["gear"] and cart.lines.is_empty(), "kaikki maksetaan kerralla: %d $" % price)
 	s["money"] = Campaign.cost(Rules.section("shop")["cloth"]["price"]) - 1
 	s["cloth"] = 0
-	_check(cart.why_not("item", "cloth") == "Ei rahaa", "rahat eivät riitä")
+	_check(cart.why_not("item", "cloth") == "Ei varaa", "rahat eivät riitä")
 	# Asekaupan kaksi hyllyasetta: paikat eivät sekoitu
 	s["money"] = 100000
 	s["guns"]["guns"] = ["rifle~1~hit=1", "revolver", "rifle~1~hit=1"]
@@ -856,6 +858,125 @@ func _test_cart(town: Node) -> void:
 	_check(town._carts.is_empty(), "sulkeminen tyhjentää kärryn")
 	Campaign.state = kept
 	town._refresh()
+
+
+## Kohta 101: jokaisen ikkunan kulmassa on raksi, ja oikea klikkaus siihen sulkee ikkunan.
+func _cross_of(node: Node) -> Array:
+	return node.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x is Ui.Cross and not x.is_queued_for_deletion() and x.is_visible_in_tree())
+
+
+func _press_cross(node: Node, what: String, gone: Callable) -> void:
+	await _wait(0.3)
+	var found := _cross_of(node)
+	_check(not found.is_empty(), "raksi on ikkunassa: %s" % what)
+	if found.is_empty():
+		return
+	var cross: Button = found[-1]
+	var area := cross.get_global_rect()
+	_check(cross.get_viewport_rect().encloses(area) and area.size.x >= 40.0 and area.size.y >= 40.0, "raksi mahtuu ruudulle: %s %s" % [what, area])
+	_check(not node.find_children("*", "Button", true, false).any(func(x: Button) -> bool: return x.text in ["Sulje", "Takaisin kaupunkiin"]), "ei turhaa sulkunappia: %s" % what)
+	await _shot("101_" + what)
+	_mouse = root.get_final_transform() * area.get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = _mouse
+	Input.parse_input_event(motion)
+	await process_frame
+	_click()
+	await _until(gone)
+	_check(gone.call(), "raksi sulkee: %s" % what)
+
+
+func _test_crosses() -> void:
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.6)
+	var menu: Node = current_scene
+	_check(_cross_of(menu).is_empty(), "päävalikossa ei ole raksia")
+	for id: String in ["choose_mode", "choose_daily", "choose_practice", "choose_scene", "edit_perks"]:
+		if id == "edit_perks":
+			menu.edit_perks("kill")
+		else:
+			menu.call(id)
+		await _press_cross(menu._panel, "valikko_" + id, func() -> bool: return _cross_of(menu).is_empty())
+	menu.license(menu.begin.bind(false))
+	await _wait(0.2)
+	_check(_cross_of(menu).is_empty(), "luvassa ei ole raksia")
+
+	Campaign.start(false, {"first": "Aino", "last": "Salo", "woman": true})
+	Campaign.state["money"] = 900
+	Campaign.state["perks"] = ["toveri", "pimea"]
+	Campaign.state["town_seen"] = true
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.get("_places") != null and current_scene._player != null)
+	await _wait(0.5)
+	var town: Node = current_scene
+	for id: String in ["saloon", "pals", "store", "black", "doctor", "guns", "smith", "map", "board", "book", "forge"]:
+		town.open(id)
+		await _press_cross(town._panel, id, func() -> bool: return town._panel == null)
+		_check(town._carts.is_empty(), "kärryt tyhjenevät: %s" % id)
+	# Kohta 103: hinta näkyy myös ilman rahaa, ja aseen nimessä on 1h tai 2h
+	Campaign.state["injuries"] = ["kasi"]
+	Campaign.state["guns"]["guns"] = ["sawnoff", "rifle~1~hit=1", "elephant"]
+	Campaign.state["guns"]["black"] = ["shotgun~2~hit=1"]
+	Campaign.state["guns"]["blades"] = ["axe", "machete", "knife~1"]
+	Campaign.state["stash"] = ["shotgun"]
+	for cash: int in [0, 5000]:
+		Campaign.state["money"] = cash
+		for id: String in ["store", "black", "guns", "smith", "doctor", "pals", "saloon"] + (["forge"] if not Campaign.has_room("forge") else []):
+			town.open(id)
+			await _wait(0.2)
+			var deals: Array = town._panel.find_children("hinta*", "Label", true, false)
+			var fine := id == "smith" or not deals.is_empty()
+			for tag: Label in deals:
+				var buy: Button = tag.get_parent().get_child(1)
+				fine = fine and tag.text.ends_with(" $") and tag.get_theme_color("font_color") == (Ui.GOLD if cash > 0 else Ui.SHORT)
+				fine = fine and (cash > 0 or (buy.disabled and buy.text in ["Ei varaa", "Loppu", "Täynnä", "Et ole väsynyt"]))
+			_check(fine, "hinnat näkyvät, rahaa %d: %s %s" % [cash, id, deals.map(func(tag: Label) -> String: return "%s %s" % [tag.text, tag.get_parent().get_child(1).text])])
+			_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "ikkuna mahtuu ruudulle: %s" % id)
+			await _shot("103_%s_%d" % [id, cash])
+			town.close()
+	_check(Rules.title("sawnoff").ends_with(" 1h") and Rules.title("rifle~1~hit=1").ends_with(" 2h") and Rules.title("axe") == "Kirves" and Rules.title("bow").ends_with(" 2h"), "aseen kädet nimen perässä")
+	var hall: Object = town._cart("guns")
+	Campaign.state["money"] = Campaign.cost(Rules.weapon("sawnoff")["price"]) + 10
+	hall.add("guns", "sawnoff", 0)
+	town.open("guns")
+	_check(town._panel.find_children("hinta*", "Label", true, false).all(func(tag: Label) -> bool: return tag.get_theme_color("font_color") == Ui.SHORT), "kärryn sisältö vähennetään rahoista")
+	town.close()
+	town.open("arms")
+	await _shot("103_kirja")
+	town.close()
+	# Suurennettu lappu: raksi palaa tauluun
+	town.open("board")
+	await _wait(0.3)
+	var sheets := get_nodes_in_group("laput")
+	_check(not sheets.is_empty(), "taululla on lappuja")
+	if not sheets.is_empty():
+		var tap := InputEventMouseButton.new()
+		tap.button_index = MOUSE_BUTTON_LEFT
+		tap.pressed = true
+		sheets[0].gui_input.emit(tap)
+		await _wait(0.2)
+		await _press_cross(get_nodes_in_group("zoomaus")[0], "lappu", func() -> bool: return get_nodes_in_group("zoomaus").is_empty())
+		_check(town._panel != null, "lapusta palataan tauluun")
+	town.close()
+
+	var b := await _open_battle("ranch", "kill", 12, {"difficulty": 3})
+	b.show_info(b.enemies[0])
+	await _press_cross(b._hud._choice, "vihollinen", func() -> bool: return b._hud._choice == null)
+	b._hud.toggle_help()
+	await _press_cross(b._hud._help, "ohje", func() -> bool: return b._hud._help == null)
+	_check(b.state == b.State.PLAYER and b.player.cell == b._start, "raksin klikkaus ei liikuta pelaajaa")
+	# Kohta 102
+	var names: Array = Rules.section("units").values().map(func(u: Dictionary) -> String: return u.get("name", ""))
+	_check(not names.any(func(n: String) -> bool: return n.ends_with(" mies") or n.ends_with(" nainen")) and Rules.unit("gang_tex")["name"] == "Texin jengiläinen", "jengiläisiä ei nimetä sukupuolen mukaan")
+	for number in 6:
+		b = await _open_battle("bandit_camp", "kill", 60 + number, {"difficulty": 4, "gang": "tex"})
+		if b.enemies.any(func(e: Unit) -> bool: return e.unit_id == "gang_tex" and e.person.get("woman", false)):
+			break
+	var gang: Array = b.enemies.filter(func(e: Unit) -> bool: return e.unit_id == "gang_tex")
+	_check(gang.any(func(e: Unit) -> bool: return e.person.get("woman", false)) and gang.all(func(e: Unit) -> bool: return e.display_name == "Texin jengiläinen"), "Texin jengi: %s" % [gang.map(func(e: Unit) -> String: return e.display_name)])
 
 
 ## Valikko, kaupunki ja kassakaappitehtävä alusta loppuun oikealla grafiikalla.
@@ -2381,6 +2502,8 @@ func _test_graves() -> void:
 	_check(not g._name.visible, "nimi ei näy ikkunan takana")
 	await _wait(0.2)
 	await _shot("62_hauta")
+	g.open_grave(18)
+	await _press_cross(g._panel, "hauta", func() -> bool: return g._panel == null)
 	g.open_perks(18, "kill", "kaksi")
 	await _wait(0.3)
 	await _shot("63_haudan_perkit")
@@ -3660,7 +3783,7 @@ func _test_board() -> void:
 	await click.call(Vector2(30, 400))
 	_check(get_nodes_in_group("zoomaus").is_empty(), "klikkaus viereen sulkee suurennoksen")
 	await click.call(sheets[0].get_global_rect().get_center())
-	var buttons: Array = get_nodes_in_group("zoomaus")[0].find_children("*", "Button", true, false)
+	var buttons: Array = get_nodes_in_group("zoomaus")[0].find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return not x is Ui.Cross)
 	_check(buttons.size() == 1 and buttons[0].text == "Näytä kartalla", "suurennoksesta pääsee kartalle")
 	buttons[0].pressed.emit()
 	await _wait(0.3)

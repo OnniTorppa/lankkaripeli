@@ -57,7 +57,7 @@ func why_not(kind: String, id: String, index := -1) -> String:
 				return "Kärryssä"
 			if Rules.base(id) == "knife" and Campaign.owned("knife") + _knives() >= Campaign.max_of("knife"):
 				return "Täynnä"
-	return "" if left() >= price_of({"kind": kind, "id": id}) else "Ei rahaa"
+	return "" if left() >= price_of({"kind": kind, "id": id}) else "Ei varaa"
 
 
 func add(kind: String, id: String, index := -1) -> bool:

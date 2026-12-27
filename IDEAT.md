@@ -1096,6 +1096,30 @@ Käyttäjän päätös 27.12.2026.
 - Tarkistettava: kentän luonti onnistuu enimmäismäärillä kaikissa kenttätyypeissä (myös juna ja pomojen tukikohdat), ryhmät eivät ala pelaajan vierestä, ja vihollisvuoron kesto ja fps pysyvät kohtuullisina 12 vihollisella.
 - Tappopisteitä kertyy hieman nopeammin, koska tapettavia on enemmän.
 
+### 101. Punainen raksi ikkunoiden kulmassa
+- Kaikissa avattavissa ikkunoissa, kuten kaupoissa, muistikirjassa ja etsintäkuulutuksissa, on oikeassa yläkulmassa punainen raksi, josta ikkunan saa kiinni (käyttäjän pyyntö 27.12.2026).
+- Oletuksia:
+  - Koskee kaupungin, farmin ja hautausmaan ikkunoita, ostoskärryä, muistikirjaa, etsintäkuulutustaulua, kirjaa ja suurennettua lappua sekä kartan ja harjoituksen ikkunoita. Sama ulkoasu ja paikka kaikissa: pikselityylinen punainen X ilman laatikkoa, vähintään 40 x 40 pikselin klikkausalue, vaalenee hiirellä.
+  - Raksi sulkee koko ikkunan. Suurennetusta lapusta palataan tauluun tai kirjaan. Esc toimii kuten ennen.
+  - "Takaisin" jää vain alasivuille, joilta palataan edelliseen ikkunaan (esim. takahuone -> kauppa). Muualta "Sulje" ja "Takaisin" poistuvat, koska raksi tekee saman.
+  - Ei raksia ikkunoihin, joissa pitää valita jotain: aseenkantolupa, hahmon luonti, taistelun lopputulos ja kuolema.
+- Vihje: useimmat ikkunat tehdään `Ui.panel`-funktiolla (`ui.gd`).
+
+### 102. Vihollisia ei nimetä sukupuolen mukaan
+- Peli ei enää kutsu ketään erikseen naiseksi (käyttäjän pyyntö 27.12.2026). Syy: `battle.gd` 371-372 vaihtaa jengiläisen nimen, esim. "Texin mies" -> "Texin nainen".
+- Kaikki jengien viholliset ovat "jengiläisiä": Jackin, Rautaleuan, Texin, Kalkkaron ja Hopeahampaan jengiläinen (oletus). Nimen vaihtava koodi poistuu.
+- Ulkonäkö, naisvihollisten osuus ja nimettyjen etunimet eivät muutu. Aseenkantoluvan valinta Mies / Nainen jää, koska pelaaja tekee sen itse.
+
+### 103. Asekaupan hinnat ja aseen kädet
+- Aseen hinta näkyy asekaupassa aina, myös kun rahat eivät riitä (käyttäjän pyyntö 27.12.2026).
+- Kaupassa kerrotaan, onko ase yhden vai kahden käden: **1h** tai **2h** (käyttäjän pyyntö).
+- Oletuksia:
+  - Hinta on omassa kohdassaan rivillä, kullanvärisenä kun rahat riittävät ja punaisena kun eivät riitä. Napissa lukee silloin "Ei varaa", ja se on harmaa. Muutkin syyt (kärryssä, liikaa puukkoja) näkyvät napissa hinnan peittymättä.
+  - Koskee kaikkia ostoikkunoita: asekauppa, kauppa, pimeä kauppa, lääkäri, aseseppä, toverit ja farmin huoneet.
+  - Rahat, joista kärryn sisältö on vähennetty, ratkaisevat, onko varaa.
+  - 1h/2h on heti nimen perässä. 1h: revolveri, pistooli ja sahattu haulikko. 2h: haulikko, kivääri, norsupyssy ja jousi (`class` "one"/"two"). Lähitaisteluaseissa ei merkintää, koska ne ovat oma aseryhmänsä eivätkä vie kumpaakaan paikkaa.
+  - Sama merkintä näkyy muistikirjan Aseet-sivulla, asesepällä ja harjoituksen asevalinnassa.
+
 ## Harkinnassa
 
 Ei avoimia ideoita.

@@ -82,7 +82,7 @@ func open() -> void:
 	get_tree().paused = true
 	if _toast != null:
 		_toast.hide()
-	var made := Ui.panel(_root, "Vikaraportti", 760)
+	var made := Ui.panel(_root, "Vikaraportti", 760, close)
 	_panel = made[0]
 	made[1].add_child(Ui.label("Mitä outoa näit? Kuvauksen voi jättää tyhjäksi. Kuva ja pelin tilanne tallentuvat vain tälle koneelle.", 18, Ui.PAPER, 700))
 	_words = LineEdit.new()

@@ -68,7 +68,9 @@ func select(i: int) -> void:
 	_selected = i
 	for child in _details.get_children():
 		child.queue_free()
-	_details.add_child(Ui.label("Kartta", 32, Ui.GOLD))
+	var head := Ui.label("Kartta", 32, Ui.GOLD)
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_details.add_child(Ui.row([head, Ui.Cross.new(func() -> void: closed.emit())]))
 	if i < 0:
 		for id: String in Campaign.state["story"]:
 			var step: Dictionary = Campaign.state["story"][id]
@@ -111,7 +113,7 @@ func select(i: int) -> void:
 		if dare != "":
 			_details.add_child(Ui.label("Haaste, +50 %% rahaa: %s" % Rules.section("challenges")[dare]["text"].to_lower(), 19, Ui.GOLD, 330))
 		_details.add_child(Ui.button("Matkusta", func() -> void: chosen.emit(m), true, 24))
-	_details.add_child(Ui.button("Takaisin kaupunkiin", func() -> void: closed.emit()))
+
 	queue_redraw()
 
 

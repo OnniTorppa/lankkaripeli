@@ -225,10 +225,8 @@ func open_porch(page := 0) -> void:
 		var number := _retired[_retired.size() - 1 - page * 6 - i]
 		var grave: Dictionary = _graves[number]
 		box.add_child(Ui.offer(name_at(number, grave), "Taso %d, %d tappoa, %d päivää" % [int(grave.get("level", 1)), int(grave.get("kills", 0)), int(grave.get("day", 1))], Ui.button("Avaa", open_grave.bind(number))))
-	var buttons: Array = [Ui.button("Sulje", close)]
 	if (page + 1) * 6 < _retired.size():
-		buttons.append(Ui.button("Vanhemmat", open_porch.bind(page + 1)))
-	box.add_child(Ui.row(buttons))
+		box.add_child(Ui.button("Vanhemmat", open_porch.bind(page + 1)))
 
 
 ## Muistelu: hahmo pelaa oman seikkailun. Mitään ei tallennu.
@@ -260,7 +258,7 @@ func close() -> void:
 
 func _begin(title: String, width: float) -> VBoxContainer:
 	close()
-	var made := Ui.panel(_root, title, width)
+	var made := Ui.panel(_root, title, width, close)
 	_panel = made[0]
 	return made[1]
 
@@ -306,7 +304,7 @@ func open_grave(number: int) -> void:
 	var gear := Town.perk_names(grave.get("gear", []), "gear")
 	box.add_child(Ui.label("Varusteet: %s" % (", ".join(gear) if not gear.is_empty() else "ei ollut"), 19, Ui.PAPER, 760))
 	box.add_child(Ui.button("Muistele", remember.bind(number)))
-	box.add_child(Ui.row([Ui.button("Survival-perkit", open_perks.bind(number, "survival")), Ui.button("Crafting-perkit", open_perks.bind(number, "craft")), Ui.button("Social-perkit", open_perks.bind(number, "social")), Ui.button("Tappopuun perkit", open_perks.bind(number, "kill")), Ui.button("Sulje", close)]))
+	box.add_child(Ui.row([Ui.button("Survival-perkit", open_perks.bind(number, "survival")), Ui.button("Crafting-perkit", open_perks.bind(number, "craft")), Ui.button("Social-perkit", open_perks.bind(number, "social")), Ui.button("Tappopuun perkit", open_perks.bind(number, "kill"))]))
 
 
 func open_perks(number: int, tree: String, picked := "") -> void:

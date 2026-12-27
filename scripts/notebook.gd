@@ -52,6 +52,9 @@ func _init(read_only := false, open_at := "") -> void:
 	_sheet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_sheet.position.x -= 50.0   # tilaa kirjanmerkeille
 	add_child(_sheet)
+	var cross := Ui.Cross.new(func() -> void: closed.emit())
+	cross.position = Vector2(_area(1).end.x + 102.0, -2.0)   # kirjanmerkkien yläpuolella
+	_sheet.add_child(cross)
 	_fill()
 
 
@@ -286,7 +289,7 @@ func _arms() -> void:
 
 ## Kaksi riviä: kuva, nimi ja napit sekä niiden alla luvut.
 func _gun(id: String, buttons: Array) -> VBoxContainer:
-	var name_label := Ui.label(Rules.weapon(id)["name"], 19)
+	var name_label := Ui.label(Rules.title(id), 19)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var out := VBoxContainer.new()
 	out.add_theme_constant_override("separation", 1)

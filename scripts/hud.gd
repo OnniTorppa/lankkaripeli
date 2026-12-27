@@ -186,10 +186,10 @@ func show_end(title: String, text: String, buttons: Array) -> void:
 		box.add_child(Ui.button(b[0], b[1], true, 22))
 
 
-## Ikkuna, jonka voi sulkea klikkaamalla sen viereen, Escillä tai napista.
+## Ikkuna, jonka voi sulkea klikkaamalla sen viereen, Escillä tai raksista.
 func show_choice(title: String, text: String, buttons: Array) -> void:
 	close_choice()
-	var made := Ui.panel(_root, title, 520)
+	var made := Ui.panel(_root, title, 520, close_choice)
 	_choice = made[0]
 	_choice.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
@@ -197,7 +197,6 @@ func show_choice(title: String, text: String, buttons: Array) -> void:
 	made[1].add_child(Ui.label(text, 20, PAPER, 470))
 	for b: Array in buttons:
 		made[1].add_child(Ui.button(b[0], b[1], true, 20))
-	made[1].add_child(Ui.button("Sulje", close_choice, true, 20))
 
 
 func close_choice() -> bool:
@@ -222,7 +221,7 @@ func toggle_help() -> void:
 		_help.queue_free()
 		_help = null
 		return
-	var made := Ui.panel(_root, "Näppäimet", 1080)
+	var made := Ui.panel(_root, "Näppäimet", 1080, toggle_help)
 	_help = made[0]
 	_help.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:

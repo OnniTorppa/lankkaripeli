@@ -54,6 +54,9 @@ func _init(poster: Dictionary, gray: bool, show_map: Callable) -> void:
 	var sheet := Carving.picture([base[1], top.mesh(true)], BIG, wide)
 	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(sheet)
+	var cross := Ui.Cross.new(queue_free)
+	cross.position = Vector2(wide + 6.0, 0.0)
+	sheet.add_child(cross)
 	line(sheet, BIG, wide, "ELÄVÄNÄ TAI KUOLLEENA", Rect2(20, 172, 100, 7), 17, color)
 	for i: int in poster["crimes"].size():
 		line(sheet, BIG, wide, poster["crimes"][i], Rect2(14, 57 - i * 6.4, 112, 6.4), 19, color)

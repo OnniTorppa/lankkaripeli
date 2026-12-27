@@ -48,16 +48,16 @@ func _process(delta: float) -> void:
 		_full.text = "Koko näyttö: %s [F11]" % ("päällä" if FullScreenMode.is_full() else "pois")
 
 
-func _open(title: String, width: float) -> VBoxContainer:
+func _open(title: String, width: float, shut := show_main) -> VBoxContainer:
 	if _panel != null:
 		_panel.queue_free()
-	var made := Ui.panel(_root, title, width)
+	var made := Ui.panel(_root, title, width, shut)
 	_panel = made[0]
 	return made[1]
 
 
 func show_main() -> void:
-	var box := _open("Länkkäripeli", 520)
+	var box := _open("Länkkäripeli", 520, Callable())
 	if Campaign.has_save():
 		box.add_child(Ui.button("Jatka seikkailua", resume))
 	box.add_child(Ui.button("Uusi seikkailu", choose_mode))
@@ -96,7 +96,6 @@ func choose_daily() -> void:
 			names.append(title)
 	box.add_child(Ui.label("Perkit: " + ", ".join(names), 18, Ui.PAPER, 700))
 	box.add_child(Ui.button("Aloita", play_daily.bind(date)))
-	box.add_child(Ui.button("Takaisin", show_main))
 
 
 func play_daily(date: String) -> void:
@@ -118,7 +117,6 @@ func choose_mode() -> void:
 		choose_mode())))
 	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako.", Ui.button("Valitse", name_hero.bind(true))))
 	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", name_hero.bind(false))))
-	box.add_child(Ui.button("Takaisin", show_main))
 
 
 ## Lupa ja ulkonäkö ennen prologia. Kesken jäänyt hahmo on valmiina. Vanha tallennus säilyy, kunnes seikkailu alkaa.
@@ -132,7 +130,7 @@ func choose_prologue(person: Dictionary, ironman: bool) -> void:
 	if not Campaign.prologue_seen():
 		play_prologue(person, ironman)
 		return
-	var box := _open("Prologi", 640)
+	var box := _open("Prologi", 640, Callable())
 	box.add_child(Ui.offer("Farmin palo", "Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa.", Ui.button("Pelaa", play_prologue.bind(person, ironman))))
 	box.add_child(Ui.offer("Ohita prologi", "Suoraan kaupunkiin.", Ui.button("Ohita", begin.bind(person, ironman))))
 	box.add_child(Ui.button("Takaisin", create.bind(person, choose_prologue.bind(ironman))))
@@ -221,7 +219,7 @@ func choose_practice() -> void:
 		if part[1] == "one2" and not dual:
 			continue
 		var id: String = _choice[part[1]]
-		box.add_child(Ui.offer("%s: %s" % [part[0], Rules.weapon(id)["name"] if id != "" else "Puukko"], Town.weapon_text(id if id != "" else "knife"),
+		box.add_child(Ui.offer("%s: %s" % [part[0], Rules.title(id) if id != "" else "Puukko"], Town.weapon_text(id if id != "" else "knife"),
 				Ui.button("Vaihda", _next_weapon.bind(part[1]))))
 	box.add_child(Ui.offer("Aseiden taso: %s" % ["0, ei parannuksia", "I, 1 arvottu parannus", "II, 2 arvottua parannusta", "III, 3 arvottua parannusta"][_choice["tier"]], "",
 			Ui.button("Vaihda", _set_choice.bind("tier", (_choice["tier"] + 1) % 4))))
@@ -233,7 +231,6 @@ func choose_practice() -> void:
 	box.add_child(Ui.offer("Vihollisten perkit: %s" % Rules.section("settings")[_choice["setting"]]["name"].to_lower(), "",
 			Ui.button("Vaihda", _set_choice.bind("setting", levels[(levels.find(_choice["setting"]) + 1) % levels.size()]))))
 	box.add_child(Ui.button("Aloita", practice))
-	box.add_child(Ui.button("Takaisin", show_main))
 
 
 ## Kenttä, tehtävä, maasto ja vaikeus omassa paneelissaan.

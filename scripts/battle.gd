@@ -368,8 +368,7 @@ func _build_map(map: Dictionary) -> void:
 				enemies[-1].person = person
 				enemies[-1].set_meta("spot", enemies.size() - 1)
 				enemies[-1].show_victims(int(person.get("skulls", 0)))
-				if person.get("woman", false) and enemies[-1].display_name.ends_with(" mies"):
-					enemies[-1].display_name = enemies[-1].display_name.trim_suffix("mies") + "nainen"
+
 				if id.begins_with("boss") or id == "nemesis":
 					_boss = enemies[-1]
 				elif id == "named":

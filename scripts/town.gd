@@ -424,7 +424,6 @@ func open(id: String) -> void:
 				_panel.select(i)
 			Board.fill(sheets, Campaign.wanted(), func(poster: Dictionary, gray: bool) -> void:
 				_panel.add_child(Poster.new(poster, gray, show_map)), show_map)
-			sheets.add_child(Ui.button("Sulje", close))
 		"pals": _pals()
 		"black": _black_market()
 		"store": _store()
@@ -463,7 +462,7 @@ func _book(at: String) -> void:
 
 
 func _begin(title: String, width: float) -> VBoxContainer:
-	var made := Ui.panel(_root, title, width)
+	var made := Ui.panel(_root, title, width, close)
 	_panel = made[0]
 	return made[1]
 
@@ -543,11 +542,11 @@ func _shop_window(shop: String, title: String, width: float) -> VBoxContainer:
 
 
 ## Nappi, joka lisää tavaran kärryyn tai kertoo, miksi ei voi.
-func _add_button(shop: String, kind: String, id: String, index := -1, size := 20) -> Button:
+func _add_button(shop: String, kind: String, id: String, index := -1, size := 20) -> Control:
 	var why := _cart(shop).why_not(kind, id, index)
-	return Ui.button(why if why != "" else "%d $" % Cart.price_of({"kind": kind, "id": id}), func() -> void:
+	return Ui.deal(Cart.price_of({"kind": kind, "id": id}), _cart(shop).left(), "Kärryyn", func() -> void:
 		_cart(shop).add(kind, id, index)
-		open(shop), why == "", size)
+		open(shop), "" if why == "Ei varaa" else why, size)
 
 
 func _uncart(shop: String, at: int) -> void:
@@ -577,12 +576,12 @@ func _saloon() -> void:
 	if deeds.has("barman"):
 		box.add_child(Ui.label("Baarimikko %s: \"%s\"" % [deeds["barman"], "Sinä pelastit minut. Tämä yö on ilmainen!" if deeds.has("free_night") else "Tervetuloa takaisin, ystävä."], 19, Ui.PAPER, 660))
 	box.add_child(Ui.offer("Huone yöksi", "Täydet HP:t. Päivä vaihtuu.",
-			Ui.button("Et ole väsynyt" if not Campaign.can_sleep() else "%d $" % price if price > 0 else "Ilmainen", _do.bind("saloon", _rest, "Nukuit hyvin"), Campaign.can_sleep() and Campaign.number("money") >= price)))
+			Ui.deal(price, Campaign.number("money"), "Nuku", _do.bind("saloon", _rest, "Nukuit hyvin"), "" if Campaign.can_sleep() else "Et ole väsynyt") if price > 0
+			else Ui.button("Ilmainen" if Campaign.can_sleep() else "Et ole väsynyt", _do.bind("saloon", _rest, "Nukuit hyvin"), Campaign.can_sleep())))
 	box.add_child(Ui.offer("Heinissä tallissa", "Parantaa HP:ta. Päivä vaihtuu.",
 			Ui.button("Ilmainen" if Campaign.can_sleep() else "Et ole väsynyt", _do.bind("saloon", _sleep_rough, "Heräsit heinä suussa"), Campaign.can_sleep())))
 	box.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
 	box.add_child(Ui.offer("Toverit", "Palkkaa taistelija rinnallesi." if Pals.limit() > 0 else "Vaatii Social-puun perkin Toveri.", Ui.button("Toverit", open.bind("pals"), Pals.limit() > 0)))
-	box.add_child(Ui.button("Takaisin", close))
 
 
 func _rest(home := false) -> bool:
@@ -623,11 +622,11 @@ func _pals() -> void:
 		box.add_child(_pal_row(pal, buttons))
 		for injury: String in pal["injuries"]:
 			var price := Campaign.doctor_price()
-			box.add_child(Ui.row([Ui.label("Vamma: %s" % Rules.section("injuries")[injury]["name"], 16, Color("ff9a70"), 300), Ui.button("Lääkäri %d $" % price, _do.bind("pals", Pals.heal.bind(i, injury), "Vamma parani"), Campaign.number("money") >= price, 15)]))
+			box.add_child(Ui.row([Ui.label("Vamma: %s" % Rules.section("injuries")[injury]["name"], 16, Color("ff9a70"), 300), Ui.deal(price, Campaign.number("money"), "Lääkäri", _do.bind("pals", Pals.heal.bind(i, injury), "Vamma parani"), "", 15)]))
 	box.add_child(Ui.label("Tarjolla (paikkoja %d / %d)" % [pals.size(), Pals.limit()], 20, Ui.GOLD))
 	for i in Pals.candidates().size():
 		var pal: Dictionary = Pals.candidates()[i]
-		box.add_child(_pal_row(pal, [Ui.button("Palkkaa %d $" % Pals.price(pal), _do.bind("pals", Pals.hire.bind(i), "Palkkasit: %s" % Campaign.name_of(pal)), pals.size() < Pals.limit() and Campaign.number("money") >= Pals.price(pal), 16)]))
+		box.add_child(_pal_row(pal, [Ui.deal(Pals.price(pal), Campaign.number("money"), "Palkkaa", _do.bind("pals", Pals.hire.bind(i), "Palkkasit: %s" % Campaign.name_of(pal)), "" if pals.size() < Pals.limit() else "Ei paikkoja", 16)]))
 	box.add_child(Ui.button("Takaisin", open.bind("saloon")))
 
 
@@ -698,7 +697,8 @@ func _store() -> void:
 	for id: String in Rules.section("gear"):
 		if not Rules.section("gear")[id].get("rare", false):
 			_gear_row(box, id, "store")
-	box.add_child(Ui.row(([Ui.button("Takahuone", open.bind("black"))] if Campaign.effects().has("black") else []) + [Ui.button("Takaisin", close)]))
+	if Campaign.effects().has("black"):
+		box.add_child(Ui.button("Takahuone", open.bind("black")))
 
 
 func _doctor() -> void:
@@ -709,8 +709,8 @@ func _doctor() -> void:
 		box.add_child(Ui.label("Olet terve.", 20))
 	for id: String in Campaign.state["injuries"]:
 		var injury: Dictionary = Rules.section("injuries")[id]
-		box.add_child(Ui.offer(injury["name"], injury["text"], Ui.button("Paranna %d $" % price,
-				_do.bind("doctor", Campaign.heal_injury.bind(id), "Parani: %s" % injury["name"]), Campaign.number("money") >= price)))
+		box.add_child(Ui.offer(injury["name"], injury["text"], Ui.deal(price, Campaign.number("money"), "Paranna",
+				_do.bind("doctor", Campaign.heal_injury.bind(id), "Parani: %s" % injury["name"]))))
 		if Campaign.number("kits") > 0:
 			box.add_child(Ui.offer("", "Tai hoida se itse", Ui.button("Leikkaussarja",
 					_do.bind("doctor", Campaign.use_kit.bind(id), "Parani: %s" % injury["name"]))))
@@ -721,13 +721,12 @@ func _doctor() -> void:
 		var pal: Dictionary = pals[i]
 		var who := Campaign.name_of(pal)
 		var hurt := int(pal["hp"]) < Pals.max_hp(pal)
-		box.add_child(Ui.offer(who, "HP %d / %d" % [int(pal["hp"]), Pals.max_hp(pal)], Ui.button("Hoida %d $" % Pals.treat_price() if hurt else "Terve",
-				_do.bind("doctor", Pals.treat.bind(i), "%s on taas kunnossa" % who), hurt and Campaign.number("money") >= Pals.treat_price())))
+		box.add_child(Ui.offer(who, "HP %d / %d" % [int(pal["hp"]), Pals.max_hp(pal)], Ui.deal(Pals.treat_price(), Campaign.number("money"), "Hoida",
+				_do.bind("doctor", Pals.treat.bind(i), "%s on taas kunnossa" % who), "" if hurt else "Terve")))
 		for id: String in pal["injuries"]:
 			var injury: Dictionary = Rules.section("injuries")[id]
-			box.add_child(Ui.offer("%s: %s" % [who, injury["name"].to_lower()], injury["text"], Ui.button("Paranna %d $" % price,
-					_do.bind("doctor", Pals.heal.bind(i, id), "Parani: %s" % injury["name"]), Campaign.number("money") >= price)))
-	box.add_child(Ui.button("Takaisin", close))
+			box.add_child(Ui.offer("%s: %s" % [who, injury["name"].to_lower()], injury["text"], Ui.deal(price, Campaign.number("money"), "Paranna",
+					_do.bind("doctor", Pals.heal.bind(i, id), "Parani: %s" % injury["name"]))))
 
 
 static func weapon_text(id: String) -> String:
@@ -738,7 +737,7 @@ static func weapon_text(id: String) -> String:
 func _gun_row(id: String, buttons: Array) -> HBoxContainer:
 	var numbers := Ui.label(weapon_text(id) + ("\n" + Rules.mod_text(id) if Rules.tier(id) > 0 else ""), 15, Ui.FADED.lightened(0.25))
 	numbers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return Ui.row([Pictures.of(id, 32.0), Ui.label(Rules.weapon(id)["name"], 18, Ui.GOLD.lightened(0.3) if Rules.tier(id) > 0 else Ui.PAPER, 200), numbers] + buttons, 8)
+	return Ui.row([Pictures.of(id, 32.0), Ui.label(Rules.title(id), 18, Ui.GOLD.lightened(0.3) if Rules.tier(id) > 0 else Ui.PAPER, 215), numbers] + buttons, 8)
 
 
 ## Asekaupan arvottu hylly.
@@ -753,7 +752,7 @@ func _gun_shelf() -> void:
 			box.add_child(Ui.label("Loppuunmyyty", 16, Ui.FADED))
 	box.add_child(_gun_row("knife", [_add_button("guns", "knife", "knife", -1, 15)]))
 	box.add_child(Ui.label("Hylly vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
-	box.add_child(Ui.row([Ui.button("Omat aseet: myy ja paranna", open.bind("smith")), Ui.button("Takaisin", close)]))
+	box.add_child(Ui.button("Omat aseet: myy ja paranna", open.bind("smith")))
 
 
 ## Omat aseet: myynti, tierin nosto, parannuksen arpominen uudelleen ja haulikon sahaaminen.
@@ -779,7 +778,7 @@ func _smith() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(list)
 	box.add_child(scroll)
-	box.add_child(Ui.row([Ui.button("Hyllyyn", open.bind("guns")), Ui.button("Takaisin", close)]))
+	box.add_child(Ui.button("Hyllyyn", open.bind("guns")))
 
 
 func _smith_row(list: Control, where: Array) -> void:
@@ -787,7 +786,7 @@ func _smith_row(list: Control, where: Array) -> void:
 	var money := Campaign.number("money")
 	var buttons: Array = []
 	if Campaign.can_upgrade(id):
-		buttons.append(Ui.button("Nosta tasoa %d $" % Campaign.upgrade_price(id), _do.bind("smith", Campaign.upgrade.bind(where), "Ase parani"), money >= Campaign.upgrade_price(id), 15))
+		buttons.append(Ui.deal(Campaign.upgrade_price(id), money, "Nosta tasoa", _do.bind("smith", Campaign.upgrade.bind(where), "Ase parani"), "", 15))
 	if where[0] == "stash":
 		if Rules.base(id) == "shotgun" and Campaign.effects().has("smith"):
 			buttons.append(Ui.button("Sahaa", _do.bind("smith", Campaign.saw.bind(where[1]), "Haulikko on nyt sahattu"), true, 15))
@@ -799,7 +798,7 @@ func _smith_row(list: Control, where: Array) -> void:
 	list.add_child(_gun_row(id, buttons))
 	var mods := Rules.mods(id)
 	if not mods.is_empty():
-		var row: Array = [Ui.label("Arvo uudelleen:", 15, Ui.FADED.lightened(0.25), 200)]
+		var row: Array = [Ui.label("Arvo uudelleen:", 15, Ui.FADED.lightened(0.25), 140), Ui.label("%d $" % Campaign.reroll_price(), 15, Ui.GOLD if money >= Campaign.reroll_price() else Ui.SHORT, 60)]
 		for mod: String in mods:
 			row.append(Ui.button(Rules.section("mods")[mod]["name"], _do.bind("smith", Campaign.reroll.bind(where, mod), "Uusi parannus arvottiin"), money >= Campaign.reroll_price(), 14))
 		list.add_child(Ui.row(row, 8))
@@ -813,11 +812,10 @@ func _room(id: String) -> void:
 	box.add_child(_money())
 	box.add_child(Ui.label(room["text"], 20, Ui.PAPER, 580))
 	if not done:
-		box.add_child(Ui.button("Rakenna uudelleen, %d $" % int(room["price"]), _build_room.bind(id), Campaign.number("money") >= int(room["price"])))
+		box.add_child(Ui.deal(int(room["price"]), Campaign.number("money"), "Rakenna uudelleen", _build_room.bind(id)))
 	elif id == "bed":
 		box.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
 		box.add_child(Ui.button("Nuku" if Campaign.can_sleep() else "Et ole väsynyt", _do.bind("bed", _rest.bind(true), "Nukuit hyvin"), Campaign.can_sleep()))
-	box.add_child(Ui.button("Takaisin", close))
 
 
 func _build_room(id: String) -> void:
