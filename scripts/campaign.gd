@@ -29,8 +29,9 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {},
-		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "nemesis": _read_nemesis(), "named": {},
+		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
 	}
+	fill_bosses()
 	sign_license(person)
 	draft = {}
 	active = true
@@ -62,6 +63,7 @@ static func resume() -> bool:
 		return false
 	state = parsed
 	active = true
+	state["rivals"] = _read_rivals()   # bossien oma tiedosto on aina ajan tasalla: lataus ei pyyhi tappoja
 	_update_old_save()
 	return true
 
@@ -91,9 +93,16 @@ static func _update_old_save() -> void:
 			state["money"] = number("money") + old[1]
 	if not state.has("guns"):
 		roll_guns()
-	for key: String in ["nemesis", "named"]:
-		if not state.get(key) is Dictionary:
-			state[key] = {}
+	if not state.get("branch") is Dictionary:
+		state["branch"] = {}
+	if not state.has("bosses"):
+		state["bosses"] = []
+		if state.get("named") is Dictionary and state["named"].has("name"):   # ennen muistettiin vain yksi karannut
+			state["bosses"].append({"person": Looks.known(state["named"]["name"])}.merged(state["named"], true))
+		fill_bosses()
+	state["bosses"] = state["bosses"].filter(func(foe: Dictionary) -> bool: return rival(foe["name"]).is_empty())   # joku ehti tappaa
+	state.erase("named")
+	state.erase("nemesis")
 	for key: String in ["pals", "candidates"]:
 		if not state.has(key):
 			state[key] = []
@@ -545,7 +554,42 @@ static func sleep_rough() -> void:
 
 static func _next_day() -> void:
 	state["day"] = number("day") + 1
+	_renew_bosses()
 	roll_missions()
+
+
+# --- Tason 0 bossit: nimetyt, jotka eivät ole vielä kasvaneet ---
+
+static func _level0() -> int:
+	return state["bosses"].size() + rivals().filter(func(foe: Dictionary) -> bool: return int(foe["kills"]) == 0).size()
+
+
+static func _add_boss() -> Dictionary:
+	var foe: Dictionary = load("res://scripts/foes.gd").new_boss(state["setting"])   # foes.gd lataa tämän tiedoston
+	state["bosses"].append(foe)
+	return foe
+
+
+static func fill_bosses() -> void:
+	while _level0() < int(Rules.section("nemesis")["level0"]):
+		_add_boss()
+
+
+## Kun bosseja on alle kolme, uusi ilmestyy joka kuudes vuorokausi.
+static func _renew_bosses() -> void:
+	if _level0() >= int(Rules.section("nemesis")["level0"]):
+		state.erase("boss_wait")
+		return
+	state["boss_wait"] = int(state.get("boss_wait", -1)) + 1
+	if number("boss_wait") >= int(Rules.section("nemesis")["renew_days"]):
+		state["boss_wait"] = 0
+		var foe := _add_boss()
+		tell("Uusi etsintäkuulutus: %s, %d $" % [foe["name"], bounty(foe)])
+
+
+## Ilmoitus, joka näkyy kaupungissa kerran.
+static func tell(text: String) -> void:
+	state["notice"] = state["notice"] + "\n" + text if state.has("notice") else text
 
 
 # --- Oma farmi ---
@@ -651,15 +695,28 @@ static func roll_missions() -> void:
 	var spots := [[0.31, 0.47], [0.69, 0.47], [0.5, 0.8]]
 	for i in 3:
 		var limits: Array = Rules.section("story")["side"][i]
-		state["missions"].append(_new_mission(rng, _roll_objective(rng), rng.randi_range(int(limits[0]), int(limits[1])), places, spots[i]))
-	if not state.get("nemesis", {}).is_empty():
-		state["missions"].append(_nemesis_mission(rng, places))
+		var skulls := rng.randi_range(int(limits[0]), int(limits[1]))
+		var pool := hidden_bosses()
+		var hunt := not pool.is_empty() and skulls >= int(Rules.section("nemesis")["hunt_skulls"]) and rng.randf() < float(Rules.section("nemesis")["hunt"])
+		state["missions"].append(_new_mission(rng, "hunt" if hunt else _roll_objective(rng), skulls, places, spots[i]))
+		if hunt:
+			state["missions"][-1]["boss"] = pool[rng.randi_range(0, pool.size() - 1)]["name"]
+	var shown := shown_rivals()
+	for i in shown.size():
+		state["missions"].append(_rival_mission(rng, places, shown[i], Rules.section("nemesis")["at"][i]))
 
 
 ## Hahmon tappaja omalla merkillään kartalla. Pääkallot ovat samat kuin kuolemassa.
-static func _nemesis_mission(rng: RandomNumberGenerator, places: Array) -> Dictionary:
-	var foe: Dictionary = state["nemesis"]
-	var mission := _new_mission(rng, "nemesis", int(foe["skulls"]), places, Rules.section("nemesis")["at"])
+## Merkittävällä bossilla on oma haara: viimeistä edellinen tehtävä paljastaa leirin, ja viimeinen on taistelu häntä vastaan.
+static func _rival_mission(rng: RandomNumberGenerator, places: Array, foe: Dictionary, at: Array) -> Dictionary:
+	if foe.get("major", false):
+		var done := branch_done()
+		var last := branch_length() - 1
+		if done < last:
+			var step := _new_mission(rng, "info" if done == last - 1 else _roll_objective(rng), int(Rules.section("nemesis")["branch"][done]), places, at)
+			step["rival"] = foe["name"]
+			return step
+	var mission := _new_mission(rng, "nemesis", int(Rules.section("nemesis")["branch"][-1]) if foe.get("major", false) else int(foe["skulls"]), places, at)
 	mission["boss"] = foe["name"]
 	mission["place"] = foe["name"]
 	return mission
@@ -711,7 +768,23 @@ static func elite_of(mission: Dictionary) -> bool:
 static func named_of(mission: Dictionary) -> bool:
 	if mission.has("named"):
 		return mission["named"]
-	return _ordinary(mission) and _seeded(mission, "nimetty") < float(Rules.section("named")["chance"].get(str(int(mission["difficulty"])), 0.0))
+	return _ordinary(mission) and not hidden_bosses().is_empty() and _seeded(mission, "nimetty") < float(Rules.section("named")["chance"].get(str(int(mission["difficulty"])), 0.0))
+
+
+## Tehtävän oma bossi. Tyhjä = uusi.
+static func target_foe(mission: Dictionary) -> Dictionary:
+	return known_boss(mission.get("boss", ""))
+
+
+## Kuka elossa oleva bossi on kentän nimetty: viimeksi karannut on aina seuraava. Lähtiessä valinta tallentuu tehtävään, joten lataus ei vaihda häntä.
+static func named_foe(mission: Dictionary) -> Dictionary:
+	if mission.has("foe"):
+		return known_boss(mission["foe"])
+	var pool := hidden_bosses()
+	for foe: Dictionary in pool:
+		if foe["name"] == state.get("fled", ""):
+			return foe
+	return pool[mini(int(_seeded(mission, "kuka") * pool.size()), pool.size() - 1)] if not pool.is_empty() else {}
 
 
 static func _ordinary(mission: Dictionary) -> bool:
@@ -751,6 +824,10 @@ static func is_night(hour: float) -> bool:
 static func travel(mission: Dictionary) -> Dictionary:
 	var trap := _road_trap(mission)
 	state["mission"] = mission if trap.is_empty() else trap
+	if named_of(state["mission"]) and not named_foe(state["mission"]).is_empty():
+		state["mission"]["foe"] = named_foe(state["mission"])["name"]
+		if state["mission"]["foe"] == state.get("fled", ""):
+			state.erase("fled")
 	state["counted"] = true   # tästä lähtien kesken jättäminen on ironmanissa pako
 	save()
 	return state["mission"]
@@ -771,7 +848,7 @@ static func abandon() -> void:
 		var id: String = options[randi() % options.size()]
 		hurt.append(id)
 		what = "vamma: %s" % all[id]["name"].to_lower()
-	state["notice"] = "Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, %s" % what
+	tell("Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, %s" % what)
 	finish({"outcome": "flee", "kills": 0, "healed": 0, "hp": 1, "tnt": number("tnt"), "bandages": number("bandages"), "kits": number("kits"), "injuries": hurt})
 
 
@@ -797,6 +874,7 @@ static func finish(result: Dictionary) -> Dictionary:
 	if result["outcome"] == "death":
 		active = false
 		if state["ironman"]:
+			forget_boss(result.get("slain", ""))
 			state["kills"] = number("kills") + int(result.get("kills", 0))
 			bury(result.get("killer", ""), result.get("tally", {}), result.get("cause", ""), false, result.get("slayer", {}))
 		return out
@@ -805,6 +883,7 @@ static func finish(result: Dictionary) -> Dictionary:
 	for key: String in result.get("items", {}):
 		state[key] = int(result["items"][key])
 	out["loot"] = _keep_loot(result.get("loot", {}))
+	state["fallen"] = []
 	state["healed"] = number("healed") + int(result["healed"])
 	state["knives"] = result.get("knives", state["knives"])
 	_add_tally(result.get("tally", {}))
@@ -836,22 +915,31 @@ static func finish(result: Dictionary) -> Dictionary:
 			var found := Rules.roll_weapon(dice, kinds[dice.randi_range(0, kinds.size() - 1)], int(Rules.section("missions")["treasure_tier"]))
 			for id: String in _keep_loot({"guns": [found]}):
 				out["loot"]["guns"] = out["loot"].get("guns", []) + [found]
-		if mission["objective"] == "nemesis":
-			for id: String in _keep_loot({"guns": [state["nemesis"]["gun"]]}):
-				out["loot"]["guns"] = out["loot"].get("guns", []) + [state["nemesis"]["gun"]]
-			_set_nemesis({})
+		if mission.has("rival"):
+			state["branch"] = {"name": mission["rival"], "done": branch_done() + 1}
+			out["branch"] = mission["rival"]
 		var series: String = mission.get("series", "")
 		if series != "" and state["story"].has(series):
 			var step: Dictionary = state["story"][series]
 			step["done"] = int(step["done"]) + 1
 			step["won"] = mission["objective"] == "boss"
+			if step["won"]:
+				state["fallen"].append(_story_poster(series, reward_of(mission), true))
 			out["story"] = series
 			out["camp_found"] = int(step["done"]) == story_length()
 			out["victory"] = step["won"] and beaten() == state["story"].size()
-	if not result.get("nemesis", {}).is_empty():
-		_set_nemesis(result["nemesis"])
-	if result.has("named"):
-		state["named"] = result["named"]
+	var slain := known_boss(result.get("slain", mission["boss"] if mission["objective"] in ["nemesis", "hunt"] and result["outcome"] == "win" else ""))
+	if not slain.is_empty():
+		if result["outcome"] == "win" and not _keep_loot({"guns": guns_of(slain)}).is_empty():
+			out["loot"]["guns"] = out["loot"].get("guns", []) + guns_of(slain)
+		forget_boss(slain["name"])
+		state["fallen"].append(_poster(slain, true))
+		if result.get("ours", true):
+			out["bounty"] = bounty(slain)
+			out["money"] += out["bounty"]
+	if not result.get("escaped", {}).is_empty():
+		remember_boss(result["escaped"])
+		state["fled"] = result["escaped"]["name"]
 	out["money"] += int(result.get("ransom", 0))
 	if result.has("pals"):
 		state["pals"] = result["pals"]
@@ -937,35 +1025,232 @@ static func _add_tally(more: Dictionary) -> void:
 			total[key] = int(total.get(key, 0)) + int(more[key])
 
 
-## Nemesis odottaa omassa tiedostossaan seuraavaa seikkailua. Heitä on yksi kerrallaan.
+# --- Bossiketju: hahmojen tappajat ---
+
+## Bossit odottavat omassa tiedostossaan seuraavia seikkailuja. Vanhassa tiedostossa on yksi nemesis ilman listaa.
 static func nemesis_path() -> String:
 	return grave_path.trim_suffix(".json") + "_nemesis.json"
 
 
-static func _read_nemesis() -> Dictionary:
-	if not FileAccess.file_exists(nemesis_path()):
-		return {}
+static func rivals() -> Array:
+	return state.get("rivals", [])
+
+
+static func rival(name: String) -> Dictionary:
+	for foe: Dictionary in rivals():
+		if foe["name"] == name:
+			return foe
+	return {}
+
+
+static func major() -> Dictionary:
+	for foe: Dictionary in rivals():
+		if foe.get("major", false):
+			return foe
+	return {}
+
+
+## Kartalla ovat vain viimeisin tappaja ja merkittävä bossi. Muut tulevat vastaan sattumalta.
+static func shown_rivals() -> Array:
+	var last := {}
+	for foe: Dictionary in rivals():
+		if int(foe.get("stamp", 0)) >= int(last.get("stamp", 0)):
+			last = foe
+	return rivals().filter(func(foe: Dictionary) -> bool: return foe.get("major", false) or foe["name"] == last["name"])
+
+
+## Bossit, jotka voivat tulla vastaan missä tahansa.
+static func hidden_bosses() -> Array:
+	var shown := shown_rivals()
+	return state.get("bosses", []) + rivals().filter(func(foe: Dictionary) -> bool: return not foe in shown)
+
+
+## Elossa oleva tappaja tai tason 0 bossi. Tyhjä = ei ole.
+static func known_boss(name: String) -> Dictionary:
+	for foe: Dictionary in state.get("bosses", []):
+		if foe["name"] == name:
+			return foe
+	return rival(name)
+
+
+static func forget_boss(name: String) -> void:
+	if state.has("bosses"):
+		state["bosses"] = state["bosses"].filter(func(foe: Dictionary) -> bool: return foe["name"] != name)
+	forget_rival(name)
+
+
+static func remember_boss(foe: Dictionary) -> void:
+	if foe.has("victims"):
+		remember_rival(foe)
+		return
+	state["bosses"] = state["bosses"].filter(func(other: Dictionary) -> bool: return other["name"] != foe["name"]) + [foe]
+
+
+static func next_stamp() -> int:
+	return rivals().reduce(func(most: int, foe: Dictionary) -> int: return maxi(most, int(foe.get("stamp", 0))), 0) + 1
+
+
+## Palkkio kasvaa jokaisesta tapetusta hahmosta ilman kattoa.
+static func bounty(foe: Dictionary) -> int:
+	return int(Rules.section("nemesis")["bounty"]) + int(Rules.section("nemesis")["bounty_kill"]) * foe.get("victims", []).size()
+
+
+## Etsintäkuulutukset, suurin palkkio ensin: {"name", "unit", "person", "bounty", "crimes", "mission" (kartalla, -1 = ei), "dead"}.
+static func wanted() -> Array:
+	var out: Array = state.get("fallen", []).duplicate(true)
+	for foe: Dictionary in rivals() + state["bosses"]:
+		out.append(_poster(foe))
+	for id: String in state["story"]:
+		if not state["story"][id]["won"]:
+			var on_map := _find_mission(func(m: Dictionary) -> bool: return m["series"] == id)
+			out.append(_story_poster(id, reward_of(state["missions"][on_map]) if on_map >= 0 else 0))
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["bounty"]) > int(b["bounty"]))
+	return out
+
+
+static func _find_mission(fits: Callable) -> int:
+	for i in state["missions"].size():
+		if fits.call(state["missions"][i]):
+			return i
+	return -1
+
+
+static func _poster(foe: Dictionary, dead := false) -> Dictionary:
+	var name: String = foe["name"]
+	var parts := name.rsplit(" ", true, 1)
+	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": crimes(foe), "dead": dead,
+		"mission": _find_mission(func(m: Dictionary) -> bool: return m.get("rival", "") == name or (m["objective"] == "nemesis" and m["boss"] == name))}
+
+
+static func _story_poster(id: String, reward: int, dead := false) -> Dictionary:
+	return {"name": Rules.section("bosses")[id]["name"], "listed": Rules.section("bosses")[id]["name"], "unit": "boss_" + id, "person": {}, "bounty": reward, "crimes": ["Poltti farmin", "Murhasi kultakalan"], "dead": dead,
+		"mission": _find_mission(func(m: Dictionary) -> bool: return m["series"] == id)}
+
+
+## Uusimmat rikokset ensin: jokaisesta uhrista murha ja yksi pikkurikos.
+static func crimes(foe: Dictionary) -> Array:
+	var petty: Array = Rules.section("nemesis")["petty"]
+	var out: Array = []
+	for deed: Dictionary in foe.get("deeds", []):
+		if deed.get("petty", "") != "":
+			out.push_front(_sentence(deed["petty"]))
+		var how: Array = [Rules.section("weapons").get(deed["gun"], {"name": ""})["name"].to_lower() if deed["gun"] != "tnt" else "TNT", deed["place"]]
+		out.push_front(", ".join(["Murhasi " + Rules.genitive(deed["name"])] + how.filter(func(part: String) -> bool: return part != "")))
+	if out.is_empty():
+		out.append(_sentence(petty[absi(hash(foe["name"])) % petty.size()]))
+	return out.slice(0, int(Rules.section("nemesis")["crimes"]))
+
+
+static func _sentence(text: String) -> String:
+	return text.substr(0, 1).to_upper() + text.substr(1)
+
+
+## Uhrien aseet, jotka saa bossin kuollessa.
+static func guns_of(foe: Dictionary) -> Array:
+	return foe.get("guns", []) + ([foe["copy"]] if foe.get("copy", "") != "" else [])
+
+
+## Elossa olevien ensimmäiset koristeet: uusi bossi saa sellaisen, jota muilla ei ole.
+static func flairs() -> Array:
+	return (rivals() + state.get("bosses", [])).map(func(foe: Dictionary) -> String: return (foe.get("person", {}).get("flair", [""]) + [""])[0])
+
+
+## Kuolema, jonka jälkeen tallennuksen voi ladata. Tappo jää heti muistiin, ja tappaja poistuu kentästä:
+## spot = hänen paikkansa vihollisten listassa, named = hän oli kentän nimetty. Omassa tehtävässään hän pysyy.
+static func note_loaded_kill(foe: Dictionary, spot: int, named: bool, own: bool) -> void:
+	remember_rival(foe)
 	var reader := JSON.new()
-	reader.parse(FileAccess.get_file_as_string(nemesis_path()))
-	var found: Variant = reader.data
-	if not found is Dictionary or not found.has_all(["name", "victim", "gun", "skulls", "perks", "escapes"]) or not Rules.section("weapons").has(Rules.base(found["gun"])):
-		return {}
-	found["perks"] = found["perks"].filter(func(id: String) -> bool: return Rules.section("perks").has(id))
-	return found
+	if not has_save() or reader.parse(FileAccess.get_file_as_string(save_path)) != OK or not reader.data is Dictionary or reader.data.get("mission", {}).is_empty():
+		return
+	var saved: Dictionary = reader.data
+	if own:
+		saved["mission"]["boss"] = foe["name"]
+	elif named:
+		saved["mission"]["named"] = false
+	else:
+		saved["mission"]["gone"] = saved["mission"].get("gone", []) + [spot]
+	var file := FileAccess.open(save_path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(saved))
 
 
-static func _set_nemesis(foe: Dictionary) -> void:
-	state["nemesis"] = foe
-	if foe.is_empty():
+## "bossi", "bossi +2" tai "merkittävä bossi".
+static func rank(foe: Dictionary) -> String:
+	if foe.get("major", false):
+		return "merkittävä bossi"
+	return "bossi" if int(foe.get("kills", 0)) == 0 else "bossi +%d" % int(foe["kills"])
+
+
+static func branch_length() -> int:
+	return Rules.section("nemesis")["branch"].size()
+
+
+static func branch_done() -> int:
+	var branch: Dictionary = state.get("branch", {})
+	return clampi(int(branch.get("done", 0)), 0, branch_length() - 1) if branch.get("name", "") == major().get("name", "-") else 0
+
+
+## Tappajia ei unohdeta, eikä heidän määrällään ole ylärajaa.
+static func remember_rival(foe: Dictionary) -> void:
+	var all := rivals().duplicate()
+	for i in all.size():
+		if all[i]["name"] == foe["name"]:
+			if all[i].get("major", false):
+				_crown(foe)
+			all[i] = foe
+			_set_rivals(all)
+			return
+	_set_rivals(all + [foe])
+
+
+static func _crown(foe: Dictionary) -> void:
+	foe["major"] = true
+	Looks.dress(foe["person"], _dice(), 3, flairs())
+
+
+static func forget_rival(name: String) -> void:
+	if not rival(name).is_empty():
+		_set_rivals(rivals().filter(func(foe: Dictionary) -> bool: return foe["name"] != name))
+
+
+static func _set_rivals(all: Array) -> void:
+	state["rivals"] = all
+	if major().is_empty():
+		var best := {}
+		for foe: Dictionary in all:
+			if int(foe["kills"]) >= int(Rules.section("nemesis")["major_kills"]) and int(foe["kills"]) > int(best.get("kills", 0)):
+				best = foe
+		if not best.is_empty():
+			_crown(best)
+	if all.is_empty():
 		if FileAccess.file_exists(nemesis_path()):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(nemesis_path()))
 		return
 	var file := FileAccess.open(nemesis_path(), FileAccess.WRITE)
 	if file == null:
-		push_error("Nemesiksen tallennus ei onnistunut: %s" % nemesis_path())
+		push_error("Bossien tallennus ei onnistunut: %s" % nemesis_path())
 		return
-	file.store_string(JSON.stringify(foe))
+	file.store_string(JSON.stringify(all))
 
+
+static func _read_rivals() -> Array:
+	if not FileAccess.file_exists(nemesis_path()):
+		return []
+	var reader := JSON.new()
+	reader.parse(FileAccess.get_file_as_string(nemesis_path()))
+	var found: Array = reader.data if reader.data is Array else [reader.data]
+	var out: Array = []
+	var dice := _dice()
+	for foe: Variant in found:
+		if not foe is Dictionary or not foe.has_all(["name", "victim", "gun", "skulls", "perks", "escapes"]) or not Rules.section("weapons").has(Rules.base(foe["gun"])):
+			continue
+		foe["perks"] = foe["perks"].filter(func(id: String) -> bool: return Rules.section("perks").has(id))
+		foe.merge({"kills": 0, "victims": [foe["victim"]], "guns": [foe["gun"]], "person": Looks.known(foe["name"]), "deeds": foe.get("victims", [foe["victim"]]).map(func(who: String) -> Dictionary: return {"name": who, "gun": "", "place": "", "petty": ""})})
+		foe["guns"] = foe["guns"].filter(func(id: String) -> bool: return Rules.section("weapons").has(Rules.base(id)))
+		Looks.dress(foe["person"], dice, 3 if foe.get("major", false) else mini(int(foe["kills"]), 2), out.map(func(other: Dictionary) -> String: return other["person"]["flair"][0]))
+		foe["person"]["skulls"] = foe["victims"].size()
+		out.append(foe)
+	return out
 
 ## Hahmon paras mukana oleva ampuma-ase, enintään taso II. Pomojen aseista jää kaksi tavallista parannusta.
 static func best_gun() -> String:
@@ -1010,7 +1295,7 @@ static func memory_of(grave: Dictionary) -> Dictionary:
 ## Siirtää hahmon hautausmaalle ja poistaa seikkailun tallennuksen.
 static func bury(killer: String, tally: Dictionary, cause := "", retired := false, slayer: Dictionary = {}) -> void:
 	if not slayer.is_empty():
-		_set_nemesis(slayer)
+		remember_rival(slayer)
 	_add_tally(tally)
 	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp(), "farm": state.get("farm", []), "helped": int(state.get("deeds", {}).get("helped", 0))}
 	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:

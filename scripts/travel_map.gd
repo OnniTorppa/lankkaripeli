@@ -75,19 +75,24 @@ func select(i: int) -> void:
 			var step: Dictionary = Campaign.state["story"][id]
 			_details.add_child(Ui.label("%s: %s" % [Rules.section("bosses")[id]["name"], "kuollut" if step["won"] else ("leiri löytyi" if int(step["done"]) >= Campaign.story_length() else "%d / %d" % [int(step["done"]), Campaign.story_length()])],
 					19, Ui.FADED.lightened(0.2) if step["won"] else Ui.PAPER))
+		var chief := Campaign.major()
+		if not chief.is_empty():
+			_details.add_child(Ui.label("%s (merkittävä bossi): %s" % [chief["name"], "leiri löytyi" if Campaign.branch_done() == Campaign.branch_length() - 1 else "%d / %d" % [Campaign.branch_done(), Campaign.branch_length() - 1]], 19, Color("ff9a70"), 330))
 		if Campaign.beaten() == Campaign.state["story"].size():
 			_details.add_child(Ui.label("Kaikki viisi gangsteria ovat kuolleet. Hahmo voi jäädä eläkkeelle hautausmaan kuistille, tai voit jatkaa sivutehtäviä.", 18, Ui.PAPER, 330))
 			_details.add_child(Ui.button("Jää eläkkeelle", func() -> void: retired.emit()))
 	else:
 		var m: Dictionary = _missions[i]
-		var foe: Dictionary = Campaign.state.get("nemesis", {}) if m["objective"] == "nemesis" else {}
+		var foe: Dictionary = Campaign.rival(m["boss"]) if m["objective"] == "nemesis" else {}
 		_details.add_child(Ui.label(m["place"], 28))
 		if m.get("series", "") != "":
 			var boss: Dictionary = Rules.section("bosses")[m["series"]]
 			_details.add_child(Ui.label("%s: %s" % [boss["name"], boss["text"] if m["objective"] == "boss" else "tehtävä %d / %d" % [int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]], 19, Color("ff9a70"), 330))
+		elif m.has("rival"):
+			_details.add_child(Ui.label("Merkittävä bossi %s: tehtävä %d / %d" % [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1], 19, Color("ff9a70"), 330))
 		elif not foe.is_empty():
-			_details.add_child(Ui.label("Tämä vihollinen tappoi: %s" % foe["victim"], 19, Color("ff9a70"), 330))
-			_details.add_child(Ui.label("Kantaa: %s%s" % [Rules.weapon(foe["gun"])["name"], ". Karannut %d" % int(foe["escapes"]) if int(foe["escapes"]) > 0 else ""], 19, Ui.PAPER, 330))
+			_details.add_child(Ui.label("Hän on %s. Uhrit: %s" % [Campaign.rank(foe), ", ".join(foe["victims"])], 19, Color("ff9a70"), 330))
+			_details.add_child(Ui.label("Kantaa: %s%s" % [", ".join(Campaign.guns_of(foe).map(func(id: String) -> String: return Rules.weapon(id)["name"])), ". Karannut %d" % int(foe["escapes"]) if int(foe["escapes"]) > 0 else ""], 19, Ui.PAPER, 330))
 		else:
 			_details.add_child(Ui.label("Sivutehtävä", 19, Ui.FADED.lightened(0.2)))
 		_details.add_child(Ui.label("%s, %s" % [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()], 20, Ui.FADED.lightened(0.3)))

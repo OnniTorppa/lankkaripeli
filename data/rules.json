@@ -99,6 +99,7 @@
     "boss": { "group": "boss", "bonus": 1.5, "text": "Tapa %s" },
     "prologue": { "group": "prologue", "kinds": ["farm"], "special": true, "bonus": 1.0, "text": "Pelasta kultakala", "label": "Kultakala", "goal": "Pelasta kultakala" },
     "nemesis": { "group": "boss", "special": true, "bonus": 1.5, "text": "Kosta: tapa %s" },
+    "hunt": { "group": "boss", "special": true, "bonus": 1.5, "text": "Tapa pomo. Nimi selviää perillä" },
     "loot": { "group": "fetch", "bonus": 1.3, "text": "Tyhjennä kassakaappi ja palaa lähtöpaikalle", "label": "Kassakaappi", "act": "Ota saalis", "goal": "Tyhjennä kassakaappi" },
     "bank": { "group": "fetch", "bonus": 1.8, "kinds": ["ghost_town"], "text": "Ryöstä pankin holvi ja palaa lähtöpaikalle", "label": "Pankin holvi", "act": "Ota rahat", "goal": "Tyhjennä holvi" },
     "info": { "group": "fetch", "bonus": 1.3, "text": "Varasta asiakirjat ja palaa lähtöpaikalle", "label": "Asiakirjat", "act": "Ota asiakirjat", "goal": "Varasta asiakirjat" },
@@ -173,7 +174,7 @@
   },
   "settings": {
     "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "text": "Vihollisilla on enintään 2 + 2 perkkiä." },
-    "normal": { "name": "Normaali", "perks": [1, 4], "cap": [1, 2, 3, 4, 4], "text": "Vihollisilla on enintään 4 + 4 perkkiä." },
+    "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 5 + 5 perkkiä." },
     "hard": { "name": "Vaikea", "perks": [2, 6], "cap": [2, 3, 4, 5, 6], "text": "Vihollisilla on enintään 6 + 6 perkkiä, myös helpoissa tehtävissä." }
   },
   "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
@@ -193,8 +194,10 @@
     "tower_area": 2.5, "herd_damage": [25, 45], "herd_run": 14, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "lamp_sight": 5
   },
   "elite": { "chance": 0.2, "enemies": 0.5, "perks": 2, "min_perks": 1, "attacks": 2, "reward": 0.5 },
-  "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"] },
-  "nemesis": { "at": [0.32, 0.72], "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
+  "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"], "base_perks": ["sitkea", "hp1"], "extra_kill": 0.3 },
+  "nemesis": { "at": [[0.32, 0.72], [0.68, 0.72]], "level0": 3, "renew_days": 6, "bounty": 100, "bounty_kill": 100, "crimes": 5, "hunt": 0.2, "hunt_skulls": 3,
+    "petty": ["varasti karjaa", "huijasi korteissa", "varasti hevosen", "poltti ladon", "ryösti postivaunut", "pakeni vankilasta", "jätti saluunan laskun maksamatta", "möi väärää lääkettä"],
+    "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
     "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 20, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
@@ -395,8 +398,8 @@
     "gang_tex": { "name": "Texin mies", "guns": ["rifle", "bow"], "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["rifle"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.5, "keep_distance": 7 },
     "gang_kalkkaro": { "name": "Kalkkaron mies", "melee": "machete", "items": { "smoke": 1 }, "rush": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 0, "tnt": 0, "flee_tnt_chance": 0.6, "base_fear": 0.3, "keep_distance": 1 },
     "gang_hopea": { "name": "Hopeahampaan mies", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["pistol"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.4, "keep_distance": 5 },
-    "nemesis": { "name": "Tappaja", "boss": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
-    "named": { "name": "Nimetty", "boss": true, "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
+    "nemesis": { "name": "Tappaja", "boss": true, "hp": 150, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
+    "named": { "name": "Nimetty", "boss": true, "hp": 150, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
     "hunter": { "name": "Norsunmetsästäjä", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["elephant"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.5, "keep_distance": 6 },
     "boss": { "name": "Pomo", "perks": ["sitkea", "hp1", "hp2", "hp3", "toipuja", "hengahdys"], "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.15, "keep_distance": 3 }
   }

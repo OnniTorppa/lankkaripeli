@@ -44,7 +44,7 @@ func _run() -> void:
 	# Testit eivät saa koskaan koskea pelaajan omaan tallennukseen tai hautausmaahan.
 	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
 	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
-	if part in ["battle", "camp", "town", "arms", "graves", "foes", "craft", "boss", "boss2", "allies"]:
+	if part in ["battle", "camp", "town", "arms", "graves", "foes", "craft", "boss", "boss2", "allies", "board"]:
 		Rules.section("injury")["chance"] = 0.0   # vammat testataan erikseen
 	if part.begins_with("hard"):
 		Rules.section("campaign")["practice_difficulty"] = 3   # kolme pääkalloa
@@ -77,6 +77,8 @@ func _run() -> void:
 		"horse": await _test_horse()
 		"guards": await _test_guards()
 		"nemesis": await _test_nemesis()
+		"chain": await _test_chain()
+		"board": await _test_board()
 		"elite": await _test_elite()
 		"nature": await _test_nature()
 		"plots": await _test_plots()
@@ -473,7 +475,7 @@ func _test_looks() -> void:
 		var who := Looks.stranger(dice)
 		women += int(who["woman"])
 		firm = firm and Looks.marked("sniper", who)["top"] == "poncho" and Looks.marked("bandit", who)["top"] != "poncho" and Looks.marked("gang_tex", who)["scarf"] == Looks.GANGS["gang_tex"] \
-				and Looks.marked("bandit", who)["mask"] and not Looks.marked("farmer", who).get("mask", false) and Looks.marked("named", who)["top"] in ["takki", "nahka"] and Looks.marked("nemesis", who)["hat_style"] != "ei"
+				and Looks.marked("bandit", who)["mask"] and not Looks.marked("farmer", who).get("mask", false) and not Looks.marked("named", who.merged({"kind": "bandit"})).get("mask", false) and Looks.marked("named", who.merged({"flair": ["sulka"], "stage": 0}))["hat_style"] in ["lieri", "matala", "knalli"] and Looks.marked("nemesis", who)["scarf"] == Looks.GOLD
 	_check(firm and women > 160 and women < 240, "tuntomerkit pysyvät, naisia %d / 500" % women)
 	_check(Battle.enemy_look("boss_jack") == Battle.BOSS_LOOKS["boss_jack"], "pomojen asut eivät muutu")
 	_check(Looks.options("beard", true).is_empty() and not Looks.options("legs", false).has("hame"), "parta vain miehellä, hame vain naisella")
@@ -1877,7 +1879,7 @@ func _test_foes() -> void:
 		for i in 300:
 			seen.append(Foes.count_for(luck, setting, skulls))
 		return [seen.min(), seen.max()]
-	_check(counts.call("easy", 1) == [0, 0] and counts.call("normal", 1) == [1, 1] and counts.call("normal", 3) == [1, 3] and counts.call("normal", 4) == [1, 4] and counts.call("easy", 5) == [0, 2] and counts.call("normal", 5) == [1, 4] and counts.call("hard", 1) == [2, 2] and counts.call("hard", 5) == [2, 6], "perkkien määrät vaikeuden ja pääkallojen mukaan")
+	_check(counts.call("easy", 1) == [0, 0] and counts.call("normal", 1) == [1, 1] and counts.call("normal", 3) == [1, 3] and counts.call("normal", 4) == [1, 4] and counts.call("easy", 5) == [0, 2] and counts.call("normal", 5) == [1, 5] and counts.call("hard", 1) == [2, 2] and counts.call("hard", 5) == [2, 6], "perkkien määrät vaikeuden ja pääkallojen mukaan")
 	var boss := Unit.new()
 	boss.setup("boss", Vector3i.ZERO, {}, Color.WHITE)
 	Foes.prepare(boss, "easy", 5, luck, {})
@@ -3094,7 +3096,7 @@ func _bell_battle() -> Node:
 ## Kohta 42: tappaja saa nimen ja aseen, ilmestyy kartalle, voi karata ja palauttaa aseen.
 func _test_nemesis() -> void:
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
-	_check(Campaign.state["nemesis"].is_empty() and Campaign.state["missions"].size() == 8, "ensimmäisellä hahmolla ei ole nemesistä")
+	_check(Campaign.rivals().is_empty() and Campaign.state["missions"].size() == 8, "ensimmäisellä hahmolla ei ole nemesistä")
 	Campaign.state["arms"]["two"] = "rifle~2~damage=15~hit=1"
 	Engine.time_scale = 6.0
 	var b := await _mission("kill", 3)
@@ -3103,7 +3105,7 @@ func _test_nemesis() -> void:
 	b._hurt(b.player, 50)
 	_check(b.state == b.State.OVER and FileAccess.file_exists(Campaign.nemesis_path()), "tappajasta tulee nemesis")
 	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
-	var foe: Dictionary = Campaign.state["nemesis"]
+	var foe: Dictionary = Campaign.rivals()[0].duplicate(true)
 	_check(foe["victim"] == "Bob Virtanen" and foe["gun"] == "rifle~2~damage=15~hit=1" and int(foe["skulls"]) == 3, "nemesis: %s" % [foe])
 	var found: Array = Campaign.state["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] == "nemesis")
 	_check(found.size() == 1 and int(found[0]["difficulty"]) == 3 and found[0]["place"] == foe["name"], "nemesis on kartalla samoilla pääkalloilla")
@@ -3133,14 +3135,14 @@ func _test_nemesis() -> void:
 			break
 		him.start_turn()
 		await b._slip_away(him)
-	_check(b._slipped and b.state == b.State.OVER and int(Campaign.state["nemesis"]["escapes"]) == 1 and Campaign.state["nemesis"]["perks"].size() == foe["perks"].size() + 1, "karkaaminen antaa perkin")
+	_check(b._slipped and b.state == b.State.OVER and int(Campaign.rivals()[0]["escapes"]) == 1 and Campaign.rivals()[0]["perks"].size() == foe["perks"].size() + 1, "karkaaminen antaa perkin")
 	_check(Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"), "karannut on yhä kartalla")
 
 	b = await _mission("nemesis", 3)
 	b._attacker = b.player
 	b._hurt(b._boss, 9999)
 	b._check_over()
-	_check(b.state == b.State.OVER and Campaign.state["nemesis"].is_empty() and "rifle~2~damage=15~hit=1" in Campaign.state["stash"] and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
+	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.state["stash"].count("rifle~2~damage=15~hit=1") == 1 and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
 	_check(not Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"), "tehtävä on poissa kartalta")
 
 	b = await _mission("kill", 2)
@@ -3152,11 +3154,382 @@ func _test_nemesis() -> void:
 	_check(Campaign.best_gun() == "revolver~2~damage=20~hit=2", "pomon aseesta tulee tason II ase")
 
 
+## Kuolee tehtävässä niin, että who tappaa. Sen jälkeen uusi hahmo.
+func _die(b: Node, who: Unit) -> void:
+	b._blame(who, "revolver")
+	b.player.hp = 1
+	b._hurt(b.player, 50)
+	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
+
+
+## Kohta 80: etsintäkuulutukset ja palkkiot
+func _test_board() -> void:
+	Engine.time_scale = 6.0
+	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"]]:
+		_check(Rules.genitive(pair[0]) == pair[1], "omanto %s" % Rules.genitive(pair[0]))
+	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
+	var story := Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["unit"].begins_with("boss_"))
+	_check(Campaign.wanted().size() == 8 and story.size() == 5 and story.all(func(p: Dictionary) -> bool: return p["mission"] >= 0 and p["bounty"] == Campaign.reward_of(Campaign.state["missions"][p["mission"]])), "alussa taulussa ovat viisi tarinapomoa ja kolme bossia")
+	var victims := 6
+	for i in victims:
+		var b := await _mission("kill" if i == 0 else "nemesis", 3, {} if i == 0 else {"boss": Campaign.rivals()[0]["name"]})
+		_die(b, b.enemies[0] if i == 0 else b._boss)
+		Campaign.state["person"].merge({"first": "Bob", "last": "Virtanen"}, true)
+	var foe: Dictionary = Campaign.rivals()[0]
+	var who: String = foe["name"]
+	var sheet: Dictionary = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["name"] == who)[0]
+	_check(sheet["bounty"] == 700 and Campaign.wanted()[0]["name"] == who, "kuusi uhria, palkkio %d" % sheet["bounty"])
+	_check(sheet["crimes"].size() == 5 and sheet["crimes"][0].begins_with("Murhasi ") and sheet["crimes"][0].contains(", revolveri, "), "rikokset %s" % [sheet["crimes"]])
+	_check(sheet["mission"] >= 0 and Campaign.state["missions"][sheet["mission"]].get("rival", "") == who, "merkittävä bossi näkyy kartalla")
+
+	# Karannut nimetty ja piilossa oleva bossi
+	Campaign.state["bosses"] = [Campaign.state["bosses"][0]]
+	var other: Dictionary = foe.duplicate(true)
+	other.merge({"name": "Piilo Pete", "stamp": 0, "major": false, "victims": ["Aa"], "deeds": []}, true)
+	Campaign.remember_rival(other)
+	var runner: String = Campaign.state["bosses"][0]["name"]
+	var posters := Campaign.wanted()
+	_check(posters.size() == 8, "taulussa kahdeksan lappua")
+	for p: Dictionary in posters:
+		if p["name"] in [runner, "Piilo Pete"]:
+			_check(p["mission"] == -1 and p["bounty"] == (100 if p["name"] == runner else 200) and p["crimes"].size() == 1, "%s: olinpaikka tuntematon" % p["name"])
+
+	# Taulu kaupungissa: oikea klikkaus ja nappi kartalle
+	Campaign.state["fallen"] = [posters[-1].merged({"dead": true, "name": "Vainaa Ville"}, true)]
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	var town: Node = current_scene
+	await _shot("80_kaupunki")
+	var at: Vector2 = town._camera.unproject_position((town._boxes["board"] as AABB).get_center())
+	_check(town._place_at(at) == "board", "taulu on hiiren alla")
+	_check(town._place_at(town._camera.unproject_position((town._boxes["saloon"] as AABB).get_center())) == "saloon", "saluuna toimii yhä")
+	var clock := Time.get_ticks_msec()
+	town.go_to("board")
+	await _until(func() -> bool: return town._panel != null)
+	await _wait(2.0)
+	await _shot("80_taulu")
+	var sheets: Array = get_nodes_in_group("laput")
+	_check(sheets.size() == 9, "taulussa yhdeksän lappua: %d" % sheets.size())
+	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "taulu mahtuu ruudulle")
+	var click := func(at_spot: Vector2) -> void:
+		for down: bool in [true, false]:
+			var push := InputEventMouseButton.new()
+			push.button_index = MOUSE_BUTTON_LEFT
+			push.pressed = down
+			push.position = root.get_final_transform() * at_spot
+			push.global_position = push.position
+			Input.parse_input_event(push)
+		await _wait(0.6)
+	await click.call(sheets[1].get_global_rect().get_center())
+	_check(get_nodes_in_group("zoomaus").size() == 1, "klikkaus suurentaa lapun")
+	var stop := InputEventAction.new()
+	stop.action = "ui_cancel"
+	stop.pressed = true
+	Input.parse_input_event(stop)
+	await _wait(0.6)
+	_check(get_nodes_in_group("zoomaus").is_empty() and town._panel != null, "Esc sulkee vain suurennoksen")
+	await click.call(sheets[0].get_global_rect().get_center())
+	await _wait(1.5)
+	await _shot("80_zoom")
+	await click.call(Vector2(30, 400))
+	_check(get_nodes_in_group("zoomaus").is_empty(), "klikkaus viereen sulkee suurennoksen")
+	await click.call(sheets[0].get_global_rect().get_center())
+	var buttons: Array = get_nodes_in_group("zoomaus")[0].find_children("*", "Button", true, false)
+	_check(buttons.size() == 1 and buttons[0].text == "Näytä kartalla", "suurennoksesta pääsee kartalle")
+	buttons[0].pressed.emit()
+	await _wait(0.3)
+	_check(town._panel.get("_selected") == sheet["mission"], "kartta aukeaa bossin tehtävästä")
+
+	# Palkkio maksetaan, leima seuraavaan tehtävään asti
+	var b := await _mission("nemesis", 3, {"boss": who})
+	var money := Campaign.number("money")
+	var pay := Campaign.reward_of(Campaign.state["mission"])
+	b._attacker = b.player
+	b._hurt(b._boss, 9999)
+	b._check_over()
+	var dead: Array = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["dead"])
+	_check(b.state == b.State.OVER and Campaign.number("money") >= money + 700 + pay and dead.size() == 1 and dead[0]["name"] == who, "palkkio 700 $ ja leima KUOLLUT")
+	b = await _mission("kill", 3, {"named": true})
+	_check(b._named.display_name == runner, "karannut tulee vastaan")
+	money = Campaign.number("money")
+	b._attacker = b.enemies.filter(func(e: Unit) -> bool: return e != b._named)[0]
+	b._hurt(b._named, 9999)
+	b._finish("flee")
+	dead = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["dead"])
+	_check(Campaign.number("money") == money and dead.size() == 1 and dead[0]["name"] == runner, "rosvon tappamasta bossista ei saa palkkiota, vanha leima on poissa")
+	b = await _mission("boss", 5, {"series": "jack", "boss": "Musta Jack", "kind": "black_street"})
+	b._finish("win")
+	dead = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["dead"])
+	_check(dead.size() == 1 and dead[0]["name"] == "Musta Jack", "kaatunut tarinapomo saa leiman")
+	Campaign.save()
+	_check(Campaign.resume() and Campaign.wanted().size() == 6, "taulu säilyy tallennuksessa: %d" % Campaign.wanted().size())
+
+	# Kirja, kun kuulutuksia on yli kymmenen
+	while Campaign.wanted().size() < 14:
+		Campaign._add_boss()
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	town = current_scene
+	_check("Sheriffiltä loppuivat naulat." in town._message.text, "kirjasta tulee ilmoitus")
+	await _shot("80_kirja_kaupunki")
+	clock = Time.get_ticks_msec()
+	town.open("board")
+	print("MITTA kirja aukeaa %d ms" % (Time.get_ticks_msec() - clock))
+	clock = Time.get_ticks_msec()
+	town._panel.find_children("*", "VBoxContainer", true, false).filter(func(c: Node) -> bool: return c.get("page") != null)[0].turn(0)
+	print("MITTA sivu kääntyy %d ms" % (Time.get_ticks_msec() - clock))
+	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "kirja mahtuu ruudulle")
+	await _wait(2.0)
+	await _shot("80_kirja")
+	var fallen: Array = Campaign.state["fallen"]
+	Campaign.state["fallen"] = [Campaign.wanted()[0].merged({"dead": true, "name": "Wilhelmiina Kettunen", "listed": "Aa-Kettunen, Wilhelmiina", "bounty": 1100, "crimes": ["Murhasi Bob Virtasen, revolveri, Punakalliot", "Murhasi Wilhelmiina Harjumäen, norsupyssy, Preeria", "Varasti hevosen", "Murhasi Bobin, haulikko, Vuoristo", "Murhasi Bobin, jousi, Vuoristo"]}, true)]
+	town.open("board")
+	await _wait(2.0)
+	await _shot("80_kirja2")
+	Campaign.state["fallen"] = fallen
+	town.open("board")
+	await _wait(0.5)
+	var book: Control = town._panel.find_children("*", "VBoxContainer", true, false).filter(func(c: Node) -> bool: return c.get("page") != null)[0]
+	_check(book.pages() == 4 and book.page == 0, "aukeamia %d" % book.pages())
+	var order: Array = book._posters.map(func(p: Dictionary) -> String: return p["listed"].to_lower())
+	var sorted := order.duplicate()
+	sorted.sort()
+	_check(order == sorted and "musta jack" in order and "pete, piilo" in order, "aakkosjärjestys: %s" % [order])
+	await click.call(get_nodes_in_group("laput")[0].get_global_rect().get_center())
+	await _wait(1.5)
+	_check(get_nodes_in_group("zoomaus").size() == 1, "kirjan bossin voi suurentaa")
+	await _shot("80_kirja_zoom")
+	Input.parse_input_event(stop)
+	await _wait(0.5)
+	var press := InputEventAction.new()
+	press.action = "ui_right"
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _wait(0.5)
+	_check(book.page == 1, "nuolinäppäin kääntää sivua")
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	Input.parse_input_event(wheel)
+	await _wait(1.0)
+	_check(book.page == 2, "rulla kääntää sivua")
+	await _shot("80_kirja3")
+	book.turn(5)
+	await _wait(0.5)
+	_check(book.page == 3 and book._next.disabled, "viimeinen aukeama")
+	book.turn(-5)
+	await _wait(0.3)
+	var to_map: Array = []
+	for i in book.pages():
+		to_map = book.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == "Näytä kartalla")
+		if not to_map.is_empty():
+			break
+		book.turn(1)
+	to_map[0].pressed.emit()
+	await _wait(0.3)
+	_check(int(town._panel.get("_selected")) >= 0, "kirjasta pääsee suoraan kartalle")
+	town.close()
+	Campaign.state["bosses"] = []
+	town.open("board")
+	await _wait(0.5)
+	_check(town._panel.find_children("*", "VBoxContainer", true, false).all(func(c: Node) -> bool: return c.get("page") == null) and town._sheets == Campaign.wanted().size(), "laput palaavat")
+
+
+## Kohta 79: vihollinen -> bossi -> +1 -> +2 -> merkittävä bossi, jolla on oma haara.
+func _test_chain() -> void:
+	Engine.time_scale = 6.0
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	var b := await _mission("kill", 2)
+	_die(b, b.enemies[0])
+	var foe: Dictionary = Campaign.rivals()[0]
+	var who: String = foe["name"]
+	_check(Campaign.rank(foe) == "bossi" and int(foe["kills"]) == 0 and foe["victims"] == ["Bob"] and foe["perks"].slice(0, 2) == ["sitkea", "hp1"], "tavallisesta tulee bossi: %s" % [foe])
+	for i in 3:
+		var before: Dictionary = Campaign.rival(who).duplicate(true)
+		if i == 1:   # välillä tavallisen kentän nimettynä, kun joku muu on tappanut viimeksi
+			var other: Dictionary = before.duplicate(true)
+			other.merge({"name": "Joku Muu", "stamp": 99}, true)
+			Campaign.remember_rival(other)
+			_check(who in Campaign.hidden_bosses().map(func(f: Dictionary) -> String: return f["name"]), "muu kuin viimeisin tappaja tulee vastaan sattumalta")
+			b = await _mission("kill", 3, {"named": true, "foe": who})
+			_check(b._named.display_name == who and b._named.person["flair"] == before["person"]["flair"], "tuttu bossi on kentän nimetty samassa asussa")
+			_die(b, b._named)
+			_check(Campaign.shown_rivals().map(func(f: Dictionary) -> String: return f["name"]) == [who], "kartalla on viimeisin tappaja")
+			Campaign.forget_rival("Joku Muu")
+		else:
+			b = await _mission("nemesis", 3, {"boss": who})
+			_check(b._boss.display_name == who and b._boss.max_hp >= 190, "bossi: %d HP" % b._boss.max_hp)
+			_die(b, b._boss)
+		var now := Campaign.rival(who)
+		_check(int(now["kills"]) == i + 1 and (now["perks"].size() == before["perks"].size() + 1 or int(now.get("hp", 0)) > 0) and now["guns"].size() == i + 2 and int(now["person"]["skulls"]) == i + 2 and now["person"]["look"] == before["person"]["look"] and now["person"]["flair"].slice(0, before["person"]["flair"].size()) == before["person"]["flair"] and int(now["person"]["stage"]) == i + 1 and now["deeds"].size() == i + 2 and now["deeds"][-1]["gun"] == "revolver" and now["deeds"][-1]["place"] != "" and now["deeds"][-1]["petty"] != "", "%s: %d perkkiä" % [Campaign.rank(now), now["perks"].size()])
+	_check(Campaign.major().get("name", "") == who and Campaign.branch_done() == 0, "kolme tappoa bossina: merkittävä bossi")
+
+	# Haara: 1, 2, 3, 4 (leiri) ja 5 (taistelu)
+	for i in 5:
+		var found: Array = Campaign.state["missions"].filter(func(m: Dictionary) -> bool: return m.get("rival", "") == who or m["boss"] == who)
+		var m: Dictionary = found[0]
+		_check(found.size() == 1 and int(m["difficulty"]) == i + 1 and (m["objective"] == "nemesis") == (i == 4) and (m["objective"] == "info" or i != 3), "haaran %d. tehtävä: %s" % [i + 1, m["objective"]])
+		if i in [1, 4]:
+			change_scene_to_file("res://town.tscn")
+			await _wait(1.5)
+			current_scene.open("map")
+			await _wait(0.3)
+			current_scene._panel.select(Campaign.state["missions"].find(m))
+			await _wait(0.3)
+			await _shot("130_haara_%d" % (i + 1))
+		if i < 4:
+			Campaign.travel(m)
+			var gained := Campaign.finish({"outcome": "win", "kills": 0, "healed": 0, "hp": 100, "tnt": 0, "bandages": 0, "kits": 0, "injuries": []})
+			_check(gained.get("branch", "") == who and Campaign.branch_done() == i + 1, "haara etenee")
+			_check(Campaign.resume() and Campaign.branch_done() == i + 1 and Campaign.major()["name"] == who, "haara säilyy tallennuksessa")
+	b = await _mission("nemesis", 5, {"boss": who})
+	b._wake_all()
+	b._rig.focus(b._boss.position, true)
+	b._boss.show()
+	await _wait(0.4)
+	await _shot("131_merkittava")
+	var stash: int = Campaign.state["stash"].size()
+	b._attacker = b.player
+	b._hurt(b._boss, 9999)
+	b._check_over()
+	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.state["stash"].size() >= stash + 4 and not FileAccess.file_exists(Campaign.nemesis_path()), "kaatunut on poissa, uhrien aseet takaisin: %s" % [Campaign.state["stash"]])
+
+	# Muisti: ketään ei unohdeta, merkittäviä on yksi
+	var one := func(name: String, kills: int) -> Dictionary:
+		return {"name": name, "victim": "X", "gun": "revolver", "skulls": 2, "perks": ["sitkea", "hp1"], "escapes": 0, "kills": kills, "victims": ["X"], "guns": ["revolver"], "person": Looks.known(name)}
+	for made: Array in [["A A", 1], ["B B", 3], ["C C", 0], ["D D", 0], ["E E", 4]]:
+		Campaign.remember_rival(one.call(made[0], made[1]))
+	_check(Campaign.rivals().map(func(f: Dictionary) -> String: return f["name"]) == ["A A", "B B", "C C", "D D", "E E"] and Campaign.major()["name"] == "B B", "muistissa kaikki: %s" % [Campaign.rivals().map(func(f: Dictionary) -> String: return f["name"])])
+	Campaign.forget_rival("B B")
+	_check(Campaign.major()["name"] == "E E", "merkittävän kuoltua seuraava nousee tilalle")
+	Campaign.start(true)
+	var suits := Campaign.flairs().filter(func(id: String) -> bool: return id != "")
+	var unlike := {}
+	for suit: String in suits:
+		unlike[suit] = true
+	_check(Campaign.rivals().size() == 4 and Campaign.state["bosses"].size() == 1 and suits.size() == 5 and unlike.size() == 5 and Campaign.state["missions"].size() == 8 + Campaign.shown_rivals().size(), "bossit siirtyvät uuteen seikkailuun eri asuissa: %s" % [suits])
+
+	# Vanha tiedosto, jossa on yksi nemesis
+	var file := FileAccess.open(Campaign.nemesis_path(), FileAccess.WRITE)
+	file.store_string(JSON.stringify({"name": "Vanha Vihtori", "victim": "Bob", "gun": "shotgun", "skulls": 4, "perks": ["sitkea"], "escapes": 1}))
+	file.close()
+	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
+	_check(Campaign.rivals().size() == 1 and Campaign.rivals()[0]["guns"] == ["shotgun"] and Campaign.rivals()[0]["person"]["flair"].size() == 1, "vanha nemesis avautuu")
+	b = await _mission("nemesis", 4, {"boss": "Vanha Vihtori"})
+	_check(b._boss.display_name == "Vanha Vihtori", "vanhaa nemesistä vastaan voi taistella")
+
+	# Tapa pomo: kohde pudottaa aseensa, karannut jää muistiin
+	var fresh: String = Campaign.state["bosses"][0]["name"]
+	b = await _mission("hunt", 3, {"boss": fresh})
+	_check(b._boss.display_name == fresh and b._boss.max_hp >= 190 and not b._rival.has("victims"), "Tapa pomo: %s" % fresh)
+	b._slipped = true
+	b._finish("fail")
+	_check(int(Campaign.known_boss(fresh)["escapes"]) == 1, "karannut kohde muistetaan")
+	b = await _mission("hunt", 3, {"boss": fresh})
+	_check(b._boss.display_name == fresh, "karannut on seuraava kohde")
+	var had: int = Campaign.state["stash"].size()
+	b._attacker = b.player
+	b._hurt(b._boss, 9999)
+	b._check_over()
+	_check(b.state == b.State.OVER and Campaign.known_boss(fresh).is_empty() and Campaign.state["stash"].size() >= had + 1, "kaatunut kohde pudottaa aseen")
+	var hunts := 0
+	for i in 150:
+		Campaign.roll_missions()
+		for m: Dictionary in Campaign.state["missions"]:
+			if m["objective"] == "hunt":
+				hunts += 1
+				if int(m["difficulty"]) < 3 or m["series"] != "":
+					_check(false, "Tapa pomo on 3-5 pääkallon sivutehtävä")
+	_check(hunts > 15 and hunts < 90, "Tapa pomo: %d / 150 päivää" % hunts)
+
+	# Ladattu kuolema: tappo jää muistiin, tappaja lähtee kentästä, aseita ei voi monistaa
+	Campaign.forget_rival("Vanha Vihtori")
+	Campaign.start(false, {"first": "Eeva", "last": "", "woman": true})
+	b = await _mission("kill", 3)
+	var spot: int = b.enemies[1].get_meta("spot")
+	var looks: Array = b.enemies.map(func(e: Unit) -> Dictionary: return e.person["look"].duplicate())
+	b._blame(b.enemies[1], "revolver")
+	b.player.hp = 1
+	b._hurt(b.player, 50)
+	var name: String = Campaign.rivals()[0]["name"]
+	_check(Campaign.resume() and Campaign.rivals().size() == 1 and Campaign.rivals()[0]["guns"].is_empty() and Campaign.guns_of(Campaign.rivals()[0]).size() == 1 and Campaign.state["arms"]["one"] == "revolver", "ladattu kuolema jää muistiin, ase on kopio")
+	b._retry()
+	b = null
+	await _wait(0.3)
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	b = current_scene
+	var again: Array = b.enemies.map(func(e: Unit) -> Dictionary: return e.person["look"])
+	_check(again.size() == looks.size() and again[spot] != looks[spot] and again.slice(0, spot) == looks.slice(0, spot), "tappajan tilalla on toinen vihollinen, muut samoja")
+	b._finish("win")
+	_check(Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis" and m["boss"] == name), "tappaja on kartalla")
+	for i in 3:
+		b = await _mission("nemesis", 2, {"boss": name})
+		b._blame(b._boss, "revolver")
+		b.player.hp = 1
+		b._hurt(b.player, 50)
+		_check(Campaign.resume() and int(Campaign.rival(name)["kills"]) == i + 1 and Campaign.guns_of(Campaign.rival(name)).size() == 1 and Campaign.state["mission"]["boss"] == name, "omassa tehtävässään hän pysyy ja vahvistuu, aseita yksi")
+	_check(Campaign.major()["name"] == name, "ladatut kuolemat nostavat merkittäväksi")
+	b._bury()
+	_check(int(Campaign.rival(name)["kills"]) == 3 and Campaign.rival(name)["guns"].size() == 1 and Campaign.major()["name"] == name, "hautaaminen ei laske samaa kuolemaa kahdesti")
+	await _wait(0.5)
+
+	# Nimetty tappaja poistuu kentästä ladatessa
+	Campaign.forget_rival(name)
+	Campaign.start(false, {"first": "Eeva", "last": "", "woman": true})
+	b = await _mission("kill", 3, {"named": true})
+	b._blame(b._named, "revolver")
+	b.player.hp = 1
+	b._hurt(b.player, 50)
+	_check(Campaign.resume() and not Campaign.named_of(Campaign.state["mission"]) and int(Campaign.rivals()[0]["kills"]) == 1, "nimetty tappaja ei ole enää samassa kentässä")
+
+	# Kohta 81: uusi bossi joka kuudes vuorokausi, kunnes heitä on kolme
+	while not Campaign.rivals().is_empty():
+		Campaign.forget_rival(Campaign.rivals()[0]["name"])
+	Campaign.start(false, {"first": "Eeva", "last": "", "woman": true})
+	for i in 10:
+		Campaign.sleep_rough()
+	_check(Campaign.state["bosses"].size() == 3 and not Campaign.state.has("notice"), "täysi määrä ei kasva")
+	Campaign.forget_boss(Campaign.state["bosses"][0]["name"])
+	Campaign.forget_boss(Campaign.state["bosses"][0]["name"])
+	Campaign._next_day()   # tehtävä, jossa he kuolivat, vie vuorokauden
+	var sizes: Array = []
+	for i in 14:
+		Campaign.sleep_rough()
+		sizes.append(Campaign.state["bosses"].size())
+	_check(sizes == [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3], "uusi bossi kuuden vuorokauden välein: %s" % [sizes])
+	_check(Campaign.state["notice"].count("Uusi etsintäkuulutus: ") == 2 and Campaign.state["notice"].ends_with(", 100 $"), "ilmoitus: %s" % Campaign.state["notice"])
+	for foe5: Dictionary in Campaign.state["bosses"]:
+		var many := [3, 4, 5].map(func(n: int) -> int: return Foes.perks_at(foe5, n).size())
+		_check(many[0] >= 5 and many[1] >= many[0] and many[2] >= maxi(many[1], 7) and Foes.perks_at(foe5, 5).slice(0, many[0]) == foe5["perks"], "%s: perkkejä 3-5 pääkallossa %s" % [foe5["name"], many])
+	var plain: Dictionary = Campaign.state.duplicate(true)
+	plain.erase("bosses")
+	plain["named"] = {"name": "Vanha Karkuri", "gun": "rifle", "skulls": 3, "perks": ["sitkea"], "escapes": 0}
+	Campaign.state = plain
+	Campaign.save()
+	_check(Campaign.resume() and Campaign.state["bosses"].size() == 3 and not Campaign.known_boss("Vanha Karkuri").is_empty() and not Campaign.state.has("named"), "vanha tallennus saa kolme bossia")
+
+	# Perkkien keskiarvot Normaalilla 5 pääkallossa
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 9
+	var sums := [0.0, 0.0]
+	for i in 600:
+		sums[0] += Foes.count_for(dice, "normal", 5) + Foes.count_for(dice, "normal", 5)
+		sums[1] += Foes.new_named(dice, 5, "normal")["perks"].size()
+	_check(absf(sums[0] / 600 - 6.0) < 0.3 and absf(sums[1] / 600 - 8.5) < 0.3, "perkkejä keskimäärin %.1f ja nimetyllä %.1f" % [sums[0] / 600, sums[1] / 600])
+	# Yläraja ei tule vastaan: kun perkit loppuvat, HP kasvaa
+	var big: Dictionary = one.call("F F", 9)
+	for i in 120:
+		Foes.grow(big, dice)
+	_check(int(big["hp"]) > 0 and big["perks"].size() > 20, "loputon kasvu: %d perkkiä, +%d HP" % [big["perks"].size(), big["hp"]])
+
+
 func _mission(objective: String, skulls: int, more := {}) -> Node:
 	var mission: Dictionary = Campaign.state["missions"][-1].duplicate(true)
 	mission.merge({"objective": objective, "kind": "ranch", "difficulty": skulls, "seed": 321, "elite": false, "named": false}, true)
 	mission.merge(more, true)
-	if objective != "nemesis":
+	if objective != "nemesis" and not more.has("boss"):
 		mission["boss"] = ""
 	Campaign.travel(mission)
 	Battle.mission = mission
@@ -3170,6 +3543,7 @@ func _mission(objective: String, skulls: int, more := {}) -> Node:
 ## Kohdat 75 ja 76: eliittikentät ja nimetyt viholliset.
 func _test_elite() -> void:
 	Engine.time_scale = 6.0
+	Campaign.start(true)   # nimetyt ovat aina maailman bosseja
 	# Kuinka usein, ja missä ei koskaan
 	var seen := {"elite": 0, 2: 0, 3: 0, 4: 0, 5: 0}
 	for i in 1000:
@@ -3222,7 +3596,7 @@ func _test_elite() -> void:
 
 	# Kartta: veriset pääkallot
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
-	_check(Campaign.state["named"].is_empty(), "uudessa seikkailussa ei ole karannutta")
+	_check(Campaign.state["bosses"].size() == 3, "uudessa seikkailussa on kolme tason 0 bossia")
 	Campaign.state["missions"][5]["elite"] = true
 	Campaign.state["missions"][6]["elite"] = false
 	Campaign.state["missions"][7].merge({"elite": true, "difficulty": 5}, true)
@@ -3238,8 +3612,8 @@ func _test_elite() -> void:
 	var b := await _mission("kill", 4, {"elite": true, "named": true})
 	var him: Unit = b._named
 	var foe: Dictionary = b._named_foe
-	_check(him != null and him.display_name == foe["name"] and int(him.data["shots_per_turn"]) == 2 and him.data["boss"] and kills.call(foe["perks"]) == 5
-			and him.perks.size() > foe["perks"].size(), "nimetty: %s, %s, perkit %d -> %d" % [foe["name"], foe["gun"], foe["perks"].size(), him.perks.size()])
+	_check(him != null and him.display_name == foe["name"] and int(him.data["shots_per_turn"]) == 2 and him.data["boss"] and kills.call(Foes.perks_at(foe, 4)) in [4, 5] and him.max_hp >= 190
+			and him.perks.size() > Foes.perks_at(foe, 4).size(), "nimetty: %s, %s, perkit %d -> %d" % [foe["name"], foe["gun"], foe["perks"].size(), him.perks.size()])
 	b.player.max_hp = 100000
 	b.player.hp = 100000
 	b._wake_all()
@@ -3258,18 +3632,18 @@ func _test_elite() -> void:
 		b._attacker = b.player
 		b._hurt(e, 9999)
 	b._check_over()
-	_check(b.state == b.State.OVER and Campaign.state["named"].get("name", "") == foe["name"] and Campaign.state["named"]["perks"] == foe["perks"] and Campaign.state["wins"] == 1, "karannut muistetaan, ja tehtävän voi silti voittaa")
-	_check(Campaign.resume() and Campaign.state["named"]["name"] == foe["name"] and Campaign.state["nemesis"].is_empty(), "karannut säilyy tallennuksessa erillään nemesiksestä")
+	_check(b.state == b.State.OVER and Campaign.known_boss(foe["name"])["perks"].size() == foe["perks"].size() + 1 and Campaign.state["bosses"].size() == 3 and Campaign.state["wins"] == 1, "karannut muistetaan, ja tehtävän voi silti voittaa")
+	_check(Campaign.resume() and int(Campaign.known_boss(foe["name"])["escapes"]) == 1 and Campaign.rivals().is_empty(), "karannut säilyy tallennuksessa erillään nemesiksestä")
 
 	# Hän tulee vastaan uudestaan. Kuollessa ase jää aina saaliiksi.
-	b = await _mission("kill", 3, {"named": true})
-	_check(b._named.display_name == foe["name"] and b._named.perks.size() == foe["perks"].size() and b._named.person == foe["person"], "sama nimetty tulee vastaan saman näköisenä")
+	b = await _mission("kill", 3, {"named": true})   # karannut on aina seuraava
+	_check(b._named.display_name == foe["name"] and b._named.perks.size() == foe["perks"].size() + 1 and b._named.person["look"] == foe["person"]["look"] and b._named.person["flair"] == foe["person"]["flair"], "sama nimetty tulee vastaan saman näköisenä")
 	_check(foe["person"]["woman"] == (foe["name"].get_slice(" ", 0) in Rules.section("social")["women"]), "nimi sopii sukupuoleen: %s" % foe["name"])
 	for e: Unit in b.enemies.duplicate():
 		b._attacker = b.player
 		b._hurt(e, 9999)
 	b._check_over()
-	_check(Campaign.state["named"].is_empty() and foe["gun"] in Campaign.state["stash"], "kaatunut unohdetaan ja ase on saaliina: %s" % [Campaign.state["stash"]])
+	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and foe["gun"] in Campaign.state["stash"], "kaatunut unohdetaan ja ase on saaliina: %s" % [Campaign.state["stash"]])
 
 	# Etsintäkuulutettu ei ole koskaan nimetty. Koodin haltija antaa koodin karatessaan.
 	b = await _mission("capture", 3, {"named": true})
@@ -3288,7 +3662,7 @@ func _test_elite() -> void:
 	b.player.hp = 1
 	b._hurt(b.player, 50)
 	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
-	_check(Campaign.state["nemesis"].get("name", "") == killer and Campaign.state["nemesis"]["person"] == face and Campaign.state["named"].is_empty(), "nimetystä tappajasta tulee nemesis: %s" % killer)
+	_check(Campaign.rivals()[0]["name"] == killer and Campaign.rivals()[0]["person"]["look"] == face["look"] and Campaign.rivals()[0]["person"]["flair"][0] == face["flair"][0] and int(Campaign.rivals()[0]["kills"]) == 1 and Campaign.state["bosses"].size() == 3, "nimetystä tappajasta tulee nemesis: %s" % killer)
 
 	# Eliitti hyökkää kahdesti, tavallinen kerran
 	for elite: bool in [true, false]:
@@ -3802,6 +4176,16 @@ func _test_train() -> void:
 	await _shot("155_putosit")
 
 	# Koko ryöstö: kaappi auki, saalis ja paluu perään
+	b = await _open_battle("train", "train", 12, {"difficulty": 3, "setting": "normal", "named": true})
+	b.player.max_hp = 100000
+	b.player.hp = 100000
+	b._named.hp = 20
+	for i in 20:
+		if b._named_left:
+			break
+		b._named.start_turn()
+		await b._slip_away(b._named)
+	_check(b._named_left and not b._named in b.enemies and b.state != b.State.OVER, "nimetty hyppää junasta ja karkaa")
 	b = await _open_battle("train", "train", 12, {"difficulty": 1, "setting": "normal"})
 	for enemy: Unit in b.enemies.duplicate():
 		b._off_train(enemy, "putosi junasta")

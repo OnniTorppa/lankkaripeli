@@ -33,12 +33,12 @@ const HELD := {
 }
 ## Aseen paikka säilössä: revolveri kotelossa, haulikko selässä, dynamiitti vyöllä.
 const STORED := {
-	"revolver": {"at": Vector3(4.0, 12.5, 0.2), "turn": Vector3(-90, 0, 0)},
+	"revolver": {"at": Vector3(4.0, 12.5, 3.1), "turn": Vector3(-90, 0, 0)},
 	"shotgun": {"at": Vector3(3.5, 21, 4.6), "turn": Vector3(-90, 0, -30)},
 	"rifle": {"at": Vector3(3.5, 21, 4.6), "turn": Vector3(-90, 0, -30)},
 	"knife": {"at": Vector3(-4.2, 12.5, -1.5), "turn": Vector3(-90, 0, 0)},
 	"bow": {"at": Vector3(2.5, 15, 3.8), "turn": Vector3(-90, 0, 60), "roll": 90.0},
-	"melee": {"at": Vector3(-3.5, 21, 5.6), "turn": Vector3(-90, 0, 30), "roll": 90.0},   # lappeellaan selkää vasten
+	"melee": {"at": Vector3(-3.5, 21, 4.5), "turn": Vector3(-90, 0, 30), "roll": 90.0},   # lappeellaan selkää vasten, pitkän aseen päällä kauempana
 	"tnt": {"at": Vector3(-3.6, 9.5, 3.6), "turn": Vector3.ZERO},
 }
 const TIPS := {"shotgun": Vector3(0.5, 2, -18), "rifle": Vector3(0, 2, -21), "elephant": Vector3(1, 3, -18), "bow": Vector3(0, 1, -2),
@@ -126,11 +126,16 @@ var _arms: Array = [[], []]   # [olkavarsi, kyynärvarsi] oikealle ja vasemmalle
 var _pieces: Array = []       # [malli, voxelit, siirto], hajoamista varten
 var _guns: Dictionary = {}    # aseen tunnus -> malli
 var _second := ""             # vasemman käden ase kahdella aseella ampuessa
+var slammed := false          # vihollinen on käyttänyt Slamfiren tässä vuorossa
 var _held := ""
+var _holster: Node3D          # vasemman lonkan kotelo, kun yhden käden aseita on kaksi
 var _swap: Tween
 var _label := Label3D.new()
 var _bar := Sprite3D.new()
 var _shown_hp := 0.0          # palkin vaalea osa seuraa HP:tä viiveellä
+
+
+const SKULL: Array[String] = [" ##### ", "#######", "#..#..#", "#..#..#", "###.###", " ##### ", " #.#.# "]
 
 
 func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void:
@@ -189,6 +194,14 @@ func arm(new_weapons: Array, new_melee: String, new_knives: Array, models: Dicti
 func _add_guns(models: Dictionary) -> void:
 	if models.is_empty():
 		return
+	if _holster != null:
+		_pieces = _pieces.filter(func(piece: Array) -> bool: return piece[0] != _holster)
+		_holster.free()
+		_holster = null
+	if weapons.filter(func(w: String) -> bool: return Rules.weapon(w)["class"] == "one").size() > 1:   # toinen kotelo vasemmalle
+		var leather := {}
+		Voxels.box(leather, Vector3i(0, 7, 5), Vector3i(1, 6, 2), Voxels.LEATHER)
+		_holster = _add_piece(leather, Voxels.CENTERED + Vector3(2 - _girth.x, 0, 0))
 	for id: String in weapons + ([melee_weapon] if melee_weapon != "" else []) + ["knife", "tnt"]:
 		if (id == "tnt" and tnt <= 0 and int(data["tnt"]) <= 0) or (id == "knife" and int(data.get("knives", 0)) <= 0 and knives.is_empty()):
 			continue
@@ -396,10 +409,13 @@ func _aim_piece(node: Node3D, from: Vector3, to: Vector3) -> void:
 func _stored(id: String) -> Dictionary:
 	var place := _stored_normal(id).duplicate()
 	var at: Vector3 = place["at"]
-	if Rules.base(id) in ["knife", "tnt"] or Rules.weapon(id)["class"] == "one":
+	var hip: bool = Rules.weapon(id)["class"] == "one"
+	if Rules.base(id) in ["knife", "tnt"] or hip:
 		at.x += signf(at.x) * _girth.x   # lonkalla
-	if at.z > 2.0:
+	if at.z > 2.0 and not hip:
 		at.z += _girth.y                 # selässä
+	if id == melee_weapon and weapons.any(func(w: String) -> bool: return Rules.weapon(w)["class"] == "two"):
+		at.z += 1.1
 	place["at"] = at
 	return place
 
@@ -430,6 +446,8 @@ func _held_place(id: String) -> Dictionary:
 	var low := {"at": Vector3(4.5, 24 if place.has("left") else 28.5, -1), "turn": Vector3(90, 0, 0)}
 	if place.has("left"):
 		low["left"] = Vector3(0, 4.5, -0.5)
+	if kind == "bow":
+		low["roll"] = 90.0   # vaakaan, ettei jousi uppoa maahan
 	return low
 
 
@@ -625,6 +643,28 @@ func _add_marker(color: Color) -> void:
 	_draw_bar(hp)
 
 
+## Kallo nimen yläpuolelle jokaisesta uhrista.
+func show_victims(count: int) -> void:
+	if count <= 0 or DisplayServer.get_name() == "headless":
+		return
+	var shown := mini(count, 8)
+	var image := Image.create(shown * 9, 9, false, Image.FORMAT_RGBA8)
+	for i in shown:
+		for y in SKULL.size():
+			for x in SKULL[y].length():
+				if SKULL[y][x] != " ":
+					image.set_pixel(i * 9 + x, y, Color("f2ecda") if SKULL[y][x] == "#" else Color("20140c"))
+	var sprite := Sprite3D.new()
+	sprite.texture = ImageTexture.create_from_image(image)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.no_depth_test = true
+	sprite.pixel_size = 0.026
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.offset = Vector2(0, 11)
+	sprite.render_priority = 1
+	_label.add_child(sprite)
+
+
 static func hp_color(part: float) -> Color:
 	return Color("7dbb4a") if part > 0.6 else (Color("e0a83a") if part > 0.3 else Color("d8432e"))
 
@@ -664,6 +704,7 @@ func start_turn() -> int:
 	exposed = false
 	moved = false
 	aim_used = false
+	slammed = false
 	fired.clear()
 	_refresh_move((1.0 if rally_turns > 0 else 0.0) - float(slowed > 0))
 	slowed = maxi(0, slowed - 1)

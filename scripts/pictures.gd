@@ -70,6 +70,7 @@ static func _show(picture: TextureRect, id: String) -> void:
 		root.add_child(store)
 	var view := store.get_node_or_null(id) as SubViewport
 	if view == null:
+		var from := SIDE if Voxels.guns().has(id) and id != "tnt" else CORNER
 		var voxels := model(id)
 		if voxels.is_empty():
 			return
@@ -77,7 +78,7 @@ static func _show(picture: TextureRect, id: String) -> void:
 		view.name = id
 		view.size = PIXELS
 		store.add_child(view)
-		fill(view, voxels, SIDE if Voxels.guns().has(id) and id != "tnt" else CORNER)
+		fill(view, voxels, from)
 	picture.texture = view.get_texture()
 
 # --- Tavaroiden mallit ---

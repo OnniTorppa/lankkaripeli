@@ -15,11 +15,12 @@ const MARKS := {
 	"dynamiter": {"mask": true, "scarf": Color("e8682a"), "vest": Color("9a2a20")},
 	"hunter": {"hat_style": "lieri", "hat": Color("d8c69c"), "coat": Color("b8a478")},
 	"medic": {"bag": true, "scarf": Color("c83a2a"), "vest": Color("e8e2d4")},
-	"named": {"coat": Color("4a2c68"), "scarf": Color("e0b840")},
-	"nemesis": {"coat": Color("7a1c1c"), "hat": Color("4a1414"), "scarf": Color("e0b840")},
 	"farmer": {"hat_style": "lieri", "hat": Color("e0c070")},
 	"deputy": {"vest": Color("d8b040")},
 }
+const GOLD := Color("e0b840")
+## Bossien koristeet: person["flair"]. Asun vaihe person["stage"]: 0 = bossi, 1, 2 ja 3 = merkittävä bossi (voxels.gd).
+const FLAIRS: Array[String] = ["sulka", "panosvyot", "turkis", "kello", "silmalappu", "sarvet", "kannukset", "luukoru"]
 const SHIRT := Color("eee2c8")
 const SKINS: Array[String] = ["f0c9a4", "d9a077", "c08a60", "a06b44", "7a4c30", "523222"]
 const HAIRS: Array[String] = ["1e1814", "5a3a22", "7a5a38", "7a3d1e", "d8b060", "8c8a86", "e8e4dc"]
@@ -107,6 +108,17 @@ static func stranger(dice: RandomNumberGenerator) -> Dictionary:
 	return {"woman": woman, "look": roll(dice, woman)}
 
 
+## Pukee bossin vaiheen asuun. Vanhat koristeet säilyvät. taken = muiden muistettujen ensimmäiset koristeet.
+static func dress(person: Dictionary, dice: RandomNumberGenerator, stage: int, taken: Array = []) -> void:
+	var flair: Array = person.get("flair", []).filter(func(id: String) -> bool: return id in FLAIRS)
+	while flair.size() < mini(stage, 2) + 1:
+		var free := FLAIRS.filter(func(id: String) -> bool: return not id in flair and (not flair.is_empty() or not id in taken))
+		if free.is_empty():   # kaikki koristeet ovat jo jollakin
+			free = FLAIRS.filter(func(id: String) -> bool: return not id in flair)
+		flair.append(free[dice.randi_range(0, free.size() - 1)])
+	person["flair"] = flair
+	person["stage"] = stage
+
 ## Nimen perusteella aina sama ihminen.
 static func known(full_name: String) -> Dictionary:
 	var woman: bool = full_name.get_slice(" ", 0) in Rules.section("social")["women"]
@@ -115,6 +127,8 @@ static func known(full_name: String) -> Dictionary:
 
 ## Vihollisen tai sivullisen malli: oma ulkonäkö ja sen päällä tyypin tuntomerkit. Vihollisten vaatteet ovat tummia ja likaisia.
 static func marked(id: String, person: Dictionary) -> Dictionary:
+	if id in ["named", "nemesis"]:
+		return _boss_look(person)
 	var out := model(person)
 	var mark: Dictionary = MARKS.get(id, {})
 	var foe: bool = Rules.unit(id).get("side", "foe") == "foe"
@@ -137,6 +151,25 @@ static func marked(id: String, person: Dictionary) -> Dictionary:
 		out["scarf_on"] = true
 	return out.merged(mark, true)
 
+
+## Bossi pitää kasvonsa ja vaatteensa, mutta ne ovat uudet ja koristellut. Huivi on kaulalla, joten kasvot näkyvät.
+static func _boss_look(person: Dictionary) -> Dictionary:
+	var out := model(person)
+	var kind: String = person.get("kind", "")   # mitä hän oli ennen nousuaan
+	var mark: Dictionary = MARKS.get(kind, {"vest": GANGS[kind].darkened(0.15)} if GANGS.has(kind) else {}).duplicate()
+	for key: String in ["mask", "scarf", "top", "bag"]:
+		mark.erase(key)
+	out.merge(mark, true)
+	for key: String in ["coat", "vest", "trousers", "hat"]:
+		var c: Color = out[key]
+		out[key] = Color.from_hsv(c.h, minf(1.0, c.s * 1.35), clampf(c.v * 0.85, 0.12, 0.75))
+	var stage := int(person.get("stage", 0))
+	var flair: Array = person.get("flair", [])
+	if stage >= 2 or out["top"] == "poncho":
+		out["top"] = "takki"
+	if out["hat_style"] in ["ei", "huivi"] and (stage >= 3 or "sulka" in flair or "sarvet" in flair):
+		out["hat_style"] = "lieri"
+	return out.merged({"scarf": GOLD, "scarf_on": true, "stage": stage, "flair": flair, "skulls": int(person.get("skulls", 0))}, true)
 
 static func roll_seed(number: int, woman: bool) -> Dictionary:
 	var dice := RandomNumberGenerator.new()

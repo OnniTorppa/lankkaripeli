@@ -154,3 +154,12 @@ static func unit(id: String) -> Dictionary:
 ## Eliittikentässä on puolet vihollisista ylöspäin pyöristettynä.
 static func elite_count(count: int) -> int:
 	return maxi(1, ceili(count * float(section("elite")["enemies"])))
+
+
+## Nimen omanto: Virtanen -> Virtasen, Korpi -> Korven, Bob -> Bobin.
+static func genitive(name: String) -> String:
+	for pair: Array in [["nen", "sen"], ["mäki", "mäen"], ["joki", "joen"], ["korpi", "korven"], ["järvi", "järven"], ["niemi", "niemen"], ["lahti", "lahden"], ["saari", "saaren"], ["koski", "kosken"], ["salmi", "salmen"], ["lampi", "lammen"]]:
+		if name.to_lower().ends_with(pair[0]):
+			var first := name[-pair[0].length()]
+			return name.left(-pair[0].length()) + (pair[1].capitalize() if first != first.to_lower() else pair[1])
+	return name + ("n" if name.right(1).to_lower() in ["a", "e", "i", "o", "u", "y", "ä", "ö", "å"] else "in")

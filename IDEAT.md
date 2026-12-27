@@ -767,14 +767,16 @@ Käyttäjän päätös 27.12.2026. Ketju: **vihollinen -> bossi -> bossi+1 -> bo
   - Oletus: tappo tallennetaan heti kuoleman hetkellä, joten pelin sulkeminen ei auta.
   - Oletus: jos tappaja on muistettu bossi omassa tehtävässään, hän pysyy siinä uutta perkkiä vahvempana. Tehtävä on vapaaehtoinen, joten pelaaja ei jää jumiin. Sama pätee merkittävän bossin viidenteen tehtävään.
   - Oletus: ei koske prologia, harjoitusta, päivän haastetta eikä hautausmaan muisteluja. Viisi tarinapomoa eivät kasva.
+- **Kartalla näkyvät vain viimeisin nemesis ja merkittävän bossin haara, aluksi sen ensimmäinen tehtävä** (käyttäjän päätös). Haarasta näkyy yksi tehtävä kerrallaan kuten tarinapomoilla, ja seuraava avautuu, kun edellinen on voitettu. Viimeisin nemesis on se, joka tappoi pelaajan viimeksi. Muut bossit tulevat vastaan sattumalta 3-5 pääkallon kentissä (kohta 76) tai tehtävätyypissä "Tapa pomo".
+  - Oletus: "Tapa pomo" on uusi sivutehtävä, 3-5 pääkalloa. Kohde on joku elossa oleva bossi, joka ei ole kartalla (kohta 81). Kohteen nimi näkyy vasta kentässä.
+  - Sattumalta tuleva nimetty on aina joku elossa olevista bosseista (kohta 81). Kentässä on enintään yksi nimetty.
 - Oletukset:
   - Tavallisena tehty ensimmäinen tappo nostaa bossiksi eikä kuulu kolmeen. Tavallinen vihollinen tarvitsee siis yhteensä neljä tappoa.
   - Uusi perkki arvotaan sopivista XP- ja tappoperkeistä. Jos sopivia ei enää ole, hän saa +10 max HP.
   - Karkaaminen antaa edelleen yhden perkin, enintään 3 kertaa. Vain tapoista tulevilla perkeillä ei ole rajaa.
   - Haaran pääkallot ovat 1, 2, 3, 4 ja 5. Neljäs tehtävä on leirin sijainnin varastaminen kuten muissakin haaroissa.
   - Haara ei ole pakollinen pelin voittamiseen. Kun hahmo kuolee, haaran eteneminen alkaa alusta.
-  - Muistissa on enintään 3 bossia, jotta uusi tappaja ei pyyhi vanhaa pois. Kun paikat ovat täynnä, vähiten tappanut unohtuu. Merkittävä bossi ei koskaan unohdu, ja heitä on yksi kerrallaan.
-  - Jokaisella muistetulla on oma vapaaehtoinen tehtävä kartalla. Lisäksi hän voi olla 3-5 pääkallon kentän nimetty vihollinen. Kentässä on silti enintään yksi nimetty.
+  - Bossien määrällä ei ole ylärajaa, eikä kukaan unohdu (käyttäjän päätös). Uusiutuminen pysähtyy kolmeen (kohta 81), joten määrä kasvaa yli sen vain, kun joku tappaa pelaajan. Merkittäviä bosseja on yksi kerrallaan: muut kolme tappoa saaneet odottavat vuoroaan tasolla +2.
   - Kun bossi kuolee, hän on lopullisesti poissa ja pudottaa kaikki uhriensa aseet, jotka hänellä on (enintään tier II).
   - 1-2 pääkallon tehtävässä hän hyökkää kerran vuorossa kuten ennen (kohta 42).
 
@@ -790,10 +792,61 @@ Oletukset asun kasvamisesta. Jokainen vaihe säilyttää edelliset koristeet:
 | Merkittävä bossi | takissa punainen vuori ja kultaiset reunat, hattu kultanauhalla |
 
 - Bossin huivi on kaulalla eikä kasvoilla, joten kasvot näkyvät aina (käyttäjän päätös). Tavallisilla rosvoilla huivi pysyy kasvoilla.
-- Koristeet arvotaan: sulka hatussa, kaksi panosvyötä ristissä, turkiskaulus, kellon ketju, silmälappu, karjansarvet hatussa, hopeakannukset, luukaulakoru. Kahdella muistetulla ei ole samaa ensimmäistä koristetta.
+- Koristeet arvotaan: sulka hatussa, kaksi panosvyötä ristissä, turkiskaulus, kellon ketju, silmälappu, karjansarvet hatussa, hopeakannukset, luukaulakoru. Uusi bossi saa ensin koristeen, jota muilla elossa olevilla ei ole. Jos kaikki kahdeksan ovat käytössä, sama saa toistua.
 - Kaikki sopivat 1800-luvun länteen: ei hehkuvia osia eikä koneita.
 - Satunnaisesti tuleva nimetty saa arvotun ulkonäön ja bossin asun.
 - Jokaisesta tapetusta hahmosta hän saa yhden kallon vyölleen ja nimensä viereen.
+
+### 80. Etsintäkuulutustaulu ja palkkiot
+Käyttäjän päätös 27.12.2026.
+
+- Kaupungissa on ilmoitustaulu, jossa on lappu jokaisesta sillä hetkellä etsintäkuulutetusta bossista.
+- Lapussa on bossin kuva (mugshot), nimi, palkkio ja hänen rikoksensa.
+- Jokainen tapettu pelaajan hahmo nostaa bossin palkkiota ja lisää rikoksen listaan.
+- Kuva päivittyy aina, kun bossin ulkonäkö muuttuu (kohta 79).
+- Oletukset:
+  - Palkkio on 100 $ + 100 $ jokaisesta tapetusta hahmosta. **Ei kattoa** (käyttäjän päätös: bossi saa joka taposta perkin ja vahvistuu liian nopeasti farmattavaksi). Se maksetaan tehtävän oman palkkion lisäksi, kun pelaajan puoli tappaa bossin missä tahansa kentässä.
+
+| Tapettuja hahmoja | 0 (karannut) | 1 | 2 | 3 | 4 | 10 |
+|---|---|---|---|---|---|---|
+| Palkkio | 100 $ | 200 $ | 300 $ | 400 $ | 500 $ | 1100 $ |
+
+  - Taulussa ovat kaikki elossa olevat bossit, myös tason 0 bossit (kohta 81), ja ne viisi tarinapomoa, jotka ovat vielä elossa. Suurin palkkio on ensimmäisenä.
+  - Tarinapomon palkkio on hänen nykyinen tehtäväpalkkionsa, joten siitä ei tule lisää rahaa. Rikoksena on farmin poltto ja kultakalan murha.
+  - Tapettujen hahmojen rikokset kirjataan oikeilla tiedoilla: hahmon nimi, ase ja paikka, esim. "Murhasi Bob Virtasen, haulikko, Punakallio". Jokaisella on lisäksi yksi arvottu pikkurikos, esim. karjavarkaus tai korttihuijaus. Listassa näkyy enintään 5, uusimmat ensin.
+  - Kuva on pelin oma malli edestä, päästä hartioihin, seepian värisenä. Kasvot näkyvät, koska huivi on kaulalla.
+  - Lapun nappi "Näytä kartalla" on vain niillä, joilla on tehtävä kartalla: viimeisin nemesis, merkittävä bossi ja tarinapomot. Muiden lapussa lukee "Olinpaikka tuntematon".
+  - Kun bossi kuolee, lapussa on leima KUOLLUT seuraavaan tehtävään asti, ja sitten lappu poistuu.
+  - Taulu on saluunan seinällä kadun puolella, ja nimi näkyy hiirellä kuten kaupoilla (kohta 64).
+
+**Lappu ja kirja tehdään voxeleista** (käyttäjän päätös 27.12.2026): paperi, naula, sivut, kehykset, kuvat, otsikko, nimi, palkkio ja KUOLLUT-leima. Lapussa on lisäksi pintaa ja grafiikkaa: taitokset, tahrat, luodinreiät, tähti ja revolverit. **Reunoissa on vain kevyttä kulumaa, ei repaleita** (käyttäjän päätös).
+- Oletus: rikokset ja nappien tekstit ovat tavallista fonttia, jotta ne pystyy lukemaan.
+- Mallikuvat (käyttäjä: "muuten hyvä", reunat siistittiin sen jälkeen): `../mallikuvat/etsintakuulutus_lappu.png` ja `etsintakuulutus_kirja.png`. Kuvien koodi on tiedostossa `etsintakuulutus_voxelit.gd.txt`.
+
+**Zoomaus** (käyttäjän päätös): kun etsintäkuulutusta klikkaa, se zoomaantuu isoksi ruudulle. Koskee taulun lappuja ja kirjan bosseja.
+- Oletukset: taulussa lapuista näkyy vain kuva, nimi ja palkkio, ja rikokset ja "Näytä kartalla" ovat zoomatussa lapussa. Zoomaus sulkeutuu Esc-näppäimellä tai klikkaamalla lapun viereen. Kirjasta zoomattu bossi on mustavalkoinen valkoisella sivulla.
+
+**Etsintäkuulutuskirja** (käyttäjän päätös 27.12.2026): kun bosseja on liikaa taululle, lappujen tilalla on tauluun naulattu avoin kirja, johon kaikki bossit on listattu. Kirjan sivut ovat valkoiset ja kuvat mustavalkoiset. **Kirjassa bossit ovat aakkosjärjestyksessä.** Käyttäjä hyväksyi kirjan taiton.
+- Oletukset:
+  - Taululle mahtuu 10 lappua. Kirja tulee, kun etsintäkuulutettuja on 11 tai enemmän, tarinapomot mukaan lukien. Kun määrä laskee kymmeneen, laput palaavat.
+  - Aukeamalla on 4 bossia, 2 kummallakin sivulla. Tiedot ja napit ovat samat kuin lapuissa. Aakkoset menevät sukunimen mukaan, ja nimi on muodossa "Harju, Amos". Tarinapomot ovat koko nimensä mukaan, esim. Kalkkaro ja Musta Jack. Sivua käännetään nuolista, nuolinäppäimillä tai rullalla.
+  - Iso rautanaula menee kirjan keskeltä läpi. Naula ei saa peittää kuvaa eikä tekstiä.
+  - Kuolleen bossin päälle tulee punainen leima KUOLLUT, joka on kirjan ainoa väri.
+  - Kirja näkyy myös kaupungin mallissa taulun paikalla.
+  - Kun kirja ilmestyy ensimmäisen kerran, kaupungissa on ilmoitus: "Sheriffiltä loppuivat naulat."
+
+### 81. Bossit uusiutuvat
+Käyttäjän päätös 27.12.2026.
+
+- Seikkailun alussa maailmassa on kolme tason 0 bossia (käyttäjä muutti viidestä, jotta kirja ei tule liian nopeasti, kohta 80). Taso 0 = nimetty bossi (kohta 76), joka ei ole vielä kasvanut (kohta 79).
+- Jos tason 0 bosseja on alle kolme, uusia ilmestyy yksi joka kuudes vuorokausi (käyttäjä muutti kolmesta), kunnes heitä on taas kolme.
+- Oletukset:
+  - Vain tason 0 bossit lasketaan kolmeen. Kun bossi kasvaa tasolle +1, hänen paikkansa vapautuu. Tarinapomoja ei lasketa.
+  - Kuuden vuorokauden laskuri alkaa, kun määrä laskee alle kolmen, ja alkaa alusta jokaisen uuden bossin jälkeen. Sekä tehtävä että yöpyminen vievät yhden vuorokauden kuten nyt.
+  - Uudesta bossista ilmestyy heti lappu tauluun ja lyhyt ilmoitus kaupunkiin, esim. "Uusi etsintäkuulutus: Silas Korpi, 100 $".
+  - Bossille arvotaan valmiiksi nimi, ulkonäkö, ase ja perkkien järjestys. Kentässä käytössä on pääkallojen mukainen määrä (kohdat 10 ja 76) ja lisäksi tapoista ja karkaamisista saadut perkit. Sama bossi sopii siis 3-5 pääkallon kenttiin.
+  - Uudessa seikkailussa hahmojen tappajat säilyvät, ja tason 0 bosseja täydennetään heti kolmeen.
+  - Vanha tallennus saa kolme bossia, kun se avataan.
 
 ## Harkinnassa
 
@@ -813,7 +866,7 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
-- Etsintäkuulutukset, Sanomalehti, Raukeava lupa, Aloituksen suoja, Silmien väliin 5 -> 3 tasoa ja Musta Jackin Fanhammerin raja: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
+- Etsintäkuulutukset (käyttäjä otti uuden version mukaan 27.12.2026, kohta 80), Sanomalehti, Raukeava lupa, Aloituksen suoja, Silmien väliin 5 -> 3 tasoa ja Musta Jackin Fanhammerin raja: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Liikkeen peruminen, vihollisten huudahdukset ja tehtävät, jotka heikentävät pomoa: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Pomojen toinen vaihe (vetäytyminen ja tukikohdan muuttuminen puolessa HP:ssa): käyttäjä pitää pomot ennallaan.
 - Pomon haastaminen vasta seikkailussa kohtaamisen jälkeen: käyttäjän pitää nähdä pomotaistelut testausta varten.

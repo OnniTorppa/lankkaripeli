@@ -100,6 +100,7 @@ static func home_town() -> Dictionary:
 		doors[plot[0]] = Vector3i(plot[2].position.x + plot[2].size.x / 2, plot[2].end.y + 1, 0)
 	b.house(Rect2i(4, 19, 8, 6), Vector2i.UP, {"role": "store", "tone": 4, "crates": false})
 	doors["guns"] = Vector3i(8, 18, 0)
+	doors["board"] = Vector3i(4, 12, 0)
 	b.house(Rect2i(25, 19, 7, 6), Vector2i.UP, {"role": "house", "tone": 2, "crates": false})
 	for x in b.size.x:
 		for y in range(13, 17):
@@ -1073,7 +1074,7 @@ class Builder:
 	## Sijoittaa vaikeuden mukaiset viholliset. Palauttaa false, jos paikat eivät riitä.
 	func place_enemies(difficulty: int, objective: String, elite := false, named := false) -> bool:
 		var level: Dictionary = Rules.section("difficulty")[str(clampi(difficulty, 1, 5))]
-		var ids: Array = [map.get("boss_unit", "boss")] if objective == "boss" else (["nemesis"] if objective == "nemesis" else [])
+		var ids: Array = [map.get("boss_unit", "boss")] if objective == "boss" else (["nemesis"] if objective in ["nemesis", "hunt"] else [])
 		var dice := RandomNumberGenerator.new()   # omat nopat, jotta vanhat siemenluvut antavat samat kentät
 		dice.seed = hash([rng.seed, "puoskari ja jengi"])
 		var gang: String = map.get("gang", "")

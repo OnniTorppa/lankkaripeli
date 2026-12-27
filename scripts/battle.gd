@@ -73,10 +73,14 @@ func _stranger(id: String) -> Dictionary:
 func _person_of(id: String) -> Dictionary:
 	if BOSS_LOOKS.has(id):
 		return {}
-	var foe: Dictionary = Campaign.state.get(id, {}) if not mission.is_empty() and id in ["named", "nemesis"] else {}
+	if not id in ["named", "nemesis"]:
+		return _stranger(id)
+	var foe: Dictionary = {} if mission.is_empty() else (Campaign.named_foe(mission) if id == "named" else Campaign.target_foe(mission))
 	if foe.has("person"):
 		return foe["person"]
-	return _stranger(id) if foe.is_empty() else Looks.known(foe["name"])
+	var out := _stranger(id) if foe.is_empty() else Looks.known(foe["name"])
+	Looks.dress(out, _faces, 0, Campaign.flairs())
+	return out
 
 
 static func player_look(person: Dictionary) -> Dictionary:
@@ -156,13 +160,15 @@ var _bell := NO_CELL             # leirin hälytyskello ja sen naru
 var _rope := NO_CELL
 var _runner: Unit                # juoksee soittamaan kelloa
 var _alarm_fresh := false        # joku huomasi pelaajan viime vuoron jälkeen
-var _slipped := false            # nemesis karkasi
+var _slipped := false            # bossi karkasi omasta tehtävästään
+var _rival: Dictionary = {}      # hänen tietonsa
 var _faces := RandomNumberGenerator.new()   # ulkonäöt kentän siemenluvusta
 var _outfits: Array = []
 var _elite := false              # eliittikenttä: puolet vihollisista, tuplasti perkkejä
 var _named: Unit                 # nimetty vihollinen
 var _named_foe: Dictionary = {}  # hänen nimensä, aseensa ja omat perkkinsä
 var _named_left := false         # hän karkasi
+var _bounty_ours := true         # bossin tappoi pelaajan puoli, joten etsintäkuulutuksen palkkio maksetaan
 var _hover_unit: Unit
 var _map: Dictionary = {}
 var _weather: Dictionary = {}    # rules.json "weather", tyhjä = selkeää
@@ -342,8 +348,12 @@ func _build_map(map: Dictionary) -> void:
 			_:
 				var id: String = Maps.ENEMIES[spawn[0]]
 				var person := _person_of(id)
+				for i in mission.get("gone", []).count(float(enemies.size())):
+					person = _stranger(id)   # edellinen tappoi hahmon ja lähti omille teilleen
 				enemies.append(_spawn(id, spawn[1], Voxels.person(enemy_look(id, person)), ENEMY_COLOR))
 				enemies[-1].person = person
+				enemies[-1].set_meta("spot", enemies.size() - 1)
+				enemies[-1].show_victims(int(person.get("skulls", 0)))
 				if person.get("woman", false) and enemies[-1].display_name.ends_with(" mies"):
 					enemies[-1].display_name = enemies[-1].display_name.trim_suffix("mies") + "nainen"
 				if id.begins_with("boss") or id == "nemesis":
@@ -360,17 +370,18 @@ func _prepare_units(difficulty: int) -> void:
 		var setting: String = practice.get("setting", "normal") if mission.is_empty() else Campaign.state.get("setting", "normal")
 		for enemy in enemies:
 			if enemy.unit_id == "nemesis":
-				var foe: Dictionary = {} if mission.is_empty() else Campaign.state.get("nemesis", {})
-				if foe.is_empty():
-					foe = Foes.new_nemesis(enemy, "revolver", difficulty, setting, "")
-				Foes.prepare_nemesis(enemy, foe, luck, Voxels.guns())
+				_rival = {} if mission.is_empty() else Campaign.target_foe(mission).duplicate(true)
+				if _rival.is_empty():
+					_rival = Foes.new_named(luck, difficulty, setting, enemy.person.get("woman", false))
+				_rival["person"] = enemy.person
+				Foes.prepare_nemesis(enemy, _rival, difficulty, luck, Voxels.guns())
 				continue
 			if enemy == _named:
-				_named_foe = {} if mission.is_empty() else Campaign.state.get("named", {}).duplicate(true)
+				_named_foe = {} if mission.is_empty() else Campaign.named_foe(mission).duplicate(true)
 				if _named_foe.is_empty():
 					_named_foe = Foes.new_named(luck, difficulty, setting, enemy.person.get("woman", false))
 				_named_foe["person"] = enemy.person
-				Foes.prepare_named(enemy, _named_foe, _elite, luck, Voxels.guns())
+				Foes.prepare_named(enemy, _named_foe, difficulty, _elite, luck, Voxels.guns())
 				continue
 			Foes.prepare(enemy, setting, difficulty, luck, Voxels.guns(), _elite)
 		for enemy in enemies:
@@ -1220,7 +1231,8 @@ func _ai_shoot(unit: Unit, gun: String, target: Unit) -> void:
 	if Rules.weapon(gun).has("cone_deg"):
 		var both: bool = unit.ammo[gun] >= 2 and unit.stat("shock") > 0.0
 		await _fire_shotgun(unit, gun, target.cell, 2 if both else 1, _cone_targets(unit, gun, target.cell))
-		if unit.stat("slamfire") > 0.0 and unit.ammo[gun] > 0 and target.hp > 0 and unit.hp > 0 and state != State.OVER and EnemyAI.shot_value(grid, unit, unit.cell, target.cell) > 0.0:
+		if unit.stat("slamfire") > 0.0 and not unit.slammed and unit.ammo[gun] > 0 and target.hp > 0 and unit.hp > 0 and state != State.OVER and EnemyAI.shot_value(grid, unit, unit.cell, target.cell) > 0.0:
+			unit.slammed = true
 			unit.shots_left += 1
 			await _fire_shotgun(unit, gun, target.cell, 1, _cone_targets(unit, gun, target.cell))
 		return
@@ -1460,26 +1472,26 @@ func _finish(outcome: String) -> void:
 		var items := player.items.duplicate()
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "betrayed": _betrayed, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()}
-		if _named_left:
-			result["named"] = _named_foe
-		elif _named != null and _named.hp <= 0:
-			result["named"] = {}
 		var gained := Campaign.finish(result)
+		if outcome == "death" and not ironman and not _death.get("slayer", {}).is_empty():
+			Campaign.note_loaded_kill(Foes.as_copy(_death["slayer"]), _death["spot"], _death["named"], _death["own"])
 		if outcome == "death":
-			_show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") if ironman else (_death["killer"] + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
+			_show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu." + _growth()) if ironman else (_death["killer"] + _growth() + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
 					([] if ironman else [["Lataa tallennus", _retry], ["Hautaa hahmo", _bury]]) + ([["Hautausmaalle", _to_graves], ["Päävalikko", to_menu]] if ironman else []))
 		else:
 			var text := "Palkkio %d $\nKokemus %d XP" % [gained["money"], gained["xp"]]
 			if gained.has("interest"):
 				text = "Pankki kiittää: +%d $ korkoa\n" % gained["interest"] + text
+			if gained.has("bounty"):
+				text = "Etsintäkuulutus: +%d $\n" % gained["bounty"] + text
 			if gained.has("betrayed"):
 				text = "Tapoit %s: -%d $\n" % ["liittolaisen" if _betrayed == 1 else "%d liittolaista" % _betrayed, gained["betrayed"]] + text
 			if gained.has("challenge"):
 				text = "Haaste onnistui: +%d $\n" % gained["challenge"] + text
 			if _slipped:
-				text = "%s karkasi ja oppi virheistään. Löydät hänet kartalta uudestaan.\n" % _boss.display_name + text
+				text = "%s karkasi ja muistaa sinut. Hän tulee vielä vastaan.\n" % _boss.display_name + text
 			if _named_left:
 				text = "%s karkasi. Hän voi tulla vastaan toisessa kentässä.\n" % _named.display_name + text
 			for pal: Dictionary in _lost_pals:
@@ -1495,6 +1507,9 @@ func _finish(outcome: String) -> void:
 					text += "\nLöysit jengin leirin! %s odottaa kartalla." % boss_name
 				elif _goal() != "boss":
 					text += "\n%s: %d / %d tehtävää" % [boss_name, int(Campaign.state["story"][gained["story"]]["done"]), Campaign.story_length()]
+			if gained.has("branch"):
+				var steps := Campaign.branch_length() - 1
+				text += ("\nLöysit leirin! %s odottaa kartalla." % gained["branch"]) if Campaign.branch_done() == steps else "\n%s: %d / %d tehtävää" % [gained["branch"], Campaign.branch_done(), steps]
 			if gained["levels"] > 0:
 				text += "\nUusi taso! Valitse perkki kaupungissa."
 			if gained["kill_points"] > 0:
@@ -1561,6 +1576,7 @@ func _retry() -> void:
 
 func _bury() -> void:
 	Campaign.state["kills"] = Campaign.number("kills") + _kills
+	Campaign.forget_boss(_slain())
 	Campaign.bury(_death["killer"], tally, _death["cause"], false, _death.get("slayer", {}))
 	_to_graves()
 
@@ -1569,12 +1585,28 @@ func _to_graves() -> void:
 	get_tree().change_scene_to_file("res://graveyard.tscn")
 
 
-## Vihollinen, joka tappoi hahmon ja jäi henkiin, odottaa seuraavaa seikkailua. Tyhjä = ei nemesistä.
+## Kerrotaan, mitä tappajasta tuli.
+func _growth() -> String:
+	var foe := Campaign.rival(_death.get("slayer", {}).get("name", ""))
+	if foe.is_empty():
+		return ""
+	return "\n%s on nyt %s%s." % [foe["name"], Campaign.rank(foe), " ja saa oman tehtävähaaran" if foe.get("major", false) else ""]
+
+
+## Kaatunut bossi on lopullisesti poissa. "" = ei kukaan.
+func _slain() -> String:
+	if not _rival.is_empty() and _boss.hp <= 0 and not _slipped:
+		return _rival["name"]
+	return _named_foe["name"] if _named != null and _named.hp <= 0 and not _named_left else ""
+
+
+## Vihollinen, joka tappoi hahmon ja jäi henkiin, odottaa seuraavaa seikkailua. Tyhjä = ei bossia.
 func _slayer() -> Dictionary:
-	if mission.is_empty() or not is_instance_valid(_attacker) or _attacker.side != 1 or _attacker.hp <= 0 \
+	if mission.is_empty() or _group() == "prologue" or not is_instance_valid(_attacker) or _attacker.side != 1 or _attacker.hp <= 0 \
 			or _attacker.unit_id.begins_with("boss") or _weapon_used in ["fall", "debris", "herd", "cart", ""]:
 		return {}
-	return Foes.new_nemesis(_attacker, Campaign.best_gun(), int(mission["difficulty"]), Campaign.state.get("setting", "normal"), player.display_name, _named_foe if _attacker == _named else Campaign.state.get("nemesis", {}))
+	return Foes.new_nemesis(_attacker, Campaign.best_gun(), int(mission["difficulty"]), Campaign.state.get("setting", "normal"), player.display_name, _named_foe if _attacker == _named else _rival,
+			{"gun": Rules.base(_weapon_used), "place": Maps.Biomes.of(mission["biome"])["name"]})
 
 
 func _cause() -> String:
@@ -1584,6 +1616,8 @@ func _cause() -> String:
 ## Kuolinsyy otetaan talteen heti, koska samassa räjähdyksessä voi vielä tapahtua muuta.
 func _note_death() -> void:
 	_death = {"killer": _killer(), "cause": _cause(), "slayer": _slayer()}
+	if not _death["slayer"].is_empty():
+		_death.merge({"spot": int(_attacker.get_meta("spot", -1)), "named": _attacker == _named, "own": _attacker == _boss})
 
 
 ## Mihin pelaaja kuoli.
@@ -2364,18 +2398,18 @@ func _stand_up(unit: Unit) -> void:
 		unit.actions -= 1
 
 
-## Pahasti haavoittunut nemesis juoksee kentän reunalle ja karkaa. Saarrettuna palauttaa false: hän taistelee.
+## Pahasti haavoittunut nemesis juoksee kentän reunalle ja karkaa, junassa hän hyppää kyydistä. Saarrettuna palauttaa false: hän taistelee.
 func _slip_away(unit: Unit) -> bool:
-	var on_edge := func(c: Vector3i) -> bool: return c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1)
+	var on_edge := _by_drop if _train != null else func(c: Vector3i) -> bool: return c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1)
 	if not on_edge.call(unit.cell):
-		var edge := _nearest_edge(unit.cell)
+		var edge := _nearest_edge(unit.cell) if _train == null else _nearest_drop(unit.cell)
 		if edge == NO_CELL or _path_towards(unit, edge, unit.move_range * unit.actions).is_empty():
 			return false
 		_stand_up(unit)
 		if not unit.retreat_shown:
 			unit.retreat_shown = true
 			_effects.text(unit.position, "Karkuun!", Color("ffd040"))
-			_hud.add_log("%s yrittää karata kentän reunalle!" % unit.display_name)
+			_hud.add_log(("%s yrittää karata kentän reunalle!" if _train == null else "%s yrittää hypätä junasta!") % unit.display_name)
 			await _pause(0.4)
 		var path := _path_towards(unit, edge, unit.move_range * unit.actions)
 		if not path.is_empty():
@@ -2383,6 +2417,9 @@ func _slip_away(unit: Unit) -> bool:
 				_rig.focus(Unit.cell_to_world(path[-1]))
 			await _move_unit(unit, path, unit.actions)
 	if state == State.OVER or unit.hp <= 0 or not on_edge.call(unit.cell):
+		return true
+	if _train != null:
+		_off_train(unit, "hyppäsi junasta")
 		return true
 	enemies.erase(unit)
 	grid.units.erase(unit.cell)
@@ -2394,6 +2431,28 @@ func _slip_away(unit: Unit) -> bool:
 	_slipped = true
 	_finish("fail")
 	return true
+
+
+## Voiko ruudusta hypätä junan viereen maahan?
+func _by_drop(c: Vector3i) -> bool:
+	for step: Vector3i in [Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0)]:
+		var next := c + step
+		if not grid.in_bounds(next) or grid.props.has(next) or grid.units.has(next) or grid.blocked.has(next):
+			continue
+		while next.z >= 0 and not grid.standable(next):
+			next += Grid.BELOW
+		if next.z < 0:
+			return true
+	return false
+
+
+func _nearest_drop(from: Vector3i) -> Vector3i:
+	var routes := grid.routes_to(from)
+	var best := NO_CELL
+	for c: Vector3i in routes:
+		if (best == NO_CELL or routes[c] < routes[best]) and grid.is_free(c) and _by_drop(c):
+			best = c
+	return best
 
 
 ## Nimetty karkasi. Tehtävä jatkuu ilman häntä.
@@ -2659,7 +2718,7 @@ func _detach(x: int) -> void:
 ## Junasta pudonnut on karannut: ei tappoa eikä saalista. Pelaaja epäonnistuu mutta jää henkiin.
 func _off_train(unit: Unit, words: String, falls := true) -> void:
 	_hud.add_log("%s %s" % [unit.display_name, words])
-	_effects.text(unit.position, "Putosi junasta!" if falls else "Jäi jälkeen!", Color("ffd040"))
+	_effects.text(unit.position, ("Hyppäsi junasta!" if words.begins_with("hyppäsi") else "Putosi junasta!") if falls else "Jäi jälkeen!", Color("ffd040"))
 	for other: Unit in enemies + friends:
 		if (other == unit and other.aiming != null) or other.aiming == unit:
 			_stop_aiming(other)
@@ -3633,7 +3692,9 @@ func _drop_loot(unit: Unit) -> void:
 				break
 	if player.stat("workshop") > 0.0 and rng.randf() < float(rules["workshop_iron"]):
 		found["iron"] = found.get("iron", 0) + 1
-	var guns: Array = (unit.weapons + ([unit.melee_weapon] if unit.melee_weapon != "" else [])).filter(func(id: String) -> bool: return Rules.tier(id) > 0 or unit == _named)
+	var guns: Array = (unit.weapons + ([unit.melee_weapon] if unit.melee_weapon != "" else [])).filter(func(id: String) -> bool: return Rules.tier(id) > 0 or unit == _named or (unit == _boss and not _rival.is_empty()))
+	if (unit == _named and _named_foe.has("victims")) or (unit == _boss and _rival.has("victims")):
+		guns = []   # muistetun bossin aseet tulevat voiton palkkiona
 	if not guns.is_empty():
 		found["guns"] = [guns[0].get_slice(":", 0)]
 	if found.is_empty():
@@ -3727,6 +3788,8 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	if unit.unit_id in Rules.section("missions")["innocent"] and _culprit == player:
 		_betray(unit)
 	if unit.side == 1:
+		if unit in [_boss, _named]:
+			_bounty_ours = _attacker == null or not is_instance_valid(_attacker) or _attacker.side != 1
 		_count_kill()
 		var cause := Rules.base(_weapon_used)
 		if _attacker == null or _attacker == player:

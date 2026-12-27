@@ -21,9 +21,11 @@ const Looks := preload("res://scripts/looks.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pictures := preload("res://scripts/pictures.gd")
 const VoxelProps := preload("res://scripts/voxel_props.gd")
+const Board := preload("res://scripts/board.gd")
+const Poster := preload("res://scripts/poster.gd")
 
 const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
-const PLACES := {"saloon": "Saluuna: lepo", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit: kartta ja tehtävät"}
+const PLACES := {"saloon": "Saluuna: lepo", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit: kartta ja tehtävät", "board": "Etsintäkuulutukset"}
 
 var _grid := Grid.new()
 var _map: Dictionary
@@ -35,6 +37,8 @@ var _message := Ui.label("", 22, Ui.GOLD)
 var _tags: Dictionary = {}       # paikka -> nimi rakennuksen yläpuolella
 var _boxes: Dictionary = {}      # paikka -> rakennuksen tila, johon hiiri osuu
 var _hovered := ""
+var _board: Node3D               # ilmoitustaulu, vaihtuu lappujen määrän mukaan
+var _sheets := -1
 var _mouse := Vector2(-1, -1)
 var _intro := 0.0                # ensikäynnillä kaikki nimet näkyvät hetken
 var _panel: Control
@@ -100,7 +104,7 @@ func _ready() -> void:
 		tag.modulate.a = 0.0
 		_root.add_child(tag)
 		_tags[id] = tag
-		_boxes[id] = _box_of(_map["buildings"][id])
+		_boxes[id] = Board.SPOT if id == "board" else _box_of(_map["buildings"][id])
 	if not Campaign.state.get("town_seen", true):
 		_intro = 3.0
 		Campaign.state["town_seen"] = true
@@ -111,10 +115,7 @@ func _ready() -> void:
 	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 140)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(_message)
-	if Campaign.state.has("notice"):
-		_say(Campaign.state["notice"])
-		Campaign.state.erase("notice")
-		Campaign.save()
+	_news()
 	var bar := Ui.row([
 		Ui.button("Perkit", open.bind("perks")), Ui.button("Aseet", open.bind("arms")), Ui.button("Valmistus", open.bind("craft")), Ui.button("Hahmo", open.bind("person")), Ui.button("Farmi", open.bind("farm")),
 		Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")),
@@ -220,8 +221,26 @@ func _exit_tree() -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
+## Kertoo odottavat ilmoitukset. said = mitä muuta sanotaan samalla.
+func _news(said := "") -> void:
+	if Campaign.wanted().size() > Board.LIMIT and not Campaign.state.has("book_seen"):
+		Campaign.state["book_seen"] = true
+		Campaign.tell("Sheriffiltä loppuivat naulat.")
+	if Campaign.state.has("notice"):
+		said += ("\n" if said != "" else "") + Campaign.state["notice"]
+		Campaign.state.erase("notice")
+		Campaign.save()
+	if said != "":
+		_say(said)
+
+
 func _refresh() -> void:
 	var s := Campaign.state
+	if Campaign.wanted().size() != _sheets:
+		_sheets = Campaign.wanted().size()
+		if _board != null:
+			_board.queue_free()
+		_board = Board.add_to(self, _sheets)
 	_status.text = "Pölylaakso, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d%s" % [
 		Campaign.number("day"), "   Ironman" if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages"),
@@ -275,6 +294,14 @@ func open(id: String) -> void:
 			_root.add_child(map)
 			_panel = map
 		"saloon": _saloon()
+		"board":
+			var sheets := _begin("Etsintäkuulutukset", 1140)
+			var show_map := func(i: int) -> void:
+				open("map")
+				_panel.select(i)
+			Board.fill(sheets, Campaign.wanted(), func(poster: Dictionary, gray: bool) -> void:
+				_panel.add_child(Poster.new(poster, gray, show_map)), show_map)
+			sheets.add_child(Ui.button("Sulje", close))
 		"pals": _pals()
 		"black": _black_market()
 		"store": _store()
@@ -316,7 +343,7 @@ func travel(mission: Dictionary) -> void:
 ## Tekee toiminnon ja avaa saman näkymän uudelleen, jotta hinnat ja määrät päivittyvät.
 func _do(id: String, action: Callable, said: String) -> void:
 	if action.call() != false:
-		_say(said)
+		_news(said)
 	open(id)
 
 
