@@ -149,3 +149,8 @@ static func names(ids: Array, key: String) -> Array:
 
 static func unit(id: String) -> Dictionary:
 	return section("units")[id]
+
+
+## Eliittikentässä on puolet vihollisista ylöspäin pyöristettynä.
+static func elite_count(count: int) -> int:
+	return maxi(1, ceili(count * float(section("elite")["enemies"])))

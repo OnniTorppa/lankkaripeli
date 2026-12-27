@@ -29,7 +29,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {},
-		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "nemesis": _read_nemesis(),
+		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "nemesis": _read_nemesis(), "named": {},
 	}
 	sign_license(person)
 	draft = {}
@@ -91,8 +91,9 @@ static func _update_old_save() -> void:
 			state["money"] = number("money") + old[1]
 	if not state.has("guns"):
 		roll_guns()
-	if not state.get("nemesis") is Dictionary:
-		state["nemesis"] = {}
+	for key: String in ["nemesis", "named"]:
+		if not state.get(key) is Dictionary:
+			state[key] = {}
 	for key: String in ["pals", "candidates"]:
 		if not state.has(key):
 			state[key] = []
@@ -245,7 +246,8 @@ static func cost(price: float) -> int:
 ## Tehtävän palkkio perkkien kanssa.
 static func reward_of(mission: Dictionary) -> int:
 	var with := effects()
-	return roundi(int(mission["reward"]) * (1.0 + float(with.get("reward", 0.0)) + (float(with.get("boss_reward", 0.0)) if mission["objective"] == "boss" else 0.0)))
+	return roundi(int(mission["reward"]) * (1.0 + float(with.get("reward", 0.0)) + (float(with.get("boss_reward", 0.0)) if mission["objective"] == "boss" else 0.0)
+			+ (float(Rules.section("elite")["reward"]) if elite_of(mission) else 0.0)))
 
 
 static func pay(price: int) -> bool:
@@ -698,6 +700,36 @@ static func weather_of(mission: Dictionary) -> String:
 	return "storm" if mission["biome"] in ["aavikko", "punakallio"] else "rain"
 
 
+## Eliittikenttä: puolet vihollisista, tuplasti perkkejä. Pomot, nemesis ja väijytys tiellä eivät ole eliittejä.
+static func elite_of(mission: Dictionary) -> bool:
+	if mission.has("elite"):
+		return mission["elite"]
+	return _ordinary(mission) and not mission.has("road") and _seeded(mission, "eliitti") < float(Rules.section("elite")["chance"])
+
+
+## Onko kentässä nimetty vihollinen?
+static func named_of(mission: Dictionary) -> bool:
+	if mission.has("named"):
+		return mission["named"]
+	return _ordinary(mission) and _seeded(mission, "nimetty") < float(Rules.section("named")["chance"].get(str(int(mission["difficulty"])), 0.0))
+
+
+static func _ordinary(mission: Dictionary) -> bool:
+	return Rules.section("objectives")[mission["objective"]]["group"] not in ["boss", "prologue"]
+
+
+static func _seeded(mission: Dictionary, what: String) -> float:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([int(mission.get("seed", 0)), what])
+	return dice.randf()
+
+
+## "Vihollisia 2-4", eliittikentässä puolet.
+static func enemy_text(mission: Dictionary) -> String:
+	var counts: Array = Rules.section("difficulty")[str(int(mission["difficulty"]))]["enemies"].map(func(n: float) -> int: return Rules.elite_count(int(n)) if elite_of(mission) else int(n))
+	return "Vihollisia %d" % counts[0] if counts[0] == counts[1] else "Vihollisia %d-%d" % counts
+
+
 static func challenge_of(mission: Dictionary) -> String:
 	if mission.has("challenge"):
 		return mission["challenge"]
@@ -818,6 +850,8 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["victory"] = step["won"] and beaten() == state["story"].size()
 	if not result.get("nemesis", {}).is_empty():
 		_set_nemesis(result["nemesis"])
+	if result.has("named"):
+		state["named"] = result["named"]
 	out["money"] += int(result.get("ransom", 0))
 	if result.has("pals"):
 		state["pals"] = result["pals"]

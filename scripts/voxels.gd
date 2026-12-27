@@ -562,24 +562,8 @@ static func _head(b: Dictionary, look: Dictionary, skin: Color, woman: bool, mas
 		box(b, Vector3i(4, 22, 2), Vector3i(4, 4, 1), scarf)
 		for x: int in [4, 6]:
 			b[Vector3i(x, 23, 2)] = scarf.lightened(0.3)                  # huivin kuviointi
-		return
-	match look.get("face", ""):
-		"kulmat":   # kulmat laskevat keskelle
-			for x: int in [4, 7]:
-				b[Vector3i(x, 27, 3)] = skin
-				b[Vector3i(x, 28, 3)] = hair
-			box(b, Vector3i(5, 27, 3), Vector3i(2, 1, 1), hair)
-		"arpi":
-			for y: int in [24, 25, 27, 28]:
-				b[Vector3i(7, y, 3)] = skin.lerp(Color("f0b0a0"), 0.65)
-		"pisamat":
-			for x: int in [4, 7]:
-				b[Vector3i(x, 25, 3)] = skin.lerp(Color("8a4020"), 0.4)
-	box(b, Vector3i(5, 25, 2), Vector3i(2, 1, 1), skin.darkened(0.1))
-	if woman:
-		box(b, Vector3i(5, 24, 3), Vector3i(2, 1, 1), Color("a8443c"))    # huulet
 	else:
-		_beard(b, look.get("beard", "viikset"), look.get("beard_color", hair), skin)
+		_face(b, look, skin, woman)
 	match style:
 		"pitka":
 			for x: int in [3, 8]:
@@ -618,6 +602,27 @@ static func _head(b: Dictionary, look: Dictionary, skin: Color, woman: bool, mas
 		if style == "jakaus":
 			b[Vector3i(5, 30, 3)] = skin.darkened(0.1)
 			b[Vector3i(5, 30, 4)] = skin.darkened(0.1)
+
+
+static func _face(b: Dictionary, look: Dictionary, skin: Color, woman: bool) -> void:
+	var hair: Color = look["hair"]
+	match look.get("face", ""):
+		"kulmat":   # kulmat laskevat keskelle
+			for x: int in [4, 7]:
+				b[Vector3i(x, 27, 3)] = skin
+				b[Vector3i(x, 28, 3)] = hair
+			box(b, Vector3i(5, 27, 3), Vector3i(2, 1, 1), hair)
+		"arpi":
+			for y: int in [24, 25, 27, 28]:
+				b[Vector3i(7, y, 3)] = skin.lerp(Color("f0b0a0"), 0.65)
+		"pisamat":
+			for x: int in [4, 7]:
+				b[Vector3i(x, 25, 3)] = skin.lerp(Color("8a4020"), 0.4)
+	box(b, Vector3i(5, 25, 2), Vector3i(2, 1, 1), skin.darkened(0.1))
+	if woman:
+		box(b, Vector3i(5, 24, 3), Vector3i(2, 1, 1), Color("a8443c"))    # huulet
+	else:
+		_beard(b, look.get("beard", "viikset"), look.get("beard_color", hair), skin)
 
 
 static func _beard(b: Dictionary, kind: String, color: Color, skin: Color) -> void:

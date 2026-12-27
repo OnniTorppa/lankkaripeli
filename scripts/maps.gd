@@ -21,14 +21,14 @@ const NAMES := {"bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranc
 const BOSS_KINDS := {"black_street": "jack", "iron_mine": "rautaleuka", "treetops": "tex", "smoke_gorge": "kalkkaro", "silver_fort": "hopea"}
 const ENEMIES := {"1": "boss_jack", "2": "boss_rautaleuka", "3": "boss_tex", "4": "boss_kalkkaro", "5": "boss_hopea",
 	"E": "bandit", "G": "shotgun_bandit", "Q": "sniper", "q": "boss", "d": "dynamiter", "e": "hunter",
-	"m": "medic", "u": "nemesis", "6": "gang_jack", "7": "gang_rautaleuka", "8": "gang_tex", "9": "gang_kalkkaro", "0": "gang_hopea"}
+	"m": "medic", "u": "nemesis", "z": "named", "6": "gang_jack", "7": "gang_rautaleuka", "8": "gang_tex", "9": "gang_kalkkaro", "0": "gang_hopea"}
 const LINKED: Array = [["W", "I"], ["A"], ["Y"], ["X"], ["w"], ["f"], ["c"], ["-"]]   # nämä jatkuvat viereiseen ruutuun
 const FLAT: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const SIZE := Vector2i(60, 54)
 const START_DISTANCE := 16
 
 
-## options: biome, difficulty, objective (rules.json "objectives"), gang (pomon tunnus)
+## options: biome, difficulty, objective (rules.json "objectives"), gang (pomon tunnus), elite, named
 static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 	if kind == "test":
 		return _from_file(TEST_PATH, "Testikenttä")
@@ -53,7 +53,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 			builder.put_bell()
 		if kind != "train":
 			builder.put_extras(kind)
-		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill")) and _place_player(builder.map, rng):
+		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill"), options.get("elite", false), options.get("named", false)) and _place_player(builder.map, rng):
 			builder.map["name"] = "%s, %s, kenttä %d" % [NAMES[kind], Biomes.of(biome)["name"].to_lower(), map_seed]
 			builder.map["attempts"] = attempt + 1
 			return builder.map
@@ -1071,13 +1071,15 @@ class Builder:
 				break
 
 	## Sijoittaa vaikeuden mukaiset viholliset. Palauttaa false, jos paikat eivät riitä.
-	func place_enemies(difficulty: int, objective: String) -> bool:
+	func place_enemies(difficulty: int, objective: String, elite := false, named := false) -> bool:
 		var level: Dictionary = Rules.section("difficulty")[str(clampi(difficulty, 1, 5))]
 		var ids: Array = [map.get("boss_unit", "boss")] if objective == "boss" else (["nemesis"] if objective == "nemesis" else [])
 		var dice := RandomNumberGenerator.new()   # omat nopat, jotta vanhat siemenluvut antavat samat kentät
 		dice.seed = hash([rng.seed, "puoskari ja jengi"])
 		var gang: String = map.get("gang", "")
 		var wanted := rng.randi_range(int(level["enemies"][0]), int(level["enemies"][1]))
+		if elite:
+			wanted = Rules.elite_count(wanted)
 		for i in mini(rng.randi_range(0, int(level["snipers"])), wanted - ids.size()):
 			ids.append("sniper")
 		while ids.size() < wanted:
@@ -1098,6 +1100,10 @@ class Builder:
 			var plain := range(ids.size()).filter(func(i: int) -> bool: return ids[i] in ["bandit", "shotgun_bandit"])
 			for i in mini(plain.size(), roundi(ids.size() / 2.0)):
 				ids[plain.pop_at(dice.randi_range(0, plain.size() - 1))] = "gang_" + gang
+		# Nimetty korvaa tavallisen vihollisen. Yksinäinen etsintäkuulutettu ei voi olla nimetty: hän voisi karata.
+		if named and (ids.size() > 1 or Rules.section("objectives")[objective]["group"] != "capture"):
+			var plain := range(ids.size()).filter(func(i: int) -> bool: return ids[i] in ["bandit", "shotgun_bandit"] or ids[i].begins_with("gang_"))
+			ids[plain[dice.randi_range(0, plain.size() - 1)] if not plain.is_empty() else ids.size() - 1] = "named"
 		var guard := posts.slice(0, 1) if map.has("safe") or map.has("target") else []
 		var free: Array = posts.slice(guard.size())
 		_shuffle(free)

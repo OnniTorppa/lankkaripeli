@@ -1,7 +1,25 @@
 extends RefCounted
-## Pelaajan ulkonäkö: vaihtoehdot, oletus, arvonta ja vaatteet mallia varten. Ei vaikuta sääntöihin.
+## Hahmojen ulkonäkö: vaihtoehdot, oletus, arvonta ja vaatteet mallia varten. Ei vaikuta sääntöihin.
 ## Ulkonäkö tallentuu henkilön tietoihin: person["look"] = {"hair": "lyhyt", "hair_color": "5a3a22", ..}.
 
+const Rules := preload("res://scripts/rules.gd")
+
+const WOMEN := 0.4                # naisten osuus vihollisista ja sivullisista
+const DIRT := Color("4a4038")
+const GANGS := {"gang_jack": Color("141216"), "gang_rautaleuka": Color("a8482a"), "gang_tex": Color("4a9a3a"), "gang_kalkkaro": Color("e8c030"), "gang_hopea": Color("f4f2ea")}
+const BANDIT_SCARVES: Array[String] = ["8f2a22", "30486a", "2a5a58", "5a3458", "5a4632"]
+## Tyypin tuntomerkit, jotka eivät koskaan vaihdu.
+const MARKS := {
+	"bandit": {"mask": true}, "shotgun_bandit": {"mask": true},
+	"sniper": {"mask": true, "top": "poncho", "coat": Color("5d6340"), "vest": Color("3a3c30")},
+	"dynamiter": {"mask": true, "scarf": Color("e8682a"), "vest": Color("9a2a20")},
+	"hunter": {"hat_style": "lieri", "hat": Color("d8c69c"), "coat": Color("b8a478")},
+	"medic": {"bag": true, "scarf": Color("c83a2a"), "vest": Color("e8e2d4")},
+	"named": {"coat": Color("4a2c68"), "scarf": Color("e0b840")},
+	"nemesis": {"coat": Color("7a1c1c"), "hat": Color("4a1414"), "scarf": Color("e0b840")},
+	"farmer": {"hat_style": "lieri", "hat": Color("e0c070")},
+	"deputy": {"vest": Color("d8b040")},
+}
 const SHIRT := Color("eee2c8")
 const SKINS: Array[String] = ["f0c9a4", "d9a077", "c08a60", "a06b44", "7a4c30", "523222"]
 const HAIRS: Array[String] = ["1e1814", "5a3a22", "7a5a38", "7a3d1e", "d8b060", "8c8a86", "e8e4dc"]
@@ -81,6 +99,43 @@ static func roll(dice: RandomNumberGenerator, woman: bool, base: Dictionary = {}
 			out[row[2]] = row[3][dice.randi_range(0, row[3].size() - 1)]
 	out["beard_color"] = out["hair_color"]
 	return out
+
+
+## Satunnainen ihminen: {"woman", "look"}.
+static func stranger(dice: RandomNumberGenerator) -> Dictionary:
+	var woman := dice.randf() < WOMEN
+	return {"woman": woman, "look": roll(dice, woman)}
+
+
+## Nimen perusteella aina sama ihminen.
+static func known(full_name: String) -> Dictionary:
+	var woman: bool = full_name.get_slice(" ", 0) in Rules.section("social")["women"]
+	return {"woman": woman, "look": roll_seed(hash(full_name), woman)}
+
+
+## Vihollisen tai sivullisen malli: oma ulkonäkö ja sen päällä tyypin tuntomerkit. Vihollisten vaatteet ovat tummia ja likaisia.
+static func marked(id: String, person: Dictionary) -> Dictionary:
+	var out := model(person)
+	var mark: Dictionary = MARKS.get(id, {})
+	var foe: bool = Rules.unit(id).get("side", "foe") == "foe"
+	if GANGS.has(id):
+		mark = {"mask": true, "scarf": GANGS[id], "vest": GANGS[id].darkened(0.15)}
+	if foe:
+		for key: String in ["coat", "vest", "trousers", "hat"]:
+			out[key] = (out[key] as Color).lerp(DIRT, 0.3).darkened(0.22)
+		out["shirt"] = Color("b8a890")
+	if out["top"] == "poncho":   # vihollisista vain tarkka-ampujalla on poncho, eikä se saa peittää tuntomerkkinä olevaa liiviä
+		if foe or mark.has("vest"):
+			out["top"] = "takki"
+	if out["hat_style"] == "ei" and mark.has("hat"):
+		out["hat_style"] = "lieri"
+	if out["top"] == "liivi" and mark.has("coat"):
+		out["top"] = "nahka"   # takin väri on tuntomerkki
+	if mark.has("mask") and not mark.has("scarf"):
+		out["scarf"] = Color(BANDIT_SCARVES[hash(person) % BANDIT_SCARVES.size()])
+	if mark.has("mask") or mark.has("scarf"):
+		out["scarf_on"] = true
+	return out.merged(mark, true)
 
 
 static func roll_seed(number: int, woman: bool) -> Dictionary:

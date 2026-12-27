@@ -99,6 +99,7 @@ var hands_used := false
 var scored: Dictionary = {}    # hahmot, joihin tämä on osunut (Legenda)
 var pal: Dictionary = {}       # toverin tallennettavat tiedot
 var unit_id := ""
+var person: Dictionary = {}   # {"woman", "look"}, pomoilla ja esineillä tyhjä
 var captive := false           # vanki, jota ei ole vielä vapautettu
 var route: Array = []          # vartijan kiertämä lenkki
 var route_at := 0

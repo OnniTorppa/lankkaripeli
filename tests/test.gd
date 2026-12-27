@@ -48,6 +48,9 @@ func _run() -> void:
 		Rules.section("injury")["chance"] = 0.0   # vammat testataan erikseen
 	if part.begins_with("hard"):
 		Rules.section("campaign")["practice_difficulty"] = 3   # kolme pääkalloa
+	if part != "elite":   # muut osat tarvitsevat tavalliset kentät, stress arpoo eliitit itse
+		Rules.section("elite")["chance"] = 0.0
+		Rules.section("named")["chance"] = {}
 	Battle.map_kind = {"battle": "test", "arms": "test", "foes": "test", "craft": "test", "camp": "bandit_camp"}.get(part, "")
 	match part:
 		"grid":
@@ -74,6 +77,7 @@ func _run() -> void:
 		"horse": await _test_horse()
 		"guards": await _test_guards()
 		"nemesis": await _test_nemesis()
+		"elite": await _test_elite()
 		"nature": await _test_nature()
 		"plots": await _test_plots()
 		"prologue": await _test_prologue()
@@ -453,6 +457,25 @@ func _test_looks() -> void:
 	_check(fine, "jokainen vaihtoehto rakentuu")
 	_check(Looks.clean({"hair": "pitka", "beard": 7, "skin": "zzz", "hat": null, "legs": "hame", "roska": 1}, false) == Looks.standard(false), "tuntemattomat arvot korvataan oletuksella")
 	_check(Looks.clean("rikki", true) == Looks.standard(true), "rikkinäinen ulkonäkö korvataan oletuksella")
+	# Kohta 78: jokainen näyttää erilaiselta, mutta tyypin tuntomerkit pysyvät
+	Engine.time_scale = 6.0
+	var women := 0
+	var firm := true
+	var faces: Array = []
+	for number: int in [139, 139]:
+		var b := await _open_battle("bandit_camp", "kill", number, {"difficulty": 5})
+		var seen: Array = b.enemies.map(func(e: Unit) -> Dictionary: return e.person)
+		for k in seen.size():
+			firm = firm and seen.find(seen[k]) == k
+		_check(firm and seen.size() >= 5 and (faces.is_empty() or seen == faces), "%d vihollista, ei kahta samannäköistä, uusi yritys näyttää samat" % seen.size())
+		faces = seen
+	for i in 500:
+		var who := Looks.stranger(dice)
+		women += int(who["woman"])
+		firm = firm and Looks.marked("sniper", who)["top"] == "poncho" and Looks.marked("bandit", who)["top"] != "poncho" and Looks.marked("gang_tex", who)["scarf"] == Looks.GANGS["gang_tex"] \
+				and Looks.marked("bandit", who)["mask"] and not Looks.marked("farmer", who).get("mask", false) and Looks.marked("named", who)["top"] in ["takki", "nahka"] and Looks.marked("nemesis", who)["hat_style"] != "ei"
+	_check(firm and women > 160 and women < 240, "tuntomerkit pysyvät, naisia %d / 500" % women)
+	_check(Battle.enemy_look("boss_jack") == Battle.BOSS_LOOKS["boss_jack"], "pomojen asut eivät muutu")
 	_check(Looks.options("beard", true).is_empty() and not Looks.options("legs", false).has("hame"), "parta vain miehellä, hame vain naisella")
 	_check(Looks.roll_seed(5, true) == Looks.roll_seed(5, true), "toverin ulkonäkö pysyy samana")
 	for build: String in ["thin", "medium", "large"]:
@@ -2224,6 +2247,21 @@ func _test_allies() -> void:
 	_check(Pals.train(1, ["sitkea", "hp1", "taito", "voima"]) and not Pals.train(1, ["sitkea", "hp1", "taito", "voima"]), "koulutus onnistuu kerran")
 	s["pals"][0]["injuries"] = ["kasi"]
 	_check(Pals.heal(0, "kasi") and s["pals"][0]["injuries"].is_empty(), "lääkäri hoitaa toverin")
+	# Kohta 77: lääkäri hoitaa HP:t, talli antaa vähän ja saluuna kaikki
+	var second: Dictionary = s["pals"][1]
+	var full := Pals.max_hp(second)
+	second["hp"] = 10
+	var money: int = s["money"]
+	var day: int = s["day"]
+	_check(Pals.weak() == [second] and Pals.treat(1) and int(second["hp"]) == full and s["money"] == money - Pals.treat_price() and s["day"] == day and not Pals.treat(1), "lääkäri parantaa toverin HP:t hintaan %d $, päivä ei vaihdu" % Pals.treat_price())
+	second["hp"] = 10
+	Pals.rough()
+	_check(int(second["hp"]) == 35 and Pals.weak().size() == 1, "yö tallissa: toverille +25 HP")
+	s["money"] = 0
+	_check(not Pals.treat(1) and int(second["hp"]) == 35, "ilman rahaa ei hoitoa")
+	s["money"] = money
+	Pals.rest()
+	_check(int(second["hp"]) == full and Pals.weak().is_empty(), "huone saluunassa parantaa toverit")
 	s["pals"][1]["hp"] = 60
 	change_scene_to_file("res://town.tscn")
 	await _wait(4.0)
@@ -2231,6 +2269,20 @@ func _test_allies() -> void:
 	town.open("pals")
 	await _wait(0.8)
 	await _shot("90_toverit")
+	s["pals"][0]["hp"] = 20
+	s["pals"][0]["injuries"] = ["kasi"]
+	town.open("doctor")
+	await _wait(0.4)
+	await _shot("90b_laakari")
+	town._leave(s["missions"][5])
+	await _wait(0.4)
+	_check(current_scene == town and town._panel != null, "peli varoittaa ennen lähtöä")
+	await _shot("90c_varoitus")
+	town.close()
+	await _wait(0.3)
+	await _shot("90d_kaupunki")
+	s["pals"][0]["injuries"] = []
+	s["pals"][0]["hp"] = Pals.max_hp(s["pals"][0])
 	town._train(0, "social", "", true)
 	await _wait(0.8)
 	await _shot("91_koulutus")
@@ -2344,6 +2396,7 @@ func _stress(round_number: int) -> void:
 		var what := "peli %d %s %s" % [number, kind, goal]
 		print("ok    alkaa ", what)
 		var b := await _open_battle(kind, goal, number + 1, {"weapons": weapons, "melee": gun.call("melee"), "perks": perks, "items": items, "difficulty": dice.randi_range(1, 5), "setting": ["easy", "normal", "hard"][dice.randi_range(0, 2)] if Rules.section("settings").has("hard") else "normal",
+				"elite": goal not in ["boss", "nemesis", "prologue"] and number % 3 == 0, "named": goal not in ["boss", "nemesis", "prologue"] and number % 4 < 2,
 				"tnt": dice.randi_range(0, 5), "bandages": 2, "kits": 1, "knives": dice.randi_range(1, 3), "pals": range(dice.randi_range(0, 2)).map(func(_i: int) -> Dictionary: return Pals.roll(dice))})
 		b.rng.seed = number
 		if dice.randf() < 0.6:   # kestävä pelaaja, jotta taistelu ehtii pitkälle
@@ -3003,7 +3056,7 @@ func _test_guards() -> void:
 	_check(not await b.try_heal() and await b.try_heal(b.player) and b.player.hp == 85, "kaksi haavoittunutta: peli kysyy, kumpi hoidetaan")
 
 	# Jengiläiset ja puoskari rinnakkain kuvassa
-	for id: String in ["gang_jack", "gang_rautaleuka", "gang_tex", "gang_kalkkaro", "gang_hopea", "medic", "nemesis"]:
+	for id: String in ["gang_jack", "gang_rautaleuka", "gang_tex", "gang_kalkkaro", "gang_hopea", "medic", "nemesis", "named"]:
 		var one := Unit.new()
 		one.setup(id, b.grid.nearest_free(b._bell + Vector3i(0, 3, 0)), Voxels.person(Battle.enemy_look(id)), Color.WHITE)
 		b.add_child(one)
@@ -3017,6 +3070,7 @@ func _test_guards() -> void:
 	b._rig.focus(Unit.cell_to_world(b._bell + Vector3i(0, 3, 0)), true)
 	await _wait(0.6)
 	await _shot("104_jengit")
+
 
 
 func _far_spot(b: Node) -> Vector3i:
@@ -3098,9 +3152,10 @@ func _test_nemesis() -> void:
 	_check(Campaign.best_gun() == "revolver~2~damage=20~hit=2", "pomon aseesta tulee tason II ase")
 
 
-func _mission(objective: String, skulls: int) -> Node:
+func _mission(objective: String, skulls: int, more := {}) -> Node:
 	var mission: Dictionary = Campaign.state["missions"][-1].duplicate(true)
-	mission.merge({"objective": objective, "kind": "ranch", "difficulty": skulls, "seed": 321}, true)
+	mission.merge({"objective": objective, "kind": "ranch", "difficulty": skulls, "seed": 321, "elite": false, "named": false}, true)
+	mission.merge(more, true)
 	if objective != "nemesis":
 		mission["boss"] = ""
 	Campaign.travel(mission)
@@ -3110,6 +3165,150 @@ func _mission(objective: String, skulls: int) -> Node:
 	await process_frame
 	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
 	return current_scene
+
+
+## Kohdat 75 ja 76: eliittikentät ja nimetyt viholliset.
+func _test_elite() -> void:
+	Engine.time_scale = 6.0
+	# Kuinka usein, ja missä ei koskaan
+	var seen := {"elite": 0, 2: 0, 3: 0, 4: 0, 5: 0}
+	for i in 1000:
+		seen["elite"] += int(Campaign.elite_of({"seed": i * 71 + 3, "objective": "kill", "difficulty": 3}))
+		for skulls: int in [2, 3, 4, 5]:
+			seen[skulls] += int(Campaign.named_of({"seed": i * 71 + 3, "objective": "kill", "difficulty": float(skulls)}))
+		for id: String in ["boss", "nemesis"]:
+			if Campaign.elite_of({"seed": i, "objective": id, "difficulty": 5}) or Campaign.named_of({"seed": i, "objective": id, "difficulty": 5}):
+				_check(false, "pomotaistelu ei ole eliitti eikä siinä ole nimettyä")
+	_check(absi(seen["elite"] - 200) < 45 and seen[2] == 0 and absi(seen[3] - 150) < 45 and absi(seen[4] - 250) < 50 and absi(seen[5] - 350) < 55, "todennäköisyydet: %s" % [seen])
+	_check(Campaign.enemy_text({"objective": "kill", "difficulty": 1.0, "elite": true}) == "Vihollisia 1" and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": true}) == "Vihollisia 3-5"
+			and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": false}) == "Vihollisia 5-10", "vihollisten määrä tehtävän tiedoissa")
+
+	# Kentät: määrä puolittuu, nimettyjä on tasan yksi
+	var count := func(kind: String, objective: String, skulls: int, number: int, elite: bool, named: bool) -> Array:
+		var g := Grid.new()
+		var map := Maps.create(kind, number, {"difficulty": skulls, "objective": objective, "biome": "aavikko", "elite": elite, "named": named, "gang": ["", "tex"][number % 2]})
+		var foes: Array = Maps.fill(map, g).filter(func(s: Array) -> bool: return s[0] != "P").map(func(s: Array) -> String: return Maps.ENEMIES[s[0]])
+		return [foes.size(), foes.count("named")]
+	var right := true
+	for i in 12:
+		var skulls: int = [1, 3, 4, 5][i % 4]
+		var kind: String = ["ranch", "bandit_camp", "train"][i % 3]
+		var limits: Array = Rules.section("difficulty")[str(skulls)]["enemies"]
+		var got: Array = count.call(kind, "train" if kind == "train" else "kill", skulls, 40 + i, true, skulls >= 3)
+		if got[0] < Rules.elite_count(int(limits[0])) or got[0] > Rules.elite_count(int(limits[1])) or got[1] != int(skulls >= 3):
+			right = false
+			print("väärin: ", kind, " ", skulls, " ", got)
+	_check(right, "eliittikentässä puolet vihollisista ja tasan yksi nimetty")
+	_check([1, 2, 3, 9, 10].map(Rules.elite_count) == [1, 1, 2, 5, 5], "määrä pyöristyy ylöspäin")
+	var pay := {"reward": 100, "objective": "kill", "elite": true}
+	Campaign.start(false)
+	_check(Campaign.reward_of(pay) == 150 and Campaign.reward_of(pay.merged({"elite": false}, true)) == 100, "eliitin palkkio +50 %")
+
+	# Perkit tuplana, ei valmista vammaa
+	var luck := RandomNumberGenerator.new()
+	var all := Rules.section("perks")
+	var kills := func(perks: Array) -> int: return perks.filter(func(id: String) -> bool: return all[id]["tree"] == "kill").size()
+	var fine := true
+	for i in 40:
+		luck.seed = i
+		var one := Unit.new()
+		one.setup("bandit", Vector3i.ZERO, {}, Color.WHITE)
+		var setting: String = ["easy", "normal"][i % 2]
+		Foes.prepare(one, setting, 1, luck, {}, true)
+		var each := 1 if setting == "easy" else 2
+		fine = fine and kills.call(one.perks) == each and one.perks.size() == each * 2 and one.injuries.is_empty() and int(one.data["shots_per_turn"]) == 2 and int(Rules.unit("bandit")["shots_per_turn"]) == 1
+		one.free()
+	_check(fine, "yhden pääkallon eliitti: Helppo 1 + 1, Normaali 2 + 2 perkkiä, ei vammaa")
+
+	# Kartta: veriset pääkallot
+	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
+	_check(Campaign.state["named"].is_empty(), "uudessa seikkailussa ei ole karannutta")
+	Campaign.state["missions"][5]["elite"] = true
+	Campaign.state["missions"][6]["elite"] = false
+	Campaign.state["missions"][7].merge({"elite": true, "difficulty": 5}, true)
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	current_scene.open("map")
+	await _wait(0.3)
+	current_scene._panel.select(7)
+	await _wait(0.3)
+	await _shot("120_eliitti_kartta")
+
+	# Nimetty eliittikentässä: tuplaperkit, kaksi laukausta, karkaa ja muistetaan omilla perkeillään
+	var b := await _mission("kill", 4, {"elite": true, "named": true})
+	var him: Unit = b._named
+	var foe: Dictionary = b._named_foe
+	_check(him != null and him.display_name == foe["name"] and int(him.data["shots_per_turn"]) == 2 and him.data["boss"] and kills.call(foe["perks"]) == 5
+			and him.perks.size() > foe["perks"].size(), "nimetty: %s, %s, perkit %d -> %d" % [foe["name"], foe["gun"], foe["perks"].size(), him.perks.size()])
+	b.player.max_hp = 100000
+	b.player.hp = 100000
+	b._wake_all()
+	b._rig.focus(him.position, true)
+	him.show()
+	await _wait(0.4)
+	await _shot("121_nimetty")
+	him.hp = 20
+	for i in 30:
+		if b._named_left:
+			break
+		him.start_turn()
+		await b._slip_away(him)
+	_check(b._named_left and not him in b.enemies and b.state != b.State.OVER, "karkaaminen ei lopeta tehtävää")
+	for e: Unit in b.enemies.duplicate():
+		b._attacker = b.player
+		b._hurt(e, 9999)
+	b._check_over()
+	_check(b.state == b.State.OVER and Campaign.state["named"].get("name", "") == foe["name"] and Campaign.state["named"]["perks"] == foe["perks"] and Campaign.state["wins"] == 1, "karannut muistetaan, ja tehtävän voi silti voittaa")
+	_check(Campaign.resume() and Campaign.state["named"]["name"] == foe["name"] and Campaign.state["nemesis"].is_empty(), "karannut säilyy tallennuksessa erillään nemesiksestä")
+
+	# Hän tulee vastaan uudestaan. Kuollessa ase jää aina saaliiksi.
+	b = await _mission("kill", 3, {"named": true})
+	_check(b._named.display_name == foe["name"] and b._named.perks.size() == foe["perks"].size() and b._named.person == foe["person"], "sama nimetty tulee vastaan saman näköisenä")
+	_check(foe["person"]["woman"] == (foe["name"].get_slice(" ", 0) in Rules.section("social")["women"]), "nimi sopii sukupuoleen: %s" % foe["name"])
+	for e: Unit in b.enemies.duplicate():
+		b._attacker = b.player
+		b._hurt(e, 9999)
+	b._check_over()
+	_check(Campaign.state["named"].is_empty() and foe["gun"] in Campaign.state["stash"], "kaatunut unohdetaan ja ase on saaliina: %s" % [Campaign.state["stash"]])
+
+	# Etsintäkuulutettu ei ole koskaan nimetty. Koodin haltija antaa koodin karatessaan.
+	b = await _mission("capture", 3, {"named": true})
+	_check(b._wanted != b._named, "etsintäkuulutettu ei ole nimetty")
+	b = await _mission("loot", 3, {"named": true})
+	if b._named != null:
+		b._code_holder = b._named
+		b._named_away()
+		_check(b._has_code, "kassakaapin koodi ei katoa nimetyn mukana")
+
+	# Nimetty tappajana: nimi ja perkit siirtyvät nemesikselle
+	b = await _mission("kill", 3, {"named": true})
+	var killer: String = b._named.display_name
+	var face: Dictionary = b._named.person
+	b._blame(b._named, "revolver")
+	b.player.hp = 1
+	b._hurt(b.player, 50)
+	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
+	_check(Campaign.state["nemesis"].get("name", "") == killer and Campaign.state["nemesis"]["person"] == face and Campaign.state["named"].is_empty(), "nimetystä tappajasta tulee nemesis: %s" % killer)
+
+	# Eliitti hyökkää kahdesti, tavallinen kerran
+	for elite: bool in [true, false]:
+		b = await _open_battle("ranch", "kill", 12, {"elite": elite, "difficulty": 1, "setting": "easy"})
+		var one: Unit = b.enemies[0]
+		one.arm(["revolver"], "", [], Voxels.guns())
+		one.equip({}, [])
+		one.alert = true
+		b.player.max_hp = 100000
+		b.player.hp = 100000
+		b.state = b.State.ENEMY
+		for c: Vector3i in b.grid.routes_to(b.player.cell):
+			if c.z == b.player.cell.z and b.grid.is_free(c) and Combat.distance(c, b.player.cell) == 3 and Combat.can_see(b.grid, c, b.player.cell) and Combat.cover_for(b.grid, b.player.cell, c) == null:
+				_place(b, one, c)
+				break
+		var most := 0   # liikkuminen vie toisen toiminnon, joten kaksi laukausta tulee vasta paikaltaan
+		for i in 6:
+			await b._run_unit(one)
+			most = maxi(most, int(one.fired.get("revolver", 0)))
+		_check(most == (2 if elite else 1), "%s ampuu enintään %d kertaa vuorossa" % ["eliitti" if elite else "tavallinen", most])
 
 
 ## Osa C: yö, sää, lyhdyt, vesitorni, karja ja kaivosvaunut.
@@ -3572,7 +3771,7 @@ func _test_train() -> void:
 	# Vaunun irrotus
 	var gap: int = info["gaps"][0]
 	_place(b, b.player, Vector3i(gap + 1, mid, 0))
-	var pal: Unit = b._add_friend("companion", Vector3i(gap - 3, mid, 0), b.FRIEND_LOOKS["deputy"])
+	var pal: Unit = b._add_friend("companion", Vector3i(gap - 3, mid, 0), Looks.marked("deputy", Looks.known("Amos Lehto")))
 	b.player.actions = 2
 	b._enter_player_state()
 	_check(b._action_here() == "uncouple", "kytkimen voi irrottaa vierestä")
@@ -3933,6 +4132,7 @@ func _test_slots() -> void:
 	_check(Campaign.state["knives"].size() == 2 and int(Campaign.state["knives"][0]["tier"]) == 1, "puukot säilyvät parannuksineen")
 	var old := Campaign.memory_of({"arms": {"one": "revolver", "two": "", "melee": "axe"}, "knives": [Campaign.new_knife()]})
 	Battle.mission = {}
+	Battle.map_kind = ""   # edellinen tehtävä voi olla juna, joka vaatii oman tehtävänsä
 	Battle.practice = old
 	change_scene_to_file("res://battle.tscn")
 	await process_frame

@@ -66,11 +66,15 @@ static func panel(root: Control, title: String, width: float) -> Array:
 ## Vaikeus pääkalloina, enintään viisi.
 class Skulls extends Control:
 	const SHAPE: Array[String] = [".#####.", "#######", "#..#..#", "#..#..#", "###.###", ".#####.", ".#.#.#."]
+	const BLOOD: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(3, 1), Vector2i(4, 1),
+			Vector2i(6, 1), Vector2i(0, 2), Vector2i(3, 2), Vector2i(6, 2), Vector2i(3, 3), Vector2i(6, 3), Vector2i(6, 4), Vector2i(1, 6), Vector2i(5, 5)]
 	var _count: int
 	var _dot: float
+	var _bloody: bool
 
-	func _init(count: int, dot := 4.0) -> void:
+	func _init(count: int, dot := 4.0, bloody := false) -> void:
 		_count = count
+		_bloody = bloody
 		_dot = dot
 		custom_minimum_size = Vector2(5 * 9 - 2, 7) * dot
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -80,7 +84,8 @@ class Skulls extends Control:
 			for y in SHAPE.size():
 				for x in 7:
 					if SHAPE[y][x] == "#":
-						draw_rect(Rect2(Vector2(i * 9 + x, y) * _dot, Vector2.ONE * _dot), PAPER if i < _count else Color(FADED, 0.28))
+						var color := Color("c8202c") if _bloody and Vector2i(x, y) in BLOOD else (Color("f0b8a0") if _bloody else PAPER)
+						draw_rect(Rect2(Vector2(i * 9 + x, y) * _dot, Vector2.ONE * _dot), color if i < _count else Color(FADED, 0.28))
 
 
 static func row(parts: Array, gap := 14) -> HBoxContainer:

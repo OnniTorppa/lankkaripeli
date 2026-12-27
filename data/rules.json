@@ -192,10 +192,12 @@
   "nature": {
     "tower_area": 2.5, "herd_damage": [25, 45], "herd_run": 14, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "lamp_sight": 5
   },
+  "elite": { "chance": 0.2, "enemies": 0.5, "perks": 2, "min_perks": 1, "attacks": 2, "reward": 0.5 },
+  "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"] },
   "nemesis": { "at": [0.32, 0.72], "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
-    "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 20, "rough_heal": 25, "doctor_price": 150,
+    "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 20, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
     "practice_difficulty": 1, "exit_radius": 3.5, "group_gap": 7
   },
   "abilities": {
@@ -376,11 +378,11 @@
     "boss_tex": { "name": "Yksisilmä-Tex", "boss": true, "relocate": 9, "perks": ["sitkea", "hp1", "hp2", "hp3", "toipuja", "hengahdys", "pitka", "kauko", "kauko", "taito", "vartio"], "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["rifle~3~range=3~hit=2~damage=15~quiet=1"], "knives": 1, "tnt": 0, "flee_tnt_chance": 1.0, "base_fear": 0.4, "keep_distance": 9 },
     "boss_kalkkaro": { "name": "Kalkkaro", "boss": true, "rush": true, "perks": ["sitkea", "hp1", "hp2", "hp3", "toipuja", "hengahdys", "savu", "isku", "isku", "tera", "tera", "parry"], "items": { "smoke": 2 }, "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "melee": "machete~3~damage=20~crit=6~balance=3~venom=1", "knives": 0, "tnt": 0, "flee_tnt_chance": 0.9, "base_fear": 0.1, "keep_distance": 1 },
     "boss_hopea": { "name": "Hopeahammas", "boss": true, "perks": ["sitkea", "hp1", "hp2", "hp3", "toipuja", "hengahdys", "taito", "taito", "suojassa", "vartio"], "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["pistol~3~damage=20~hit=2~capacity=4~silver=1"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.9, "base_fear": 0.3, "keep_distance": 5 },
-    "companion": { "name": "Toveri", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "base_fear": 0.4, "keep_distance": 5 },
-    "farmer": { "name": "Farmari", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["shotgun"], "knives": 0, "tnt": 0, "base_fear": 0.35, "keep_distance": 3 },
-    "deputy": { "name": "Apulaissheriffi", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 0, "tnt": 0, "base_fear": 0.35, "keep_distance": 5 },
-    "prisoner": { "name": "Vanki", "hp": 100, "move": 3, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "follows": true },
-    "civilian": { "name": "Matkalainen", "hp": 140, "move": 3, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "follows": true },
+    "companion": { "side": "friend", "name": "Toveri", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "base_fear": 0.4, "keep_distance": 5 },
+    "farmer": { "side": "friend", "name": "Farmari", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["shotgun"], "knives": 0, "tnt": 0, "base_fear": 0.35, "keep_distance": 3 },
+    "deputy": { "side": "friend", "name": "Apulaissheriffi", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 0, "tnt": 0, "base_fear": 0.35, "keep_distance": 5 },
+    "prisoner": { "side": "friend", "name": "Vanki", "hp": 100, "move": 3, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "follows": true },
+    "civilian": { "side": "friend", "name": "Matkalainen", "hp": 140, "move": 3, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "follows": true },
     "cart": { "name": "Kärry", "hp": 260, "move": 1, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "thing": true },
     "vault": { "name": "Pankin holvi", "hp": 320, "move": 1, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "thing": true },
     "bandit": { "name": "Rosvo", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.5, "base_fear": 0.45, "keep_distance": 5 },
@@ -394,6 +396,7 @@
     "gang_kalkkaro": { "name": "Kalkkaron mies", "melee": "machete", "items": { "smoke": 1 }, "rush": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 0, "tnt": 0, "flee_tnt_chance": 0.6, "base_fear": 0.3, "keep_distance": 1 },
     "gang_hopea": { "name": "Hopeahampaan mies", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["pistol"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.4, "keep_distance": 5 },
     "nemesis": { "name": "Tappaja", "boss": true, "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
+    "named": { "name": "Nimetty", "boss": true, "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.8, "base_fear": 0.15, "keep_distance": 4 },
     "hunter": { "name": "Norsunmetsästäjä", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["elephant"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.5, "keep_distance": 6 },
     "boss": { "name": "Pomo", "perks": ["sitkea", "hp1", "hp2", "hp3", "toipuja", "hengahdys"], "hp": 100, "move": 3, "shots_per_turn": 2, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.7, "base_fear": 0.15, "keep_distance": 3 }
   }

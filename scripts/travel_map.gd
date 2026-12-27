@@ -31,6 +31,13 @@ func _ready() -> void:
 		add_child(button)
 		var at := _spot(_missions[i])
 		button.position = at + Vector2(-70, 26)
+		var skulls := Ui.Skulls.new(int(_missions[i]["difficulty"]), 2.0, Campaign.elite_of(_missions[i]))
+		var plate := PanelContainer.new()   # tumma pohja, jotta kallot erottuvat paperista
+		plate.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.1, 0.06, 0.9), LINE, 1, 4))
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(skulls)
+		add_child(plate)
+		plate.position = at + Vector2(-47, -44)
 	var side := PanelContainer.new()
 	side.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.1, 0.06, 0.95), Color("a87a44"), 4, 22))
 	side.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
@@ -85,9 +92,10 @@ func select(i: int) -> void:
 			_details.add_child(Ui.label("Sivutehtävä", 19, Ui.FADED.lightened(0.2)))
 		_details.add_child(Ui.label("%s, %s" % [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()], 20, Ui.FADED.lightened(0.3)))
 		_details.add_child(Ui.label(Campaign.goal_text(m), 22, Ui.PAPER, 330))
-		_details.add_child(Ui.Skulls.new(int(m["difficulty"])))
-		var level: Dictionary = Rules.section("difficulty")[str(int(m["difficulty"]))]
-		_details.add_child(Ui.label("Vihollisia %d-%d" % [level["enemies"][0], level["enemies"][1]], 20, Color("ff9a70")))
+		_details.add_child(Ui.Skulls.new(int(m["difficulty"]), 4.0, Campaign.elite_of(m)))
+		if Campaign.elite_of(m):
+			_details.add_child(Ui.label("Eliittikenttä: puolet vihollisista, mutta tuplasti perkkejä ja kaksi hyökkäystä vuorossa. Palkkio +50 %", 19, Color("ff6a5a"), 330))
+		_details.add_child(Ui.label(Campaign.enemy_text(m), 20, Color("ff9a70")))
 		_details.add_child(Ui.label("Kokemus: %d XP" % (int(Rules.section("campaign")["mission_xp"]) * int(m["difficulty"])), 20))
 		_details.add_child(Ui.label("Palkkio: %d $" % Campaign.reward_of(m), 22, Ui.GOLD))
 		var dark := Campaign.is_night(float(m["hour"]))

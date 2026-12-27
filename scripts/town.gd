@@ -17,6 +17,7 @@ const PerkTree := preload("res://scripts/perk_tree.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Creator := preload("res://scripts/creator.gd")
 const Pals := preload("res://scripts/pals.gd")
+const Looks := preload("res://scripts/looks.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pictures := preload("res://scripts/pictures.gd")
 const VoxelProps := preload("res://scripts/voxel_props.gd")
@@ -124,7 +125,7 @@ func _ready() -> void:
 	var deeds: Dictionary = Campaign.state.get("deeds", {})
 	if deeds.has("friend"):
 		var friend := Unit.new()
-		friend.setup("civilian", Vector3i(20, 16, 0), Voxels.person(Battle.FRIEND_LOOKS["civilian"]), Ui.PAPER)
+		friend.setup("civilian", Vector3i(20, 16, 0), Voxels.person(Looks.marked("civilian", Looks.known(deeds["friend"]))), Ui.PAPER)
 		add_child(friend)
 		friend.hide_marker()
 		friend.face(_player.cell)
@@ -225,6 +226,8 @@ func _refresh() -> void:
 		Campaign.number("day"), "   Ironman" if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages"),
 		"\nUusi perkki valittavana!" if Campaign.number("points") + Campaign.number("kill_points") > 0 else ""]
+	for pal: Dictionary in s["pals"]:
+		_status.text += "\n%s: HP %d / %d" % [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)]
 
 
 func _say(text: String) -> void:
@@ -265,7 +268,7 @@ func open(id: String) -> void:
 		"map":
 			var map := TravelMap.new(Campaign.state["missions"])
 			map.closed.connect(close)
-			map.chosen.connect(travel)
+			map.chosen.connect(_leave)
 			map.retired.connect(func() -> void:
 				Campaign.bury("", {}, "", true)
 				get_tree().change_scene_to_file("res://graveyard.tscn"))
@@ -289,6 +292,20 @@ func _begin(title: String, width: float) -> VBoxContainer:
 	var made := Ui.panel(_root, title, width)
 	_panel = made[0]
 	return made[1]
+
+
+## Varoittaa ennen lähtöä, jos toveri on huonossa kunnossa.
+func _leave(mission: Dictionary) -> void:
+	var weak := Pals.weak()
+	if weak.is_empty():
+		travel(mission)
+		return
+	close()
+	var box := _begin("Toveri on haavoittunut", 700)
+	for pal: Dictionary in weak:
+		box.add_child(Ui.label("%s: HP %d / %d" % [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)], 21, Color("ff9a70")))
+	box.add_child(Ui.label("Toverin kuolema on pysyvä. Lääkäri parantaa hänet hintaan %d $, ja huone saluunassa parantaa kaikki." % Pals.treat_price(), 19, Ui.PAPER, 640))
+	box.add_child(Ui.row([Ui.button("Lähde silti", travel.bind(mission)), Ui.button("Lääkäriin", open.bind("doctor")), Ui.button("Takaisin karttaan", open.bind("map"))]))
 
 
 func travel(mission: Dictionary) -> void:
@@ -317,8 +334,8 @@ func _saloon() -> void:
 		box.add_child(Ui.label("Baarimikko %s: \"%s\"" % [deeds["barman"], "Sinä pelastit minut. Tämä yö on ilmainen!" if deeds.has("free_night") else "Tervetuloa takaisin, ystävä."], 19, Ui.PAPER, 660))
 	box.add_child(Ui.offer("Oma sänky farmilla" if Campaign.has_room("bed") else "Huone yöksi", "Täydet HP:t. Päivä vaihtuu ja tulee uudet tehtävät.",
 			Ui.button("%d $" % price if price > 0 else "Ilmainen", _do.bind("saloon", _rest, "Nukuit hyvin"), Campaign.number("money") >= price)))
-	box.add_child(Ui.offer("Heinissä tallissa", "+%d HP. Päivä vaihtuu ja tulee uudet tehtävät." % int(rules["rough_heal"]),
-			Ui.button("Ilmainen", _do.bind("saloon", Campaign.sleep_rough, "Heräsit heinä suussa"))))
+	box.add_child(Ui.offer("Heinissä tallissa", "+%d HP, myös tovereille. Päivä vaihtuu ja tulee uudet tehtävät." % int(rules["rough_heal"]),
+			Ui.button("Ilmainen", _do.bind("saloon", _sleep_rough, "Heräsit heinä suussa"))))
 	box.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
 	box.add_child(Ui.offer("Toverit", "Palkkaa taistelija rinnallesi." if Pals.limit() > 0 else "Vaatii Social-puun perkin Toveri.", Ui.button("Toverit", open.bind("pals"), Pals.limit() > 0)))
 	box.add_child(Ui.button("Takaisin", close))
@@ -330,6 +347,12 @@ func _rest() -> bool:
 	Pals.rest()
 	Campaign.save()
 	return true
+
+
+func _sleep_rough() -> void:
+	Campaign.sleep_rough()
+	Pals.rough()
+	Campaign.save()
 
 
 ## Omat toverit ja kolme ehdokasta.
@@ -359,7 +382,7 @@ func _pals() -> void:
 	for i in Pals.candidates().size():
 		var pal: Dictionary = Pals.candidates()[i]
 		box.add_child(_pal_row(pal, [Ui.button("Palkkaa %d $" % Pals.price(pal), _do.bind("pals", Pals.hire.bind(i), "Palkkasit: %s" % Campaign.name_of(pal)), pals.size() < Pals.limit() and Campaign.number("money") >= Pals.price(pal), 16)]))
-	box.add_child(Ui.label("Kertamaksu. Ehdokkaat vaihtuvat tehtävän jälkeen. Toverit paranevat, kun nukut saluunan huoneessa.", 16, Ui.FADED.lightened(0.25)))
+	box.add_child(Ui.label("Kertamaksu. Ehdokkaat vaihtuvat tehtävän jälkeen. Toverit paranevat, kun nukut saluunan huoneessa tai maksat lääkärille.", 16, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.button("Takaisin", open.bind("saloon")))
 
 
@@ -456,6 +479,19 @@ func _doctor() -> void:
 		if Campaign.number("kits") > 0:
 			box.add_child(Ui.offer("", "Tai hoida se itse", Ui.button("Leikkaussarja",
 					_do.bind("doctor", Campaign.use_kit.bind(id), "Parani: %s" % injury["name"]))))
+	var pals: Array = Campaign.state["pals"]
+	if not pals.is_empty():
+		box.add_child(Ui.label("Toverit", 20, Ui.GOLD))
+	for i in pals.size():
+		var pal: Dictionary = pals[i]
+		var who := Campaign.name_of(pal)
+		var hurt := int(pal["hp"]) < Pals.max_hp(pal)
+		box.add_child(Ui.offer(who, "HP %d / %d" % [int(pal["hp"]), Pals.max_hp(pal)], Ui.button("Hoida %d $" % Pals.treat_price() if hurt else "Terve",
+				_do.bind("doctor", Pals.treat.bind(i), "%s on taas kunnossa" % who), hurt and Campaign.number("money") >= Pals.treat_price())))
+		for id: String in pal["injuries"]:
+			var injury: Dictionary = Rules.section("injuries")[id]
+			box.add_child(Ui.offer("%s: %s" % [who, injury["name"].to_lower()], injury["text"], Ui.button("Paranna %d $" % price,
+					_do.bind("doctor", Pals.heal.bind(i, id), "Parani: %s" % injury["name"]), Campaign.number("money") >= price)))
 	box.add_child(Ui.button("Takaisin", close))
 
 

@@ -84,7 +84,7 @@ Kehityssession ilmoituksen mukaan (26.12.2026).
 
 ### 10. Vihollisilla on satunnaisia perkkejä
 - Uusi asetus pelin alussa: helppo, normaali tai vaikea. Se on eri asia kuin tehtävän pääkallot 1-5.
-- Tavallinen vihollinen saa satunnaisesti perkkejä kummastakin puusta: helppo 0-2 + 0-2, normaali 1-4 + 1-4, vaikea 2-6 + 2-6 (selviytymispuu + tappopuu).
+- Tavallinen vihollinen saa satunnaisesti perkkejä kummastakin puusta: helppo 0-2 + 0-2, normaali 1-5 + 1-5 (käyttäjä nosti 27.12.2026, vanha 1-4), vaikea 2-6 + 2-6 (selviytymispuu + tappopuu).
 - Arvonta noudattaa perkkien esivaatimuksia. Vihollisten pitää hyötyä myös saamistaan perkeistä:
   - Pohjasääntö 1: valmistusperkki antaa viholliselle 50 % valmistettavista esineistä alaspäin pyöristettynä. Laskettu pelaajan enimmäismäärästä (oletus), esim. siteet 3 -> 1.
   - Pohjasääntö 2: palkolliset eivät voi ottaa Tuttavat-haaran perkkejä.
@@ -96,10 +96,11 @@ Kehityssession ilmoituksen mukaan (26.12.2026).
 | Pääkallot | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | Helppo | 0 | 1 | 1 | 2 | 2 |
-| Normaali | 1 | 2 | 3 | 4 | 4 |
+| Normaali | 1 | 2 | 3 | 4 | 5 |
 | Vaikea | 2 | 3 | 4 | 5 | 6 |
 
 - Normaalin raja nousi 27.12.2026 (vanha 0, 1, 2, 3, 4). Testaajan kritiikki: Helppo ja Normaali olivat yhden pääkallon tehtävissä samat. Käyttäjä valitsi suunnaksi vaikeamman pelin, koska pelaajat ovat taitavia. Tarkat luvut ovat oletus.
+- Käyttäjän tavoite 27.12.2026: tavallisella vihollisella on 5 pääkallossa keskimäärin 6 perkkiä ja nimetyllä 8,5. Siksi arvonta on 1-5 ja viiden pääkallon raja 5. Normaalin keskiarvot pääkalloittain: tavallinen 2 / 3,6 / 4,8 / 5,6 / 6, nimetty 3 pääkallosta alkaen 5,9 / 7,3 / 8,5.
 - Helppo ja Vaikea eivät muutu. Yhden pääkallon vihollisilla on edelleen yksi vamma.
 - Päivän haaste käyttää Normaalia ja 3 pääkalloa, joten sekin vaikeutuu.
 
@@ -464,6 +465,7 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 - Kultakala näkyy vain tässä.
 
 ### 42. Nemesis: tappajasi jää henkiin
+**Kohta 79 korvaa tästä HP:n, perkit ja säännön yhdestä nemesiksestä.** Muut säännöt pätevät.
 - Vihollinen, joka tappoi hahmon, saa nimen ja kantaa hahmon parasta asetta (enintään tier II) seuraavassa seikkailussa.
 - Hän ilmestyy samalla pääkallotasolla, jolla hahmo kuoli. Tehtävä merkitään karttaan, esim. "Bob Virtasen tappaja".
 - Hän käyttää pomon tekoälyä.
@@ -680,7 +682,7 @@ Osiot ovat käyttäjän, vaihtoehdot oletuksia:
   - Kaikki vaatteet ovat ilmaisia ja valittavissa alusta asti, molemmille sukupuolille hametta lukuun ottamatta.
   - Hiukset, parran ja vaatteet voi vaihtaa myöhemmin ilmaiseksi kaupungin Hahmo-ikkunassa. Kasvot, iho ja kehon tyyppi ovat pysyviä.
   - Ulkonäkö tallentuu seikkailuun ja hautaan, joten hautausmaan muistelussa hahmo näyttää samalta kuin eläessään.
-  - Toverit ja päivän haasteen hahmo saavat ulkonäkönsä arvalla samoista vaihtoehdoista. Rosvojen, jengien ja pomojen asut eivät muutu, jotta heidät tunnistaa.
+  - Toverit ja päivän haasteen hahmo saavat ulkonäkönsä arvalla samoista vaihtoehdoista. Vihollisten ulkonäkö: kohta 78.
   - Vanha tallennus saa nykyisen ulkonäön, ja sen hahmoa voi muokata kerran kokonaan kaupungissa.
   - Aseiden paikat selässä ja lonkalla siirtyvät kehon tyypin mukaan, etteivät ne leiju tai uppoa takkiin.
 
@@ -709,8 +711,10 @@ Perustelu: ilman toista hyökkäystä eliittikenttä olisi tavallista helpompi. 
 
 ### 76. Nimetyt viholliset
 - Vähintään 3 pääkallon kentillä voi olla yksi nimetty vihollinen, joka käyttää pomon tekoälyä. Enintään yksi kentässä. Koskee tavallisia ja eliittikenttiä.
-- Sama pohja kuin nemesiksellä (kohta 42): satunnainen nimi, 100 HP, kaksi laukausta vuorossa, yksi tappoperkki yli rajan. Karkaa alle 30 % HP:lla ja voi tulla vastaan toisessa kentässä.
+- Sama pohja kuin nemesiksellä (kohta 42): satunnainen nimi, **150 HP** (käyttäjän päätös), kaksi laukausta vuorossa. Karkaa alle 30 % HP:lla ja voi tulla vastaan toisessa kentässä.
 - Oletukset:
+  - XP-perkkejä on vähintään 2, ja ensimmäiset kaksi ovat aina Sitkeä ja sen jatko (+20 ja +20 max HP), joten hänellä on vähintään 190 HP. Käyttäjä pyysi vähintään kaksi HP-perkkiä.
+  - Tappoperkkejä on pääkallorajan verran, ja 30 %:n todennäköisyydellä yksi enemmän. Näin keskiarvo on 5 pääkallossa 8,5.
   - Todennäköisyys 3 pääkallossa 15 %, 4:ssä 25 %, 5:ssä 35 %.
   - Hän korvaa yhden tavallisen vihollisen, joten määrä ei kasva.
   - Eliittikentässä hänenkin perkkinsä tuplataan.
@@ -727,6 +731,69 @@ Perustelu: ilman toista hyökkäystä eliittikenttä olisi tavallista helpompi. 
   - Toverien vammat hoidetaan samassa lääkärin ikkunassa (150 $ kuten pelaajalla). Nyt nappi on vain saluunan toverilistassa. Se saa jäädä sinnekin.
   - Yö tallissa antaa toverillekin +25 HP kuten pelaajalle. Nyt toveri ei saa siitä mitään.
   - Kaupungissa näkyy toverin HP, ja peli varoittaa ennen tehtävää, jos hänellä on alle puolet HP:sta.
+
+### 78. Vihollisten ulkonäkö vaihtelee
+- Vihollisissa on miehiä ja naisia, ja jokaisella on oma ulkonäkönsä: vaatteet, värit, hiukset, iho, kasvot ja keho. Käyttäjän pyyntö 27.12.2026.
+- Käytetään hahmon luonnin osia (kohta 74, looks.gd). Ulkonäkö ei vaikuta taisteluun.
+- Oletukset:
+  - Noin 40 % vihollisista on naisia, sama osuus kuin tovereissa.
+  - Samassa kentässä ei ole kahta samannäköistä. Ulkonäkö arvotaan kentän siemenluvusta, joten uusi yritys näyttää samat viholliset.
+  - Viholliset käyttävät tummempia ja likaisempia värejä kuin toverit, ja rosvoilla on huivi kasvoilla. Liittolaisilla ei ole koskaan huivia kasvoilla.
+  - Nimetty vihollinen ja nemesis säilyttävät ulkonäkönsä, sukupuolensa ja nimensä, kun heidät kohtaa uudestaan. Naisille arvotaan naisen nimi.
+  - Myös farmarit, apulaissheriffit, vangit ja muut sivulliset vaihtelevat.
+  - Viisi pomoa eivät muutu.
+- Jokaisella tyypillä on yksi tuntomerkki, joka ei koskaan vaihdu:
+
+| Vihollinen | Pysyvä tuntomerkki |
+|---|---|
+| Rosvo ja haulikkorosvo | huivi kasvoilla, ase kädessä |
+| Tarkka-ampuja | oliivinvihreä poncho |
+| Dynamiittirosvo | oranssi huivi ja punainen liivi |
+| Norsunmetsästäjä | vaalea leveälierinen hattu ja vaalea takki |
+| Puoskari | valkoinen laukku ja punainen huivi |
+| Jengin jäsen | jengin värinen huivi ja liivi |
+| Nimetty vihollinen ja nemesis | oma komeampi asu (kohta 79) ja kultainen huivi |
+| Farmari / apulaissheriffi | olkihattu / keltainen liivi |
+
+### 79. Bossiketju: vihollinen kasvaa tappamalla sinut
+Käyttäjän päätös 27.12.2026. Ketju: **vihollinen -> bossi -> bossi+1 -> bossi+2 -> merkittävä bossi**.
+
+- Kun tavallinen vihollinen tappaa pelaajan hahmon, hänestä tulee nimetty bossi (kohta 76). Hän ottaa hahmon aseen ja käyttää sitä kuten nemesis (kohta 42).
+- Kun nimetty bossi tappaa hahmon, hän säilyttää nimensä, ulkonäkönsä ja perkkinsä ja saa yhden uuden perkin. Näillä perkeillä ei ole ylärajaa.
+- Kun hän on tappanut hahmon **kolmesti bossina**, hänestä tulee merkittävä bossi, ja kartalle avautuu hänen oma tehtävähaaransa. Se toimii kuten viiden tarinapomon haarat, mutta siinä on 5 tehtävää, ja viides on taistelu häntä vastaan.
+- **Myös ladattu kuolema kasvattaa tappajaa** (käyttäjän päätös): "Lataa tallennus" ei pyyhi tappoa pois. Tappaja poistuu siitä kentästä, tilalle tulee tavallinen vihollinen, ja tappaja ilmestyy kartalle omana tehtävänään.
+  - Oletus: hän saa kopion hahmon aseesta. Ladatun tallennuksen hahmo pitää omansa, koska aseen menetys tekisi uudesta yrityksestä vaikeamman.
+  - Oletus: kopio on samaa tasoa, enintään tier II, ja sen saa hänen kuollessaan. Siksi bossi pudottaa ladatuista kuolemista enintään yhden aseen, ettei kuolemalla voi monistaa aseita.
+  - Oletus: tappo tallennetaan heti kuoleman hetkellä, joten pelin sulkeminen ei auta.
+  - Oletus: jos tappaja on muistettu bossi omassa tehtävässään, hän pysyy siinä uutta perkkiä vahvempana. Tehtävä on vapaaehtoinen, joten pelaaja ei jää jumiin. Sama pätee merkittävän bossin viidenteen tehtävään.
+  - Oletus: ei koske prologia, harjoitusta, päivän haastetta eikä hautausmaan muisteluja. Viisi tarinapomoa eivät kasva.
+- Oletukset:
+  - Tavallisena tehty ensimmäinen tappo nostaa bossiksi eikä kuulu kolmeen. Tavallinen vihollinen tarvitsee siis yhteensä neljä tappoa.
+  - Uusi perkki arvotaan sopivista XP- ja tappoperkeistä. Jos sopivia ei enää ole, hän saa +10 max HP.
+  - Karkaaminen antaa edelleen yhden perkin, enintään 3 kertaa. Vain tapoista tulevilla perkeillä ei ole rajaa.
+  - Haaran pääkallot ovat 1, 2, 3, 4 ja 5. Neljäs tehtävä on leirin sijainnin varastaminen kuten muissakin haaroissa.
+  - Haara ei ole pakollinen pelin voittamiseen. Kun hahmo kuolee, haaran eteneminen alkaa alusta.
+  - Muistissa on enintään 3 bossia, jotta uusi tappaja ei pyyhi vanhaa pois. Kun paikat ovat täynnä, vähiten tappanut unohtuu. Merkittävä bossi ei koskaan unohdu, ja heitä on yksi kerrallaan.
+  - Jokaisella muistetulla on oma vapaaehtoinen tehtävä kartalla. Lisäksi hän voi olla 3-5 pääkallon kentän nimetty vihollinen. Kentässä on silti enintään yksi nimetty.
+  - Kun bossi kuolee, hän on lopullisesti poissa ja pudottaa kaikki uhriensa aseet, jotka hänellä on (enintään tier II).
+  - 1-2 pääkallon tehtävässä hän hyökkää kerran vuorossa kuten ennen (kohta 42).
+
+**Bossien ulkonäkö** (käyttäjän päätös): vihollisen oma ulkonäkö tallennetaan, ja hän saa siitä komeamman asun. Kasvot, iho, hiukset, parta, keho ja sukupuoli pysyvät aina samoina, joten pelaaja tunnistaa tappajansa.
+
+Oletukset asun kasvamisesta. Jokainen vaihe säilyttää edelliset koristeet:
+
+| Vaihe | Asu |
+|---|---|
+| Bossi | omat vaatteet uusina ja syvemmissä väreissä, kultainen huivi, hopeasolki ja yksi koriste |
+| Bossi+1 | toinen koriste ja kirjailtu liivi |
+| Bossi+2 | kolmas koriste ja koristeltu pitkä takki |
+| Merkittävä bossi | takissa punainen vuori ja kultaiset reunat, hattu kultanauhalla |
+
+- Bossin huivi on kaulalla eikä kasvoilla, joten kasvot näkyvät aina (käyttäjän päätös). Tavallisilla rosvoilla huivi pysyy kasvoilla.
+- Koristeet arvotaan: sulka hatussa, kaksi panosvyötä ristissä, turkiskaulus, kellon ketju, silmälappu, karjansarvet hatussa, hopeakannukset, luukaulakoru. Kahdella muistetulla ei ole samaa ensimmäistä koristetta.
+- Kaikki sopivat 1800-luvun länteen: ei hehkuvia osia eikä koneita.
+- Satunnaisesti tuleva nimetty saa arvotun ulkonäön ja bossin asun.
+- Jokaisesta tapetusta hahmosta hän saa yhden kallon vyölleen ja nimensä viereen.
 
 ## Harkinnassa
 
@@ -767,3 +834,4 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - Kaikki vanhat perkit, myös Kevyen jalan säilyttäminen: käyttäjä suunnittelee omat perkkinsä.
 - Rinnan koon valinta hahmon luonnissa (kohta 74): käyttäjä poisti sen turhana 27.12.2026.
 - **Eliitin tappo kahtena tappona:** käyttäjä hylkäsi 27.12.2026. Tappolaskuri laskee sieluja, eikä eliitillä ole niitä enempää kuin muilla.
+- **Bossien kymmenen valmista erikoisasua** (hautausurakoitsija, rautakäsi, korppi jne.): käyttäjä korvasi ne 27.12.2026 vihollisen omalla ulkonäöllä ja komeammalla asulla.

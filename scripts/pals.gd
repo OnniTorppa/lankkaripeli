@@ -110,6 +110,31 @@ static func train(index: int, perks: Array) -> bool:
 	return true
 
 
+## Lääkäri parantaa toverin HP:t. Päivä ei vaihdu.
+static func treat_price() -> int:
+	return Campaign.cost(int(Rules.section("campaign")["pal_doctor"]))
+
+
+static func treat(index: int) -> bool:
+	var pal: Dictionary = Campaign.state["pals"][index]
+	if int(pal["hp"]) >= max_hp(pal) or not Campaign.pay(treat_price()):
+		return false
+	pal["hp"] = max_hp(pal)
+	Campaign.save()
+	return true
+
+
+## Yö tallissa.
+static func rough() -> void:
+	for pal: Dictionary in Campaign.state["pals"]:
+		pal["hp"] = mini(max_hp(pal), int(pal["hp"]) + int(Rules.section("campaign")["rough_heal"]))
+
+
+## Toverit, joilla on alle puolet HP:sta.
+static func weak() -> Array:
+	return Campaign.state["pals"].filter(func(pal: Dictionary) -> bool: return int(pal["hp"]) * 2 < max_hp(pal))
+
+
 static func rest() -> void:
 	for pal: Dictionary in Campaign.state["pals"]:
 		pal["hp"] = max_hp(pal)

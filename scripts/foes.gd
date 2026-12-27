@@ -56,9 +56,25 @@ static func count_for(rng: RandomNumberGenerator, setting: String, skulls: int) 
 	return mini(rng.randi_range(int(rules["perks"][0]), int(rules["perks"][1])), int(rules["cap"][clampi(skulls, 1, 5) - 1]))
 
 
+## Eliittikentässä perkkejä on tuplasti ja vähintään yksi kumpaakin lajia.
+static func _elite_perks(count: int, elite: bool) -> int:
+	return maxi(int(Rules.section("elite")["min_perks"]), count * int(Rules.section("elite")["perks"])) if elite else count
+
+
+## Aseen taso: aseperkit tai pääkallojen mukainen onni.
+static func _gun_level(perks: Array, skulls: int, rng: RandomNumberGenerator) -> int:
+	var level := int(perks.has("muutos")) + int(perks.has("mestari"))
+	if rng.randf() < float(Rules.section("difficulty")[str(clampi(skulls, 1, 5))].get("tier1", 0.0)) or perks.has("pimea"):
+		level = maxi(1, level)
+	return level
+
+
 ## Perkit, esineet ja vammat ennen taistelua.
-static func prepare(unit: Unit, setting: String, skulls: int, rng: RandomNumberGenerator, models: Dictionary) -> void:
+static func prepare(unit: Unit, setting: String, skulls: int, rng: RandomNumberGenerator, models: Dictionary, elite := false) -> void:
 	var gun: String = unit.weapons[0]
+	if elite:
+		unit.data = unit.data.duplicate()
+		unit.data["shots_per_turn"] = maxi(int(unit.data["shots_per_turn"]), int(Rules.section("elite")["attacks"]))
 	var perks: Array = unit.data.get("perks", []).duplicate()
 	if unit.data.get("boss", false):
 		# Tarinan pomoilla on aina samat perkit ja oma erikoisase.
@@ -74,17 +90,13 @@ static func prepare(unit: Unit, setting: String, skulls: int, rng: RandomNumberG
 		unit.arm([gun], blade, unit.knives, models)
 	for id: String in unit.data.get("items", {}):
 		unit.add_item(id, int(unit.data["items"][id]))
-	perks = roll(rng, gun, false, count_for(rng, setting, skulls), perks)
-	perks = roll(rng, gun, true, count_for(rng, setting, skulls), perks, unit.data.get("likes", []), blade if unit.data.get("rush", false) else "")
-	var level := int(perks.has("muutos")) + int(perks.has("mestari"))
-	if rng.randf() < float(Rules.section("difficulty")[str(clampi(skulls, 1, 5))].get("tier1", 0.0)):
-		level = maxi(1, level)
-	if perks.has("pimea"):
-		level = maxi(1, level)
+	perks = roll(rng, gun, false, _elite_perks(count_for(rng, setting, skulls), elite), perks)
+	perks = roll(rng, gun, true, _elite_perks(count_for(rng, setting, skulls), elite), perks, unit.data.get("likes", []), blade if unit.data.get("rush", false) else "")
+	var level := _gun_level(perks, skulls, rng)
 	if level > 0:
 		unit.arm([Rules.roll_weapon(rng, gun, level)], unit.melee_weapon, unit.knives, models)
 	give(unit, perks, rng, models)
-	if Rules.section("difficulty")[str(clampi(skulls, 1, 5))].get("injured", false):
+	if not elite and Rules.section("difficulty")[str(clampi(skulls, 1, 5))].get("injured", false):
 		var all: Array = Rules.section("injuries").keys()
 		unit.equip(unit.effects, [all[rng.randi_range(0, all.size() - 1)]])
 
@@ -116,15 +128,47 @@ static func give(unit: Unit, perks: Array, rng: RandomNumberGenerator, models: D
 
 ## who = tappanut vihollinen. Vanha nemesis pitää nimensä ja perkkinsä, mutta vaihtaa aseen.
 static func new_nemesis(who: Unit, gun: String, skulls: int, setting: String, victim: String, old: Dictionary = {}) -> Dictionary:
-	if who.unit_id == "nemesis" and not old.is_empty():
+	if who.unit_id in ["nemesis", "named"] and not old.is_empty():
 		return old.merged({"gun": gun, "skulls": skulls, "victim": victim, "perks": refit(old["perks"], gun)}, true)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
+	return {"name": _name(rng, who.person.get("woman", false)), "person": who.person, "victim": victim, "gun": gun, "skulls": skulls, "perks": _strong_perks(rng, gun, skulls, setting), "escapes": 0}
+
+
+static func _name(rng: RandomNumberGenerator, woman: bool) -> String:
 	var names := Rules.section("social")
+	var firsts: Array = names["women" if woman else "men"]
+	return "%s %s" % [firsts[rng.randi_range(0, firsts.size() - 1)], names["last_names"][rng.randi_range(0, names["last_names"].size() - 1)]]
+
+
+## Nemesiksen ja nimetyn perkit: yksi tappoperkki yli pääkallorajan.
+static func _strong_perks(rng: RandomNumberGenerator, gun: String, skulls: int, setting: String) -> Array:
 	var perks := roll(rng, gun, false, count_for(rng, setting, skulls))
-	perks = roll(rng, gun, true, int(Rules.section("settings")[setting]["cap"][clampi(skulls, 1, 5) - 1]) + 1, perks)
-	return {"name": "%s %s" % [names["men"][rng.randi_range(0, names["men"].size() - 1)], names["last_names"][rng.randi_range(0, names["last_names"].size() - 1)]],
-			"victim": victim, "gun": gun, "skulls": skulls, "perks": perks, "escapes": 0}
+	return roll(rng, gun, true, int(Rules.section("settings")[setting]["cap"][clampi(skulls, 1, 5) - 1]) + 1, perks)
+
+
+# --- Nimetyt viholliset: pomon tekoäly tavallisessa tehtävässä ---
+
+static func new_named(rng: RandomNumberGenerator, skulls: int, setting: String, woman := false) -> Dictionary:
+	var guns: Array = Rules.section("named")["guns"]
+	var gun: String = guns[rng.randi_range(0, guns.size() - 1)]
+	var perks := _strong_perks(rng, gun, skulls, setting)
+	var level := _gun_level(perks, skulls, rng)
+	return {"name": _name(rng, woman), "gun": Rules.roll_weapon(rng, gun, level) if level > 0 else gun, "skulls": skulls, "perks": perks, "escapes": 0}
+
+
+## Eliittikentässä perkit tuplataan vain taistelun ajaksi: karannut muistetaan omilla perkeillään.
+static func prepare_named(unit: Unit, foe: Dictionary, elite: bool, rng: RandomNumberGenerator, models: Dictionary) -> void:
+	var gun: String = foe["gun"]
+	var perks: Array = foe["perks"].duplicate()
+	if elite:
+		var all := Rules.section("perks")
+		for kill: bool in [false, true]:
+			var own := perks.filter(func(id: String) -> bool: return (all[id]["tree"] == "kill") == kill).size()
+			perks = roll(rng, gun, kill, _elite_perks(own, true) - own, perks)
+	unit.display_name = foe["name"]
+	unit.arm([gun], "", unit.knives, models)
+	give(unit, perks, rng, models)
 
 
 ## Aseen vaihtuessa sille sopimattomat perkit vaihtuvat sopiviin. Perkkien määrä pysyy samana, jos sopivia riittää.
