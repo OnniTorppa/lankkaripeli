@@ -590,7 +590,7 @@ static func _head(b: Dictionary, look: Dictionary, skin: Color, woman: bool, mas
 			for x: int in [3, 8]:
 				box(b, Vector3i(x, 20, 5), Vector3i(1, 6, 3), hair)
 			box(b, Vector3i(4, 17, 9), Vector3i(4, 12, 1), hair)
-			box(b, Vector3i(5, 14, 9), Vector3i(2, 3, 1), hair.darkened(0.15))
+			box(b, Vector3i(5, 14, mini(back, 9)), Vector3i(2, 3, maxi(1, 10 - back)), hair.darkened(0.15))
 		"olka":
 			for x: int in [3, 8]:
 				box(b, Vector3i(x, 21, 5), Vector3i(1, 5, 3), hair)
@@ -725,6 +725,13 @@ static func _flair(b: Dictionary, look: Dictionary, left: int, wide: int, back: 
 			for x: int in [left, right - 1]:
 				b[Vector3i(x, y, 3)] = LINING
 				b[Vector3i(x + (1 if x == left else -1), y, 3)] = GOLD if y == 17 else LINING
+	# Koristeet lepäävät vaatteen pinnalla, olipa keho tai takki millainen tahansa.
+	var clothes := b.duplicate()
+	var front := func(x: int, y: int) -> int:
+		for z in range(2, 7):
+			if clothes.has(Vector3i(x, y, z)):
+				return z - 1
+		return 3
 	for kind: String in look["flair"]:
 		match kind:
 			"sulka":
@@ -734,9 +741,9 @@ static func _flair(b: Dictionary, look: Dictionary, left: int, wide: int, back: 
 				for i in wide * 2:
 					var y := 13 + i * 8 / (wide * 2)
 					for x: int in [left + i / 2, right - 1 - i / 2]:
-						for z: int in [2, back]:
-							b[Vector3i(x, y, z)] = LEATHER
-							b[Vector3i(x, y + 1, z)] = BRASS if i % 4 < 2 else LEATHER
+						for up in 2:
+							for z: int in [front.call(x, y + up), back]:
+								b[Vector3i(x, y + up, z)] = LEATHER if up == 0 or i % 4 >= 2 else BRASS
 			"turkis":
 				var fur := Color("b09a78")
 				for x in range(left - 2, right + 2):
@@ -747,8 +754,10 @@ static func _flair(b: Dictionary, look: Dictionary, left: int, wide: int, back: 
 							b[Vector3i(x, y, z)] = fur if (x * 3 + y + z) % 4 else fur.darkened(0.3)
 			"kello":
 				for x in range(left + 1, right - 1):
-					b[Vector3i(x, 16 - (1 if absf(x - 5.5) < 1.6 else 0), 2)] = GOLD
-				box(b, Vector3i(right - 2, 14, 2), Vector3i(1, 2, 1), GOLD.lightened(0.3))
+					var y := 15 if absf(x - 5.5) < 1.6 else 16
+					b[Vector3i(x, y, front.call(x, y))] = GOLD
+				for y: int in [14, 15]:
+					b[Vector3i(right - 2, y, front.call(right - 2, y))] = GOLD.lightened(0.3)
 			"silmalappu":
 				box(b, Vector3i(7, 25, 2), Vector3i(1, 3, 1), Color("100e10"))
 				box(b, Vector3i(6, 26, 2), Vector3i(1, 2, 1), Color("100e10"))
@@ -759,7 +768,9 @@ static func _flair(b: Dictionary, look: Dictionary, left: int, wide: int, back: 
 						box(b, Vector3i(at.x if side == 0 else 11 - at.x, at.y, 5), Vector3i(1, 1, 2 if at.y < 34 else 1), BONE)
 			"luukoru":
 				for at: Vector2i in [Vector2i(3, 20), Vector2i(4, 18), Vector2i(5, 17), Vector2i(6, 17), Vector2i(7, 18), Vector2i(8, 20)]:
-					box(b, Vector3i(at.x, at.y - 1, 2), Vector3i(1, 2, 1), BONE)
+					var x := clampi(at.x, left, right - 1)
+					for y: int in [at.y - 1, at.y]:
+						b[Vector3i(x, y, front.call(x, y))] = BONE
 	# Kallo jokaisesta uhrista vyölle: kaksi eteen ja kaksi taakse
 	var spots: Array[Vector3i] = [Vector3i(3, 10, 2), Vector3i(7, 10, 2), Vector3i(3, 10, back + 1), Vector3i(7, 10, back + 1)]
 	for at: Vector3i in spots.slice(0, int(look.get("skulls", 0))):

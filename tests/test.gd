@@ -131,6 +131,17 @@ func _test_grid() -> void:
 	_check(cost[Vector3i(6, 6, 0)] == 1.5, "kulman saa oikaista hinnalla 1,5")
 	g = _grid({Vector3i(6, 5, 0): "W", Vector3i(5, 6, 0): "W"})
 	_check(g.flood(Vector3i(5, 5, 0), 9.0)["cost"].get(Vector3i(6, 6, 0), INF) > 1.5, "kahden vinottaisen esteen välistä ei mahdu")
+	# Vika 24: täydessä paikassa ei anneta varattua ruutua
+	g = _grid({})
+	for x in range(-4, 5):
+		for y in range(-4, 5):
+			if g.in_bounds(Vector3i(6 + x, 6 + y, 0)):
+				g.units[Vector3i(6 + x, 6 + y, 0)] = true
+	_check(g.is_free(g.nearest_free(Vector3i(6, 6, 0))), "tungoksessa löytyy vapaa ruutu kauempaa")
+	g = _grid({})
+	g.floors[Vector3i(6, 6, 1)] = Prop.new("=", Vector3i(6, 6, 1))
+	g.units[Vector3i(6, 6, 1)] = true
+	_check(g.nearest_free(Vector3i(6, 6, 1)) == Vector3i(6, 6, 0), "täydestä kerroksesta siirrytään alempaan")
 
 
 ## 5x5 talo, jossa on katto, parveke tolpilla ja tikkaat.
@@ -457,6 +468,23 @@ func _test_looks() -> void:
 				one[row[1]] = id
 				fine = fine and Voxels.person(Looks.model({"woman": woman, "look": one}))["body"].size() > 100
 	_check(fine, "jokainen vaihtoehto rakentuu")
+	# Vika 25: koristeet ja pitkä tukka ovat kiinni kehossa
+	for build: String in ["thin", "medium", "large"]:
+		for top: String in ["takki", "nahka", "liivi", "poncho"]:
+			for flair: String in ["kello", "luukoru", "panosvyot"]:
+				var suit := Looks.model({"woman": true, "look": Looks.standard(true).merged({"build": build, "top": top, "hair": "pitka"}, true)})
+				suit.merge({"flair": [flair], "stage": 1, "skulls": 0}, true)
+				var body: Dictionary = Voxels.person(suit)["body"]
+				var reached := {Vector3i(5, 15, 5): true}
+				var edge: Array = reached.keys()
+				while not edge.is_empty():
+					var from: Vector3i = edge.pop_back()
+					for step: Vector3i in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN, Vector3i.FORWARD, Vector3i.BACK]:
+						if body.has(from + step) and not reached.has(from + step):
+							reached[from + step] = true
+							edge.append(from + step)
+				var loose: Array = body.keys().filter(func(at: Vector3i) -> bool: return not reached.has(at))
+				_check(loose.is_empty(), "%s, %s, %s: irrallaan %s" % [build, top, flair, loose])
 	_check(Looks.clean({"hair": "pitka", "beard": 7, "skin": "zzz", "hat": null, "legs": "hame", "roska": 1}, false) == Looks.standard(false), "tuntemattomat arvot korvataan oletuksella")
 	_check(Looks.clean("rikki", true) == Looks.standard(true), "rikkinäinen ulkonäkö korvataan oletuksella")
 	# Kohta 78: jokainen näyttää erilaiselta, mutta tyypin tuntomerkit pysyvät
@@ -3165,7 +3193,7 @@ func _die(b: Node, who: Unit) -> void:
 ## Kohta 80: etsintäkuulutukset ja palkkiot
 func _test_board() -> void:
 	Engine.time_scale = 6.0
-	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"]]:
+	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"]]:
 		_check(Rules.genitive(pair[0]) == pair[1], "omanto %s" % Rules.genitive(pair[0]))
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
 	var story := Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["unit"].begins_with("boss_"))

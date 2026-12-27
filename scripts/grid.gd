@@ -170,7 +170,8 @@ func on_branch(f: Vector3i) -> bool:
 	return false
 
 
-## Lähin vapaa ruutu samassa kerroksessa (c itse, jos se on vapaa).
+## Lähin vapaa ruutu samassa kerroksessa (c itse, jos se on vapaa). Jos lähellä ei ole tilaa, haetaan koko kentästä,
+## joten varattua ruutua ei koskaan palauteta.
 func nearest_free(c: Vector3i) -> Vector3i:
 	var best := c
 	var best_distance := INF
@@ -181,6 +182,17 @@ func nearest_free(c: Vector3i) -> Vector3i:
 			if distance < best_distance and is_free(other):
 				best = other
 				best_distance = distance
+	if best_distance < INF:
+		return best
+	var spots: Array = floors.keys()
+	for x in size.x:
+		for y in size.y:
+			spots.append(Vector3i(x, y, 0))
+	for other: Vector3i in spots:
+		var distance := Vector3(other.x - c.x, other.y - c.y, (other.z - c.z) * 2).length()
+		if distance < best_distance and is_free(other):
+			best = other
+			best_distance = distance
 	return best
 
 
