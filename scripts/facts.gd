@@ -61,7 +61,7 @@ static func all() -> Array:
 		out.append(["Aseiden paikat", "Mukaan mahtuu yhden käden ase, kahden käden ase ja lähitaisteluase%s. Lähitaistelupaikalla on joko puukot tai yksi muu ase." % (
 				" sekä toinen yhden käden ase" if Campaign.effects().has("dual") else "")])
 	if "farmi" in met:
-		out.append(["Farmi", "Rakennettu huone auttaa koko loppuseikkailun ajan."])
+		out.append(["Farmi", "Farmille pääsee kaupungin itäpään tienviitalta. Rakennettu huone auttaa koko loppuseikkailun ajan."])
 	for id: String in Rules.section("bosses"):
 		if "boss_" + id in met:
 			out.append([Rules.section("bosses")[id]["name"], Rules.section("bosses")[id]["text"]])

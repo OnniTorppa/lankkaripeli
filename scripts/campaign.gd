@@ -579,11 +579,12 @@ static func can_sleep() -> bool:
 
 
 ## Yö saluunassa: täydet HP:t, uusi päivä ja uudet tehtävät.
-static func rest() -> bool:
-	if not can_sleep() or not pay(rest_price()):
+## home: oma sänky farmilla, ilmainen.
+static func rest(home := false) -> bool:
+	if not can_sleep() or (home and not has_room("bed")) or not pay(0 if home else rest_price()):
 		return false
 	state["slept"] = true
-	if not has_room("bed"):
+	if not home:
 		state["deeds"].erase("free_night")
 	_next_day()
 	state["hp"] = max_hp()
@@ -658,7 +659,7 @@ static func build(id: String) -> bool:
 
 
 static func rest_price() -> int:
-	return 0 if has_room("bed") or state["deeds"].has("free_night") else cost(Rules.section("campaign")["rest_price"])
+	return 0 if state["deeds"].has("free_night") else cost(Rules.section("campaign")["rest_price"])
 
 
 static func reroll_price() -> int:

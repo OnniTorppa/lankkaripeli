@@ -1632,9 +1632,16 @@ func _film(at: Vector3) -> void:
 	_rig.film(at)
 	_film_cell = Vector3i(floori(at.x), floori(at.z), roundi(at.y / Unit.cell_to_world(Vector3i(0, 0, 1)).y))
 	_hud.show_hint("Klikkaa: ohita")
-	var until := Time.get_ticks_msec() + int(float(Rules.section("last_shot")["seconds"]) * 1000.0)
-	while _filming and Time.get_ticks_msec() < until:
-		await get_tree().process_frame
+	# Oikea aika, mutta vikaraportin kirjoittaminen ei kuluta sitä.
+	var left := int(float(Rules.section("last_shot")["seconds"]) * 1000.0)
+	var seen := Time.get_ticks_msec()
+	var tree := get_tree()   # näkymä voi vaihtua kesken kuvan
+	while _filming and is_inside_tree() and (left > 0 or tree.paused):
+		await tree.process_frame
+		var now := Time.get_ticks_msec()
+		if not tree.paused:
+			left -= now - seen
+		seen = now
 	_stop_film()
 	_hud.show_hint("")
 

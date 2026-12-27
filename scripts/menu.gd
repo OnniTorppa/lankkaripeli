@@ -28,6 +28,7 @@ var _full: Button
 
 func _ready() -> void:
 	Campaign.active = false
+	Town.next = {}
 	Battle.mission = {}
 	Battle.map_kind = ""
 	Battle.map_seed = 0

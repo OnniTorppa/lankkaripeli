@@ -138,6 +138,25 @@ static func thing(kind: String) -> Dictionary:
 			for i in 8:
 				v[Vector3i(2 + i, 2, 2 + i)] = Color("c83a2a")
 				v[Vector3i(9 - i, 2, 2 + i)] = Color("c83a2a")
+		"signpost":   # tienviitta: kaksi nuolenmuotoista lautaa
+			_box(v, Vector3i(5, 0, 5), Vector3i(2, 24, 2), DARK)
+			for board: Array in [[16, 1], [11, -1]]:
+				for i in 12:
+					var tall := 4 if i < 9 else 4 - (i - 8)
+					var x := 5 + (i - 3) * int(board[1])
+					_box(v, Vector3i(x, board[0] + (4 - tall) / 2, 7), Vector3i(1, tall, 1), WOOD.lightened(0.12 if (i + board[0]) % 4 else 0.0))
+		"gate":   # hautausmaan portti: tolpat, orsi ja risti
+			for x: int in [-9, 19]:
+				_box(v, Vector3i(x, 0, 5), Vector3i(3, 27, 3), DARK)
+				_box(v, Vector3i(x - 1, 0, 4), Vector3i(5, 3, 5), STONE)
+			_box(v, Vector3i(-12, 25, 5), Vector3i(37, 3, 3), WOOD)
+			_box(v, Vector3i(-3, 20, 6), Vector3i(1, 5, 1), DARK)
+			_box(v, Vector3i(15, 20, 6), Vector3i(1, 5, 1), DARK)
+			_box(v, Vector3i(-5, 16, 6), Vector3i(23, 5, 1), WOOD.lightened(0.1))
+			_box(v, Vector3i(5, 28, 6), Vector3i(3, 11, 1), STONE)
+			_box(v, Vector3i(2, 33, 6), Vector3i(9, 3, 1), STONE)
+			for x: int in [-1, 6, 13]:   # luut kyltissä
+				_box(v, Vector3i(x, 18, 7), Vector3i(3, 1, 1), Color("e8e0c8"))
 		"wagon": _cart(v)
 		"cow":
 			var hide := Color("8a5a3a")
@@ -471,6 +490,41 @@ static func _bell_rope(v: Dictionary) -> void:
 	_box(v, Vector3i(0, 20, 5), Vector3i(6, 1, 2), WOOD.darkened(0.15))
 	_box(v, Vector3i(5, 5, 5), Vector3i(1, 16, 1), Color("d8c8a0"))
 	_box(v, Vector3i(4, 3, 4), Vector3i(3, 3, 3), Color("b83a2a"))
+
+
+## Palaneen rakennuksen jäänteet: hiiltyneet seinäntyngät, kaatuneet hirret ja tuhkaa. Suorakulmion kulma on nollassa.
+static func ruin(plot: Rect2i) -> Dictionary:
+	var v := {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(plot)
+	var coal: Array[Color] = [Color("1c1816"), Color("2a2320"), Color("38302a"), Color("4a3c30")]
+	var wide := plot.size * 12
+	for x in wide.x:
+		for z in wide.y:
+			if rng.randf() < 0.5 and absf(sin(x * 0.21) + cos(z * 0.17 + x * 0.06)) < 0.9:
+				v[Vector3i(x, 0, z)] = Color("5a5450") if rng.randf() < 0.4 else coal[rng.randi_range(1, 3)]
+	for side in 4:
+		var length := wide.x if side < 2 else wide.y
+		var tall := 6
+		for i in range(0, length, 3):
+			tall = clampi(tall + rng.randi_range(-4, 4), 1, 15)
+			if i < 3 or i > length - 6:
+				tall = rng.randi_range(14, 21)
+			for a in 3:
+				for deep in 3:
+					var at: Vector2i = [Vector2i(i + a, 4 + deep), Vector2i(i + a, wide.y - 7 + deep), Vector2i(4 + deep, i + a), Vector2i(wide.x - 7 + deep, i + a)][side]
+					if at.x < 4 or at.y < 4 or at.x > wide.x - 5 or at.y > wide.y - 5:
+						continue
+					for y in tall - (a + deep) % 2:
+						v[Vector3i(at.x, y, at.y)] = coal[mini(3, (i / 3 + y / 5) % 3 + int(y < 2))]
+	for beam in 5:
+		var from := Vector2(rng.randf_range(12, wide.x - 12), rng.randf_range(12, wide.y - 12))
+		var way := Vector2.RIGHT.rotated(rng.randf() * TAU)
+		for i in rng.randi_range(18, 34):
+			var at := Vector2i(from + way * i)
+			if at.x > 6 and at.y > 6 and at.x < wide.x - 8 and at.y < wide.y - 8:
+				_box(v, Vector3i(at.x, 1 + i / 9, at.y), Vector3i(2, 2, 2), coal[rng.randi_range(0, 2)])
+	return v
 
 
 static func _grave(v: Dictionary, rng: RandomNumberGenerator) -> void:

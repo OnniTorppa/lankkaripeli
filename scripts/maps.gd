@@ -109,13 +109,23 @@ static func home_town() -> Dictionary:
 		for x in [17, 18, 19]:
 			b.map["roads"][Vector2i(x, y)] = true
 	doors["map"] = Vector3i(28, 18, 0)
-	for at: Array in [["n", 14, 18], ["Z", 23, 12], ["Z", 13, 12], ["V", 22, 19], ["O", 22, 21], ["O", 22, 22], ["B", 2, 13], ["C", 14, 24], ["T", 34, 14], ["T", 1, 17]]:
+	for at: Array in [["n", 14, 18], ["Z", 23, 12], ["Z", 14, 12], ["V", 22, 19], ["O", 22, 21], ["O", 22, 22], ["B", 2, 13], ["C", 14, 24], ["T", 34, 11], ["T", 1, 17]]:
 		b.put(Vector2i(at[1], at[2]), at[0])
+	# Polku saluunan ja kaupan välistä hautausmaan portille, ja itäisen tien päässä tienviitta farmille.
+	for y in range(3, 13):
+		b.map["roads"][Vector2i(13, y)] = true
+	for x in range(8, 19):
+		if absi(x - 13) > 1:
+			b.put(Vector2i(x, 2), "f")
+	b.map["marks"] = [["gate", 13, 2], ["signpost", 33, 12], ["horse", 31, 17], ["stone", 9, 0], ["stone", 11, 0], ["stone", 15, 0], ["stone", 17, 0]]
+	doors["graveyard"] = Vector3i(13, 3, 0)
+	doors["farm"] = Vector3i(34, 14, 0)
 	b.scatter(12)
 	b.put(Vector2i(18, 15), "P")
 	b.map["name"] = "Pölylaakso"
 	b.map["doors"] = doors
-	b.map["buildings"] = {"saloon": Rect2i(3, 5, 9, 7), "store": Rect2i(15, 5, 7, 7), "doctor": Rect2i(25, 5, 7, 7), "guns": Rect2i(4, 19, 8, 6), "map": Rect2i(25, 19, 7, 6)}
+	b.map["buildings"] = {"saloon": Rect2i(3, 5, 9, 7), "store": Rect2i(15, 5, 7, 7), "doctor": Rect2i(25, 5, 7, 7), "guns": Rect2i(4, 19, 8, 6), "map": Rect2i(25, 19, 7, 6),
+			"graveyard": Rect2i(12, 2, 3, 1), "farm": Rect2i(33, 12, 1, 1)}
 	return b.map
 
 
@@ -144,6 +154,58 @@ static func farm() -> Dictionary:
 	b.map["name"] = "Kotifarmi"
 	b.map["objective"] = "prologue"
 	b.map["target"] = Vector3i(28, 6, 0)
+	return b.map
+
+
+## Kotifarmin huoneiden paikat: suorakulmio, oven suunta, sisustus ja puun sävy.
+const ROOMS := {
+	"house": [Rect2i(4, 9, 8, 7), Vector2i.RIGHT, "house", 2],
+	"stable": [Rect2i(14, 21, 9, 6), Vector2i.UP, "barn", 1],
+	"clinic": [Rect2i(15, 3, 7, 5), Vector2i.DOWN, "doctor", 3],
+	"forge": [Rect2i(25, 3, 6, 5), Vector2i.DOWN, "mine", 4],
+	"bed": [Rect2i(25, 21, 5, 5), Vector2i.UP, "camp", 0],
+}
+
+
+## Oma farmi prologin jälkeen: rakennetut huoneet seisovat, muista on jäljellä hiiltynyt raunio.
+static func home_farm(built: Array) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var b := Builder.new(rng, "preeria", Vector2i(40, 30))
+	var doors := {"town": Vector3i(35, 16, 0)}
+	var plots := {"town": Rect2i(33, 14, 1, 1)}
+	b.map["ruins"] = []
+	b.map["marks"] = [["signpost", 33, 14]]
+	for id: String in ROOMS:
+		var plot: Rect2i = ROOMS[id][0]
+		var front: Vector2i = ROOMS[id][1]
+		var porch := id == "house"
+		var middle := plot.position + plot.size / 2
+		var door := Vector2i(plot.end.x if front.x > 0 else middle.x, middle.y if front.x else (plot.end.y if front.y > 0 else plot.position.y - 1)) + (front if porch else Vector2i.ZERO)
+		doors[id] = Vector3i(door.x, door.y, 0)
+		plots[id] = plot
+		if id in built:
+			rng.seed = hash(id)
+			b.house(plot, front, {"role": ROOMS[id][2], "tone": ROOMS[id][3], "porch": porch, "crates": false})
+		else:
+			b.map["ruins"].append(plot)
+	if "stable" in built:
+		b.map["marks"].append(["horse", 24, 19])
+	for y in b.size.y:
+		for x in [34, 35]:
+			b.map["roads"][Vector2i(x, y)] = true
+	for x in range(13, 34):
+		for y in [15, 16]:
+			b.map["roads"][Vector2i(x, y)] = true
+	for at: Array in [["Z", 24, 13], ["n", 22, 12], ["O", 12, 24], ["O", 12, 25], ["V", 30, 12], ["T", 2, 4], ["T", 8, 3], ["T", 2, 24], ["T", 7, 26], ["T", 37, 4], ["J", 37, 22], ["T", 11, 5]]:
+		b.put(Vector2i(at[1], at[2]), at[0])
+	for y in range(3, 27):
+		if y % 9 < 6:
+			b.drop(Vector2i(32, y), "f")
+	b.put(Vector2i(31, 16), "P")
+	b.map["name"] = "Kotifarmi"
+	b.map["doors"] = doors
+	b.map["buildings"] = plots
 	return b.map
 
 

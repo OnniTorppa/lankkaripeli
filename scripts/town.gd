@@ -29,7 +29,10 @@ const Notebook := preload("res://scripts/notebook.gd")
 const Sundial := preload("res://scripts/sundial.gd")
 
 const TREES := Notebook.TREES
-const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Etsintäkuulutukset"}
+const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Etsintäkuulutukset", "farm": "Farmille", "graveyard": "Hautausmaa"}
+const ROADS: Array[String] = ["farm", "graveyard", "town"]   # näihin siirrytään kävelemällä perille
+
+static var next: Dictionary = {}   # mihin seuraava kaupunkinäkymä avautuu: {"place": "farm", "door": "bed"}
 
 var _grid := Grid.new()
 var _map: Dictionary
@@ -41,6 +44,9 @@ var _status := Ui.label("", 24)
 var _message := Ui.label("", 22, Ui.GOLD)
 var _prompt := Ui.label("", 24)  # paikka, jonka ovella ollaan
 var _near := ""
+var _places: Dictionary = PLACES
+var _at_farm := false
+var _armed := false              # tien päästä siirrytään vasta, kun siitä on ensin käyty kauempana
 var _tags: Dictionary = {}       # paikka -> nimi rakennuksen yläpuolella
 var _boxes: Dictionary = {}      # paikka -> rakennuksen tila, johon hiiri osuu
 var _hovered := ""
@@ -81,10 +87,22 @@ static func _build(parent: Node3D, map: Dictionary, grid: Grid, hour: float) -> 
 	var scenery := Scenery.new()
 	parent.add_child(scenery)
 	scenery.setup(grid.size, hour, map)
-	var horse := Voxels.build(VoxelProps.thing("horse"))
-	parent.add_child(horse)
-	horse.position = Unit.cell_to_world(Vector3i(31, 17, 0))
-	horse.rotation.y = deg_to_rad(100)
+	for mark: Array in map.get("marks", []):
+		var c := Vector3i(mark[1], mark[2], 0)
+		var node := Voxels.build(Voxels.gravestone(2 + mark[1] % 5) if mark[0] == "stone" else VoxelProps.thing(mark[0]))
+		parent.add_child(node)
+		node.position = Unit.cell_to_world(c)
+		if mark[0] == "horse":
+			node.rotation.y = deg_to_rad(100)
+		for side in ([-1, 1] if mark[0] == "gate" else [0]):
+			grid.blocked[c + Vector3i(side, 0, 0)] = "Este"
+	for plot: Rect2i in map.get("ruins", []):
+		var ruin := Voxels.build(VoxelProps.ruin(plot), Voxels.SIZE, Vector3.ZERO)
+		parent.add_child(ruin)
+		ruin.position = Vector3(plot.position.x, 0, plot.position.y)
+		for x in range(plot.position.x, plot.end.x):
+			for y in range(plot.position.y, plot.end.y):
+				grid.blocked[Vector3i(x, y, 0)] = "Raunio"
 
 
 func _ready() -> void:
@@ -93,8 +111,17 @@ func _ready() -> void:
 	sounds.loop("music")
 	_sounds = sounds
 	Battle.mission = {}
-	_map = Maps.home_town()
+	_at_farm = next.get("place", "") == "farm"
+	_map = Maps.home_farm(Campaign.state["farm"]) if _at_farm else Maps.home_town()
 	var start: Vector3i = Maps.fill(_map, _grid)[0][1]
+	start = _map["doors"].get(next.get("door", ""), start)
+	next = {}
+	if _at_farm:
+		Campaign.meet("farmi")
+		Campaign.save()
+		_places = {"town": "Pölylaakso"}
+		for id: String in Maps.ROOMS:
+			_places[id] = Rules.section("farm")[id]["name"]
 	var hour := 10.0 + Campaign.number("day") * 3 % 9
 	_build(self, _map, _grid, hour)
 	_dress(start)
@@ -106,14 +133,16 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_root)
-	for id: String in PLACES:
-		var tag := Ui.label(PLACES[id], 26)
+	for id: String in _places:
+		var tag := Ui.label(_places[id], 26)
 		tag.add_theme_constant_override("outline_size", 9)
 		tag.modulate.a = 0.0
 		_root.add_child(tag)
 		_tags[id] = tag
 		_boxes[id] = Board.SPOT if id == "board" else _box_of(_map["buildings"][id])
-	_stroll.setup(_grid, _boxes.keys().filter(func(id: String) -> bool: return id != "board").map(func(id: String) -> AABB: return _boxes[id]))
+		if id in ROADS:
+			_boxes[id].size.y = 2.4
+	_stroll.setup(_grid, _boxes.keys().filter(func(id: String) -> bool: return id != "board" and not id in ROADS and not _map["buildings"][id] in _map.get("ruins", [])).map(func(id: String) -> AABB: return _boxes[id]))
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 110)
 	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -138,7 +167,7 @@ func _ready() -> void:
 	_icon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
 	_icon.pressed.connect(open.bind("book"))
 	var deeds: Dictionary = Campaign.state.get("deeds", {})
-	if deeds.has("friend"):
+	if deeds.has("friend") and not _at_farm:
 		var friend := Unit.new()
 		_grid.blocked[Vector3i(20, 16, 0)] = "Ystävä"
 		friend.setup("civilian", Vector3i(20, 16, 0), Voxels.person(Looks.marked("civilian", Looks.known(deeds["friend"]))), Ui.PAPER)
@@ -189,7 +218,9 @@ func _process(delta: float) -> void:
 	_intro = maxf(0.0, _intro - minf(delta, 0.05))   # latauksen pitkä ruutu ei syö nimiä
 	_stroll.frozen = _panel != null
 	_near = "" if _panel != null or _going != "" else _door_near()
-	_prompt.text = "" if _near == "" else "%s   F: avaa" % PLACES[_near]
+	if _panel == null and _at_road_end():
+		return
+	_prompt.text = "" if _near == "" else "%s%s" % [_places[_near], "" if _near in ROADS else "   F: avaa"]
 	var over := "" if _panel != null or get_viewport().gui_get_hovered_control() != null else _place_at(_mouse)
 	if over != _hovered:
 		_hovered = over
@@ -252,11 +283,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		open(_near)
 
 
+## Tien pää vie perille, kun hahmo kävelee siihen. Palauttaa true, jos näkymä vaihtuu.
+func _at_road_end() -> bool:
+	var away := INF
+	var where := ""
+	for id in ROADS:
+		if _places.has(id):
+			var far: float = _player.position.distance_to(Unit.cell_to_world(_map["doors"][id]))
+			if far < away:
+				away = far
+				where = id
+	if away > 1.6:
+		_armed = true
+	elif _armed and away < 0.75:
+		_armed = false
+		open(where)
+		return true
+	return false
+
+
 ## Paikka, jonka oven vieressä hahmo on.
 func _door_near() -> String:
 	var best := ""
 	var nearest := 1.7
-	for id: String in PLACES:
+	for id: String in _places:
 		var away: float = _player.position.distance_to(Unit.cell_to_world(_map["doors"][id]))
 		if away < nearest:
 			nearest = away
@@ -296,13 +346,13 @@ func _news(said := "") -> void:
 
 func _refresh() -> void:
 	var s := Campaign.state
-	if Campaign.wanted().size() != _sheets:
+	if not _at_farm and Campaign.wanted().size() != _sheets:
 		_sheets = Campaign.wanted().size()
 		if _board != null:
 			_board.queue_free()
 		_board = Board.add_to(self, _sheets)
-	_status.text = "Pölylaakso, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d" % [
-		Campaign.number("day"), "   Ironman" if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
+	_status.text = "%s, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d" % [
+		"Kotifarmi" if _at_farm else "Pölylaakso", Campaign.number("day"), "   Ironman" if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages")]
 	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0
 	for pal: Dictionary in s["pals"]:
@@ -334,7 +384,8 @@ func _arrive() -> void:
 
 
 func _face_door(id: String) -> void:
-	_player.face(_player.cell + (Vector3i(0, 1, 0) if id in ["map", "guns"] else Vector3i(0, -1, 0)))
+	var way: Vector3 = _boxes[id].get_center() - Unit.cell_to_world(_map["doors"][id])
+	_player.face(_player.cell + (Vector3i(int(signf(way.x)), 0, 0) if id == "house" else Vector3i(0, int(signf(way.z)), 0)))
 
 
 # --- Paikkojen näkymät ---
@@ -381,14 +432,21 @@ func open(id: String) -> void:
 		"book", "perks", "arms", "craft", "person": _book("" if id == "book" else id)
 		"guns": _gun_shelf()
 		"smith": _smith()
-		"farm": _farm()
+		"farm":
+			Campaign.save()
+			_travel_to({"place": "farm", "door": "town"})
+		"town":
+			Campaign.save()
+			_travel_to({"door": "farm"})
+		"graveyard":
+			Campaign.save()
+			get_tree().change_scene_to_file("res://graveyard.tscn")
+		"bed", "forge", "stable", "clinic", "house": _room(id)
 
 
 func _from_book(what: String) -> void:
 	match what:
 		"wardrobe": _wardrobe()
-		"farm": open("farm")
-		"graveyard": get_tree().change_scene_to_file("res://graveyard.tscn")
 		"quit": to_menu()
 
 
@@ -518,7 +576,7 @@ func _saloon() -> void:
 	var price := Campaign.rest_price()
 	if deeds.has("barman"):
 		box.add_child(Ui.label("Baarimikko %s: \"%s\"" % [deeds["barman"], "Sinä pelastit minut. Tämä yö on ilmainen!" if deeds.has("free_night") else "Tervetuloa takaisin, ystävä."], 19, Ui.PAPER, 660))
-	box.add_child(Ui.offer("Oma sänky farmilla" if Campaign.has_room("bed") else "Huone yöksi", "Täydet HP:t. Päivä vaihtuu.",
+	box.add_child(Ui.offer("Huone yöksi", "Täydet HP:t. Päivä vaihtuu.",
 			Ui.button("Et ole väsynyt" if not Campaign.can_sleep() else "%d $" % price if price > 0 else "Ilmainen", _do.bind("saloon", _rest, "Nukuit hyvin"), Campaign.can_sleep() and Campaign.number("money") >= price)))
 	box.add_child(Ui.offer("Heinissä tallissa", "Parantaa HP:ta. Päivä vaihtuu.",
 			Ui.button("Ilmainen" if Campaign.can_sleep() else "Et ole väsynyt", _do.bind("saloon", _sleep_rough, "Heräsit heinä suussa"), Campaign.can_sleep())))
@@ -527,8 +585,8 @@ func _saloon() -> void:
 	box.add_child(Ui.button("Takaisin", close))
 
 
-func _rest() -> bool:
-	if not Campaign.rest():
+func _rest(home := false) -> bool:
+	if not Campaign.rest(home):
 		return false
 	Pals.rest()
 	Campaign.save()
@@ -747,17 +805,32 @@ func _smith_row(list: Control, where: Array) -> void:
 		list.add_child(Ui.row(row, 8))
 
 
-## Palanut farmi rakennetaan uudelleen huone kerrallaan.
-func _farm() -> void:
-	Campaign.meet("farmi")
-	var box := _begin("Kotifarmi", 820)
+## Farmin huone: raunion voi rakentaa uudelleen, ja omassa sängyssä voi nukkua.
+func _room(id: String) -> void:
+	var room: Dictionary = Rules.section("farm")[id]
+	var done := Campaign.has_room(id)
+	var box := _begin(room["name"], 640)
 	box.add_child(_money())
-	box.add_child(Ui.label("Rosvot polttivat farmin. Voit rakentaa sen uudelleen.", 18, Ui.FADED.lightened(0.25)))
-	for id: String in Rules.section("farm"):
-		var room: Dictionary = Rules.section("farm")[id]
-		var done := Campaign.has_room(id)
-		box.add_child(Ui.offer(room["name"], room["text"], Ui.button("Rakennettu" if done else "%d $" % int(room["price"]), _do.bind("farm", Campaign.build.bind(id), "Valmistui: %s" % room["name"]), not done and Campaign.number("money") >= int(room["price"]))))
+	box.add_child(Ui.label(room["text"], 20, Ui.PAPER, 580))
+	if not done:
+		box.add_child(Ui.button("Rakenna uudelleen, %d $" % int(room["price"]), _build_room.bind(id), Campaign.number("money") >= int(room["price"])))
+	elif id == "bed":
+		box.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
+		box.add_child(Ui.button("Nuku" if Campaign.can_sleep() else "Et ole väsynyt", _do.bind("bed", _rest.bind(true), "Nukuit hyvin"), Campaign.can_sleep()))
 	box.add_child(Ui.button("Takaisin", close))
+
+
+func _build_room(id: String) -> void:
+	if Campaign.build(id):
+		_sounds.play("cash", _player.position)
+		Campaign.tell("Valmistui: %s" % Rules.section("farm")[id]["name"].to_lower())
+		_travel_to({"place": "farm", "door": id})
+
+
+## Kaupungin ja farmin välillä. door: paikka, jonka edestä kävely alkaa.
+func _travel_to(where: Dictionary) -> void:
+	next = where
+	get_tree().change_scene_to_file("res://town.tscn")
 
 
 ## Nimet ilman toistoa. Monitasoisen perkin tasot näkyvät numerona, tuntemattomat ohitetaan.

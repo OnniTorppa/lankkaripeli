@@ -33,6 +33,11 @@ func count(kind: String, id: String, index := -1) -> int:
 	return 0 if at < 0 else int(lines[at]["count"])
 
 
+## Kaikki kärryn puukot, myös hyllyn parannellut.
+func _knives() -> int:
+	return lines.reduce(func(sum: int, line: Dictionary) -> int: return sum + (int(line["count"]) if line["kind"] != "item" and line["kind"] != "gear" and Rules.base(line["id"]) == "knife" else 0), 0)
+
+
 ## Miksi tavaraa ei voi lisätä, "" = voi.
 func why_not(kind: String, id: String, index := -1) -> String:
 	var had := count(kind, id, index)
@@ -47,12 +52,11 @@ func why_not(kind: String, id: String, index := -1) -> String:
 				return "Sinulla on"
 			if had > 0:
 				return "Kärryssä"
-		"knife":
-			if Campaign.owned("knife") + had >= Campaign.max_of("knife"):
-				return "Täynnä"
 		_:
-			if had > 0:
+			if had > 0 and kind != "knife":
 				return "Kärryssä"
+			if Rules.base(id) == "knife" and Campaign.owned("knife") + _knives() >= Campaign.max_of("knife"):
+				return "Täynnä"
 	return "" if left() >= price_of({"kind": kind, "id": id}) else "Ei rahaa"
 
 

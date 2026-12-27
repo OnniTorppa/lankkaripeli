@@ -157,7 +157,7 @@ func _say(text: String) -> void:
 		_toast = Ui.label("", 22, Ui.GOLD)
 		_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_root.add_child(_toast)
-		_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 130)
+		_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 200)
 		_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_toast.text = text

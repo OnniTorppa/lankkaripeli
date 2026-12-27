@@ -201,5 +201,5 @@ static func _print() -> Array:
 			if Poster.STAR[r][i] == "#":
 				top.bar(24 + i * 4, 44 - r * 4, 4, 4, Color("c8962e").darkened(0.06 * float((i + r) % 3)), 3)
 	var ink: RefCounted = paper.copy()
-	ink.stamp(Vector2(110, 40), 2, Color(0, 0, 0, 0), "HYVÄKSYTTY")
+	ink.stamp(Vector2(52, 27), 1, Color("ecd8a8"), "HYVÄKSYTTY")   # tähden päälle, jotta allekirjoitus jää näkyviin
 	return [paper.mesh(), top.mesh(true), ink.mesh(true)]

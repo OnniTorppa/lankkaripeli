@@ -662,7 +662,6 @@ func _stand_in_town(town: Node, id: String) -> void:
 	town._stroll.distance = 16.0
 
 
-## Kohta 84: vapaa kävely ja kamera.
 ## Muistikirja: Tab avaa ja sulkee, viimeisin sivu muistetaan ja tiedot tulevat vasta kohdattaessa.
 func _test_notebook(town: Node) -> void:
 	var tab := func() -> void:
@@ -709,6 +708,7 @@ func _test_notebook(town: Node) -> void:
 	await _wait(0.2)
 
 
+## Kohta 84: vapaa kävely ja kamera.
 func _test_stroll(town: Node) -> void:
 	var st: Node3D = town._stroll
 	_stand_in_town(town, "store")
@@ -738,6 +738,17 @@ func _test_stroll(town: Node) -> void:
 	key.pressed = true
 	town._unhandled_input(key)
 	_check(town._panel != null, "F avaa paikan")
+	key.physical_keycode = KEY_E
+	town.close()
+	await _wait(0.2)
+	var began: float = st.yaw
+	st._unhandled_input(key)
+	await process_frame
+	st._unhandled_input(key)
+	await _wait(1.0)
+	_check(absf(angle_difference(st.yaw, began + PI / 2.0)) < 0.01, "kaksi nopeaa E:tä kääntää 90 astetta")
+	st.yaw = began
+	town.open("doctor")
 	var yaw: float = st.yaw
 	await _wait(0.2)
 	key.physical_keycode = KEY_Q
@@ -816,7 +827,15 @@ func _test_cart(town: Node) -> void:
 	await _shot("34f_asekarry")
 	var stash: int = s["stash"].size()
 	_check(guns.pay() and s["guns"]["guns"] == ["revolver"] and s["stash"].size() == stash + 2, "hyllystä lähtivät oikeat aseet")
+	# Hyllyn parannellut puukot lasketaan samaan rajaan
+	s["knives"] = [Campaign.new_knife()]
+	s["guns"]["blades"] = ["knife~1", "knife~2", "knife~1"]
+	for i in 3:
+		guns.add("blades", s["guns"]["blades"][i], i)
+	guns.add("knife", "knife")
+	_check(guns._knives() + 1 == Campaign.max_of("knife") and guns.why_not("knife", "knife") == "Täynnä" and guns.pay() and s["knives"].size() == Campaign.max_of("knife"), "puukkoja mahtuu kärryyn vain rajaan asti: %d" % s["knives"].size())
 	# Vanhentunut kärry ei osta mitään
+	s["knives"] = [Campaign.new_knife()]
 	guns.add("guns", "revolver", 0)
 	guns.add("knife", "knife")
 	s["guns"]["guns"] = []
@@ -5277,6 +5296,80 @@ func _test_daily() -> void:
 	_check(cells == JSON.stringify(current_scene.enemies.map(func(e: Unit) -> Array: return [str(e.cell), e.unit_id, e.max_hp, e.weapons, e.perks])), "uudelleen yrittäessä viholliset ovat samat")
 
 
+## Kohta 89: farmi ja hautausmaa ovat paikkoja, joihin kävellään.
+func _test_farm() -> void:
+	var s := Campaign.state
+	var ready := func(farm: bool) -> bool: return current_scene != null and current_scene.get("_at_farm") == farm and current_scene.is_node_ready()
+	var town: Node = current_scene
+	for id: String in town._map["doors"]:
+		_check(town._grid.is_free(town._map["doors"][id]) and not Grid.path_to(town._grid.flood(Vector3i(18, 15, 0), INF, true), town._map["doors"][id]).is_empty(), "kaupungissa pääsee ovelle: %s" % id)
+	town._player.cell = Vector3i(29, 14, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	town._stroll.distance = 16.0
+	await _wait(0.5)
+	await _shot("141a_tienviitta")
+	town._player.cell = Vector3i(13, 9, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	await _wait(0.8)
+	await _shot("141b_portti")
+	# Hautausmaalle ja takaisin portille
+	town.go_to("graveyard")
+	await _until(func() -> bool: return current_scene != null and current_scene.has_method("open_grave"))
+	_check(current_scene.has_method("open_grave"), "portista pääsee hautausmaalle")
+	await _wait(0.3)
+	current_scene._leave()
+	await _until(ready.bind(false))
+	town = current_scene
+	await _wait(0.4)
+	_check(town._player.cell == town._map["doors"]["graveyard"] and town._panel == null, "hautausmaalta palataan portille")
+	# Farmille kävelemällä
+	town.go_to("farm")
+	await _until(ready.bind(true))
+	town = current_scene
+	await _wait(0.6)
+	_check(town._at_farm and town._player.cell == town._map["doors"]["town"] and "farmi" in s["known"], "tienviitalta pääsee farmille")
+	for id: String in town._map["doors"]:
+		_check(town._grid.is_free(town._map["doors"][id]) and (id == "town" or not Grid.path_to(town._grid.flood(town._player.cell, INF, true), town._map["doors"][id]).is_empty()), "farmilla pääsee ovelle: %s" % id)
+	town._player.cell = Vector3i(20, 15, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	town._stroll.distance = 26.0
+	await _wait(0.5)
+	await _shot("141c_rauniot")
+	# Rakentaminen huoneen kohdalla
+	var day: int = Campaign.number("day")
+	s["money"] = 5200
+	for id: String in Rules.section("farm"):
+		current_scene.go_to(id)
+		await _until(func() -> bool: return current_scene._panel != null)
+		if id == "bed":
+			await _wait(0.2)
+			await _shot("141d_sanky")
+		_check(current_scene._panel != null, "huoneen ikkuna aukeaa: %s" % id)
+		var old := current_scene.get_instance_id()
+		current_scene._build_room(id)
+		await _until(func() -> bool: return current_scene != null and current_scene.get_instance_id() != old and current_scene.is_node_ready())
+		await _wait(0.3)
+		_check(Campaign.has_room(id) and current_scene._at_farm and current_scene._player.cell == current_scene._map["doors"][id] and not current_scene._map["buildings"][id] in current_scene._map["ruins"], "huone nousee paikalleen: %s" % id)
+	_check(s["money"] == 0 and Campaign.number("day") == day, "käynti farmilla ei vie päivää, rahaa %d" % s["money"])
+	town = current_scene
+	town._player.cell = Vector3i(20, 15, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	town._stroll.distance = 26.0
+	await _wait(0.8)
+	await _shot("141e_rakennettu")
+	s["hp"] = 20
+	s.erase("slept")
+	town.open("bed")
+	town._do("bed", town._rest.bind(true), "Nukuit hyvin")
+	_check(s["hp"] == Campaign.max_hp() and s["money"] == 0 and Campaign.number("day") == day + 1 and not Campaign.rest(true), "omassa sängyssä nukkuu ilmaiseksi kerran")
+	town.close()
+	s["money"] = 5000
+	town.go_to("town")
+	await _until(ready.bind(false))
+	await _wait(0.4)
+	_check(not current_scene._at_farm and current_scene._player.cell == current_scene._map["doors"]["farm"], "farmilta palataan tienviitalle")
+
+
 func _test_home() -> void:
 	_test_paths()
 	Engine.time_scale = 4.0
@@ -5286,7 +5379,7 @@ func _test_home() -> void:
 	s["money"] = 5200
 	for id: String in Rules.section("farm"):
 		_check(Campaign.build(id) and not Campaign.build(id), "rakennus kerran: %s" % id)
-	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 0 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 5200 $")
+	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 40 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 5200 $")
 
 	# Teot
 	s["farm"] = []
@@ -5314,9 +5407,8 @@ func _test_home() -> void:
 	change_scene_to_file("res://town.tscn")
 	await _wait(1.0)
 	await _shot("140_ystava")
-	current_scene.open("farm")
-	await _wait(0.2)
-	await _shot("141_farmi")
+	await _test_farm()
+	s = Campaign.state
 	s["farm"] = ["bed", "house"]
 	current_scene.open("saloon")
 	await _wait(0.2)
@@ -5347,6 +5439,16 @@ func _test_home() -> void:
 	b._blame(b.player, "revolver")
 	b._hurt(last, 9999)
 	_check(b.state == b.State.OVER and b._filming and Engine.time_scale < 2.0, "viimeinen tappo näytetään hidastettuna")
+	# Vikaraportti kesken hidastuksen: kirjoittaminen kestää kauemmin kuin kuva
+	var slow := Engine.time_scale
+	var tool: Node = root.get_node("BugReport")
+	tool.open()
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - began < int(float(Rules.section("last_shot")["seconds"]) * 1000.0) + 500:
+		await process_frame
+	_check(b._filming and Engine.time_scale == 0.0, "raportti pysäyttää myös viimeisen laukauksen kuvan")
+	tool.close()
+	_check(b._filming and is_equal_approx(Engine.time_scale, slow), "hidastus jatkuu raportin jälkeen")
 	await create_timer(0.7, true, false, true).timeout
 	await _shot("144_viimeinen")
 	var click := InputEventMouseButton.new()

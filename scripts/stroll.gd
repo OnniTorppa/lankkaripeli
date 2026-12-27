@@ -22,6 +22,8 @@ var distance := 20.0
 var _grid: Grid
 var _path: Array[Vector3] = []
 var _turning := false
+var _turn_to: Tween              # Q ja E: kesken oleva käännös
+var _goal := 0.0                 # ja kulma, johon se päättyy
 var _ghosts: Array = []              # {box, nodes, material, alpha}
 
 
@@ -142,6 +144,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif frozen:
 		return
 	elif event is InputEventMouseMotion and _turning:
+		if _turn_to != null:
+			_turn_to.kill()   # hiiri voittaa kesken olevan käännöksen
 		yaw -= event.relative.x * 0.006
 		pitch = clampf(pitch + event.relative.y * 0.005, deg_to_rad(15.0), deg_to_rad(70.0))
 	elif event is InputEventMouseButton and event.pressed:
@@ -154,8 +158,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E: _turn(PI / 4.0)
 
 
+## Nopeat painallukset lasketaan yhteen.
 func _turn(by: float) -> void:
-	create_tween().set_trans(Tween.TRANS_SINE).tween_property(self, "yaw", yaw + by, 0.25)
+	var going := _turn_to != null and _turn_to.is_running()
+	_goal = (_goal if going else yaw) + by
+	if going:
+		_turn_to.kill()
+	_turn_to = create_tween().set_trans(Tween.TRANS_SINE)
+	_turn_to.tween_property(self, "yaw", _goal, 0.25)
 
 
 ## Kamera ei jää rakennuksen sisään: se siirtyy taakse seinän ulkopuolelle.

@@ -248,6 +248,7 @@ func start_memory(number: int) -> void:
 
 
 func _leave() -> void:
+	Town.next = {"door": "graveyard"}
 	get_tree().change_scene_to_file("res://town.tscn" if Campaign.active else "res://main.tscn")
 
 

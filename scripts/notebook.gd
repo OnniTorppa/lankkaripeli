@@ -3,7 +3,7 @@ extends Control
 
 signal closed
 signal acted(said: String)
-signal asked(what: String)       # "wardrobe", "farm", "graveyard" tai "quit"
+signal asked(what: String)       # "wardrobe" tai "quit"
 
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
@@ -340,9 +340,7 @@ func _last() -> void:
 	left.add_child(Ui.row([Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch.bind(true))]))
 	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
 	left.add_child(Ui.row([_full]))
-	var right := _column(1, "Matkaan")
-	right.add_child(Ui.row([Ui.button("Farmi", asked.emit.bind("farm"))]))
-	right.add_child(Ui.row([Ui.button("Hautausmaa", asked.emit.bind("graveyard"))]))
+	var right := _column(1, "Seikkailu")
 	right.add_child(Ui.row([Ui.button("Tallenna ja lopeta", asked.emit.bind("quit"))]))
 
 

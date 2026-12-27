@@ -37,6 +37,8 @@ var _grave: bool
 var _free: bool
 var _rows := 5
 var _picture: Image
+var _marks: PackedInt32Array     # pisteen viimeksi värittäneen oksan numero
+var _limbs := 0
 var _texture: ImageTexture
 var _paths: Dictionary = {}      # perkki -> oksan pisteet
 var _thick: Dictionary = {}      # perkki -> oksan paksuus sen kohdalla
@@ -130,6 +132,7 @@ func _draw() -> void:
 func _grow() -> void:
 	var size_in_dots := (custom_minimum_size / DOT).ceil()
 	_picture = Image.create(int(size_in_dots.x), int(size_in_dots.y), false, Image.FORMAT_RGBA8)
+	_marks.resize(_picture.get_width() * _picture.get_height())
 	var kind: Dictionary = KINDS[_tree]
 	var ids := _ids()
 	ids.sort_custom(func(a: String, b: String) -> bool: return Rules.section("perks")[a]["at"][1] < Rules.section("perks")[b]["at"][1])
@@ -199,8 +202,14 @@ func _path(a: Vector2, b: Vector2) -> Array:
 
 
 ## hot: opittu oksa kuolleessa puussa hehkuu hiilloksena.
+## Oksa käydään läpi kärjestä tyveen ja jokainen piste väritetään vain kerran, muuten paksu runko pysäyttäisi pelin.
 func _limb(path: Array, from: float, to: float, kind: Dictionary, hot: bool) -> void:
-	for i in path.size():
+	var bark: Array = kind["bark"].map(func(code: String) -> Color: return Color(code))
+	var ember: Array = kind["leaf"].map(func(code: String) -> Color: return Color(code))
+	var wide := _picture.get_width()
+	var high := _picture.get_height()
+	_limbs += 1
+	for i in range(path.size() - 1, -1, -1):
 		var p: Vector2 = path[i]
 		var r := lerpf(from, to, float(i) / maxi(1, path.size() - 1))
 		var reach := ceili(r)
@@ -208,13 +217,17 @@ func _limb(path: Array, from: float, to: float, kind: Dictionary, hot: bool) -> 
 		var lit := way.normalized().orthogonal()      # valo tulee ylhäältä vasemmalta
 		if lit.dot(Vector2(-0.6, -0.8)) < 0.0:
 			lit = -lit
-		for dx in range(-reach, reach + 1):
-			for dy in range(-reach, reach + 1):
+		var middle := Vector2i(roundi(p.x), roundi(p.y))
+		for x in range(maxi(0, middle.x - reach), mini(wide, middle.x + reach + 1)):
+			for y in range(maxi(0, middle.y - reach), mini(high, middle.y + reach + 1)):
+				if _marks[y * wide + x] == _limbs:
+					continue
+				var dx := x - middle.x
+				var dy := y - middle.y
 				var far := Vector2(dx, dy).length()
 				if far > r:
 					continue
-				var x := roundi(p.x) + dx
-				var y := roundi(p.y) + dy
+				_marks[y * wide + x] = _limbs
 				var shade := 1
 				var side := lit.dot(Vector2(dx, dy))
 				if side > r * 0.35:
@@ -223,10 +236,10 @@ func _limb(path: Array, from: float, to: float, kind: Dictionary, hot: bool) -> 
 					shade = 2
 				if _noise(x, y / 4) % 5 == 0:
 					shade = mini(2, shade + 1)
-				var color := Color(kind["bark"][shade])
+				var color: Color = bark[shade]
 				if hot and far < r * 0.75 and _noise(x, y) % 4 > 0:
-					color = Color(kind["leaf"][_noise(x + 3, y / 2) % 3])
-				_dot(x, y, color)
+					color = ember[_noise(x + 3, y / 2) % 3]
+				_picture.set_pixel(x, y, color)
 
 
 ## Paljaita sivuoksia jokaisen haaran ympärille.
