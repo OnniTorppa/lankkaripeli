@@ -34,7 +34,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		return _from_file(TEST_PATH, "Testikenttä")
 	if kind == "farm":
 		return farm()
-	for attempt in 60:
+	for attempt in 120:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(Vector3i(map_seed, attempt, KINDS.find(kind)))
 		var biome: String = options.get("biome", "")
@@ -42,6 +42,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 			biome = Biomes.ALL.keys()[rng.randi_range(0, Biomes.ALL.size() - 1)]
 		var cars := 4 if int(options.get("difficulty", 1)) <= 3 else 5
 		var builder := Builder.new(rng, biome, Vector2i(cars * 13 + 5, 17) if kind == "train" else SIZE)
+		builder.crowded = attempt >= 4
 		builder.map["objective"] = options.get("objective", "kill")
 		if BOSS_KINDS.has(kind):
 			builder.map["boss_unit"] = "boss_" + BOSS_KINDS[kind]
@@ -415,6 +416,7 @@ class Builder:
 	var biome: Dictionary
 	var reserved: Dictionary = {}      # näihin ei sijoiteta ketään
 	var boss_at := Vector3i(-1, -1, 0)
+	var crowded := false   # tila ei riittänyt: vain kolmen hengen tiiviitä ryhmiä
 
 	func _init(source: RandomNumberGenerator, biome_id: String, map_size := SIZE) -> void:
 		rng = source
@@ -1202,7 +1204,8 @@ class Builder:
 		_shuffle(high)
 		# 2-3 hengen ryhmät. Pomo ja tarkka-ampujat ovat listan alussa, joten he johtavat ryhmiä.
 		var others: Array[Vector3i] = []
-		var count := ceili(ids.size() / 3.0) if rng.randf() < 0.5 else maxi(1, ids.size() / 2)
+		var count := ceili(ids.size() / 3.0) if rng.randf() < 0.5 or crowded else maxi(1, ids.size() / 2)
+		var spread := 2 if crowded else 3
 		for g in count:
 			var id: String = ids[g]
 			var pool: Array = high if (id in ["sniper", "gang_tex"] or rng.randf() < 0.25) and not high.is_empty() else free
@@ -1211,14 +1214,19 @@ class Builder:
 				var c: Vector3i = pool.pop_front()
 				if _can_stand(c) and _far_from(c, others):
 					leader = c
+			if crowded and not map.has("deck"):
+				for i in 60:   # valmiit paikat loppuivat: mikä tahansa vapaa ruutu riittävän kaukana muista
+					var c := Vector3i(rng.randi_range(2, size.x - 3), rng.randi_range(2, size.y - 3), 0)
+					if leader.x < 0 and _can_stand(c) and _far_from(c, others):
+						leader = c
 			if leader.x < 0:
 				return false
 			var group: Array[Vector3i] = [leader]
 			layers[leader.z][leader.y][leader.x] = ENEMIES.find_key(id)
 			for m in range(count + g, ids.size(), count):
 				var near: Array = []
-				for x in range(-3, 4):
-					for y in range(-3, 4):
+				for x in range(-spread, spread + 1):
+					for y in range(-spread, spread + 1):
 						for z: int in [0, leader.z] if leader.z > 0 and map.has("boss_unit") else [0]:
 							var c := Vector3i(leader.x + x, leader.y + y, z)
 							if Vector2(x, y).length() >= 1.5 and _can_stand(c) and _far_from(c, others):

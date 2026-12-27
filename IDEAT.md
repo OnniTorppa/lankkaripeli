@@ -1064,6 +1064,38 @@ Käyttäjän päätös 27.12.2026.
   - Tietoikkunan napit (Muistele, perkit, Sulje) säilyvät. Nimi ei näy, kun ikkuna on auki.
   - Kun hautausmaasta tulee käveltävä paikka (kohta 89), sama toimii siellä.
 
+### 99. Vaikea on selvästi vaikeampi
+- Vaikealla vihollisilla on kaikissa tehtävissä, myös yhden pääkallon tehtävissä, noin 4 perkkiä enemmän kuin Normaalilla (ennen 2). Käyttäjä 27.12.2026: "pelaajat jotka valitsivat vaikean saavat mitä haluavat".
+- `rules.json`, `settings.hard`: `perks` [3, 7] (ennen [2, 6]), `cap` [3, 4, 5, 6, 7] (ennen [2, 3, 4, 5, 6]), teksti "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." Helppo ja Normaali eivät muutu.
+
+| Pääkalloja | Normaali | Vaikea ennen | Vaikea |
+|---|---|---|---|
+| 1 | 2 | 4 | 6 |
+| 2 | 3,6 | 5,6 | 7,6 |
+| 3 | 4,8 | 6,8 | 8,8 |
+| 4 | 5,6 | 7,6 | 9,6 |
+| 5 | 6 | 8 | 10 |
+
+- Kohdan 76 nimettyjen ja uusien bossien perkkilaskenta seuraa samaa asetusta kuten ennen. Eliittikentässä määrä tuplataan kuten ennen, joten viiden pääkallon eliitillä on noin 20 perkkiä. Jos sopivia perkkejä ei ole tarpeeksi, vihollinen saa ne, mitä löytyy.
+- Tausta: reilu botti voitti yhden pääkallon taisteluista Normaalilla 30 % (227) ja vanhalla Vaikealla 32 % (141), eli eroa ei näkynyt.
+
+### 100. Enemmän vihollisia kolmesta pääkallosta alkaen
+- Kentät tuntuivat tyhjiltä kokoonsa nähden, joten vihollisia on 3, 4 ja 5 pääkallon tehtävissä kaksi enemmän (käyttäjä 27.12.2026: "3 pääkallosta asti vähintään +2 lisää"). Korvaa niiden osalta vanhan säännön pääkallot x 1-2.
+
+| Pääkalloja | Ennen | Nyt | Keskiarvo |
+|---|---|---|---|
+| 1 | 1-2 | 1-2 | 1,5 |
+| 2 | 2-4 | 2-4 | 3 |
+| 3 | 3-6 | 5-8 | 4,5 -> 6,5 |
+| 4 | 4-8 | 6-10 | 6 -> 8 |
+| 5 | 5-10 | 7-12 | 7,5 -> 9,5 |
+
+- `rules.json`, `difficulty`: `enemies` [5, 8], [6, 10], [7, 12]. Koskee kaikkia vaikeustasoja ja myös pomokenttiä.
+- Eliittikentässä määrä puolitetaan ylöspäin kuten ennen: 3-4, 3-5 ja 4-6.
+- Tarkka-ampujien, puoskarien, dynamiittirosvojen ja norsunmetsästäjien enimmäismäärät eivät muutu (oletus), eli lisää tulee tavallisia rosvoja.
+- Tarkistettava: kentän luonti onnistuu enimmäismäärillä kaikissa kenttätyypeissä (myös juna ja pomojen tukikohdat), ryhmät eivät ala pelaajan vierestä, ja vihollisvuoron kesto ja fps pysyvät kohtuullisina 12 vihollisella.
+- Tappopisteitä kertyy hieman nopeammin, koska tapettavia on enemmän.
+
 ## Harkinnassa
 
 Ei avoimia ideoita.

@@ -832,6 +832,8 @@ func _run_enemy_turn() -> void:
 	for enemy in enemies:
 		before[enemy] = enemy.cell
 	await _patrol()
+	if not is_inside_tree():
+		return   # taistelusta poistuttiin kesken kävelyn
 	for enemy: Unit in enemies.duplicate():
 		if before[enemy] != enemy.cell:
 			await _watch_fire(enemy)
@@ -1759,7 +1761,8 @@ func to_menu() -> void:
 
 
 func _pause(seconds: float) -> void:
-	await get_tree().create_timer(seconds).timeout
+	if is_inside_tree():
+		await get_tree().create_timer(seconds).timeout
 
 
 # --- Pelaajan toiminnot ---
@@ -4546,6 +4549,9 @@ func _update_status() -> void:
 
 
 func _refresh_player_view() -> void:
+	if not _dragged.is_empty() and not _beside(_dragged["cell"], player.cell):
+		_dragged = {}   # työntö tai putoaminen vei pelaajan kauas
+		_hud.add_log("Ote ruumiista irtosi")
 	_update_status()
 	var reload_id := _reload_target()
 	var modes := _modes(weapon)

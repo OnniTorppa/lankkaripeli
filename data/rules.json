@@ -188,14 +188,14 @@
   "difficulty": {
     "1": { "enemies": [1, 2], "snipers": 0, "shotguns": 0.35, "dynamite": [0, 0], "medic": [0, 0], "elephant": 0, "tier1": 0, "injured": true },
     "2": { "enemies": [2, 4], "snipers": 1, "shotguns": 0.35, "dynamite": [0, 0], "medic": [0, 0], "elephant": 0, "tier1": 0.05 },
-    "3": { "enemies": [3, 6], "snipers": 1, "shotguns": 0.35, "dynamite": [0.40, 0], "medic": [0.40, 0], "elephant": 0, "tier1": 0.10 },
-    "4": { "enemies": [4, 8], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.15], "medic": [0.40, 0.15], "elephant": 0.2, "tier1": 0.15 },
-    "5": { "enemies": [5, 10], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.35], "medic": [0.40, 0.35], "elephant": 0.35, "tier1": 0.20 }
+    "3": { "enemies": [5, 8], "snipers": 1, "shotguns": 0.35, "dynamite": [0.40, 0], "medic": [0.40, 0], "elephant": 0, "tier1": 0.10 },
+    "4": { "enemies": [6, 10], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.15], "medic": [0.40, 0.15], "elephant": 0.2, "tier1": 0.15 },
+    "5": { "enemies": [7, 12], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.35], "medic": [0.40, 0.35], "elephant": 0.35, "tier1": 0.20 }
   },
   "settings": {
     "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "text": "Vihollisilla on enintään 2 + 2 perkkiä." },
     "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 5 + 5 perkkiä." },
-    "hard": { "name": "Vaikea", "perks": [2, 6], "cap": [2, 3, 4, 5, 6], "text": "Vihollisilla on enintään 6 + 6 perkkiä, myös helpoissa tehtävissä." }
+    "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "text": "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." }
   },
   "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {

@@ -318,6 +318,17 @@ func _test_maps(first_seed: int) -> void:
 				or (i >= goals.size() and not spawns.any(func(s: Array) -> bool: return Maps.ENEMIES.get(s[0], "").begins_with("boss_"))):
 			bad += 1
 			print("%s %s: ei kelpaa, yrityksiä %s" % [kind, goal, map.get("attempts", "?")])
+	# Kohta 100: enimmäismäärä mahtuu myös ahtaimpiin kenttiin, savurotkoon (70041 ei aiemmin onnistunut) ja junaan
+	var usual: Array = Rules.section("difficulty")["5"]["enemies"]
+	Rules.section("difficulty")["5"]["enemies"] = [12, 12]
+	for tight: Array in [["smoke_gorge", 70041], ["smoke_gorge", first_seed + 1], ["smoke_gorge", first_seed + 2], ["train", first_seed], ["train", first_seed + 1], ["train", first_seed + 2]]:
+		var packed := Maps.create(tight[0], tight[1], {"difficulty": 5, "objective": "train" if tight[0] == "train" else "boss"})
+		var room := Grid.new()
+		var gang := Maps.fill(packed, room).filter(func(who: Array) -> bool: return who[0] != "P").map(func(who: Array) -> Vector3i: return who[1])
+		if not packed.has("attempts") or gang.size() != 12 or not _groups_ok(gang):
+			bad += 1
+			print("%s %d: 12 vihollista ei mahdu, saatiin %d" % [tight[0], tight[1], gang.size()])
+	Rules.section("difficulty")["5"]["enemies"] = usual
 	# Vika 27: jokaiselle katolle, jonka vieressä on tikkaat, pääsee maasta (yksittäistä lattianpalaa ei lasketa)
 	for at: Array in [[52613, "nemesis", [1]], [first_seed + 200, "kill", [3, 5]], [first_seed + 201, "loot", [3, 5]]]:
 		for skulls: int in at[2]:
@@ -2203,7 +2214,25 @@ func _test_foes() -> void:
 		for i in 300:
 			seen.append(Foes.count_for(luck, setting, skulls))
 		return [seen.min(), seen.max()]
-	_check(counts.call("easy", 1) == [0, 0] and counts.call("normal", 1) == [1, 1] and counts.call("normal", 3) == [1, 3] and counts.call("normal", 4) == [1, 4] and counts.call("easy", 5) == [0, 2] and counts.call("normal", 5) == [1, 5] and counts.call("hard", 1) == [2, 2] and counts.call("hard", 5) == [2, 6], "perkkien määrät vaikeuden ja pääkallojen mukaan")
+	_check(counts.call("easy", 1) == [0, 0] and counts.call("normal", 1) == [1, 1] and counts.call("normal", 3) == [1, 3] and counts.call("normal", 4) == [1, 4] and counts.call("easy", 5) == [0, 2] and counts.call("normal", 5) == [1, 5] and counts.call("hard", 1) == [3, 3] and counts.call("hard", 3) == [3, 5] and counts.call("hard", 5) == [3, 7], "perkkien määrät vaikeuden ja pääkallojen mukaan")
+	# Vaikean viiden pääkallon eliitti: sopivien perkkien loppuessa arvonta antaa sen, mitä löytyy
+	var most := {}
+	for gun: String in ["revolver", "shotgun", "rifle", "elephant"]:
+		most[gun] = [Foes.roll(luck, gun, false, 200).size(), Foes.roll(luck, gun, true, 200).size()]
+	_check(most.values().all(func(n: Array) -> bool: return n.min() >= 6 and n.max() < 200), "perkkien loppuminen ei jumita arvontaa: %s" % most)
+	var amounts: Array = []
+	var fits := true
+	for id: String in ["bandit", "gunner", "sniper", "medic", "dynamiter", "gang_jack", "gang_rautaleuka", "gang_tex", "gang_kalkkaro", "gang_hopea"]:
+		if not Rules.section("units").has(id):
+			continue
+		for i in 20:
+			var one := Unit.new()
+			one.setup(id, Vector3i.ZERO, {}, Color.WHITE)
+			Foes.prepare(one, "hard", 5, luck, {}, true)
+			amounts.append(one.perks.size())
+			fits = fits and one.hp > 0 and one.perks.all(func(perk: String) -> bool: return one.perks.count(perk) <= int(all[perk].get("levels", 1)))
+			one.free()
+	_check(fits and amounts.size() >= 100 and amounts.max() >= 20, "vaikean eliitit: %d arvontaa, perkkejä %d-%d" % [amounts.size(), amounts.min(), amounts.max()])
 	var boss := Unit.new()
 	boss.setup("boss", Vector3i.ZERO, {}, Color.WHITE)
 	Foes.prepare(boss, "easy", 5, luck, {})
@@ -3336,6 +3365,24 @@ func _test_guards() -> void:
 	await _shot("102_raahaus")
 	b.try_drag()
 	_check(b._dragged.is_empty(), "otteesta voi päästää")
+	# Työnnetty pelaaja menettää otteen, jos ruumis jää kauas
+	var was := p.cell
+	var lane := Vector3i(-1, -1, -1)
+	for c: Vector3i in b.grid.flood(p.cell, 12.0)["cost"]:
+		if c.z == 0 and range(4).all(func(i: int) -> bool: return b.grid.is_free(c + Vector3i(i, 0, 0))):
+			lane = c
+			break
+	_place(b, p, lane + Vector3i(1, 0, 0))
+	var lay: Vector3i = body["cell"]
+	body["cell"] = lane
+	b._dragged = body
+	b._push(p, lane, 2)
+	b._refresh_player_view()
+	_check(p.cell == lane + Vector3i(3, 0, 0) and b._dragged.is_empty(), "työntö irrottaa otteen ruumiista")
+	body["cell"] = lay
+	await _wait(0.3)
+	_place(b, p, was)
+	b._refresh_player_view()
 	other.route = []
 	other.alert = false
 	EnemyAI.view = 3   # näkee ruumiin mutta ei pelaajaa
@@ -3422,6 +3469,30 @@ func _test_guards() -> void:
 	b._rig.focus(Unit.cell_to_world(b._bell + Vector3i(0, 3, 0)), true)
 	await _wait(0.6)
 	await _shot("104_jengit")
+
+	# Poistuminen vartijoiden kävellessä: vuoro ei jatku poistetussa taistelussa
+	Battle.practice = {"weapons": ["revolver"], "melee": "", "perks": [], "difficulty": 3, "gang": "jack", "objective": "kill"}
+	Battle.map_kind = "bandit_camp"
+	Battle.map_seed = 4000
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	b = current_scene
+	b.player.max_hp = 100000
+	b.player.hp = 100000
+	var sentry: Unit = b.enemies.filter(func(e: Unit) -> bool: return not e.route.is_empty())[0]
+	var awake: Unit = b.enemies.filter(func(e: Unit) -> bool: return e != sentry)[0]
+	_place(b, awake, b.grid.nearest_free(b.player.cell + Vector3i(2, 0, 0)))
+	awake.alert = true
+	var post: Vector3i = sentry.cell
+	b.end_turn()
+	await _until(func() -> bool: return sentry.cell != post or b.state == b.State.PLAYER)
+	_check(b.state == b.State.ENEMY, "vartija on matkalla, kun taistelusta poistutaan")
+	await physics_frame   # kuten näppäin: ennen kuin partio jatkuu samassa kuvassa
+	b.to_menu()
+	await _wait(0.5)
+	_check(current_scene != null and current_scene.get("state") == null, "partion aikana pääsee valikkoon")
 
 
 
@@ -3912,8 +3983,8 @@ func _test_elite() -> void:
 			if Campaign.elite_of({"seed": i, "objective": id, "difficulty": 5}) or Campaign.named_of({"seed": i, "objective": id, "difficulty": 5}):
 				_check(false, "pomotaistelu ei ole eliitti eikä siinä ole nimettyä")
 	_check(absi(seen["elite"] - 200) < 45 and seen[2] == 0 and absi(seen[3] - 150) < 45 and absi(seen[4] - 250) < 50 and absi(seen[5] - 350) < 55, "todennäköisyydet: %s" % [seen])
-	_check(Campaign.enemy_text({"objective": "kill", "difficulty": 1.0, "elite": true}) == "Vihollisia 1" and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": true}) == "Vihollisia 3-5"
-			and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": false}) == "Vihollisia 5-10", "vihollisten määrä tehtävän tiedoissa")
+	_check(Campaign.enemy_text({"objective": "kill", "difficulty": 1.0, "elite": true}) == "Vihollisia 1" and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": true}) == "Vihollisia 4-6"
+			and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": false}) == "Vihollisia 7-12", "vihollisten määrä tehtävän tiedoissa")
 
 	# Kentät: määrä puolittuu, nimettyjä on tasan yksi
 	var count := func(kind: String, objective: String, skulls: int, number: int, elite: bool, named: bool) -> Array:
@@ -4044,6 +4115,19 @@ func _test_elite() -> void:
 			await b._run_unit(one)
 			most = maxi(most, int(one.fired.get("revolver", 0)))
 		_check(most == (2 if elite else 1), "%s ampuu enintään %d kertaa vuorossa" % ["eliitti" if elite else "tavallinen", most])
+	# Vaikean eliitin pitkä perkkilista mahtuu ruudulle
+	b = await _open_battle("ranch", "kill", 12, {"elite": true, "difficulty": 5, "setting": "hard"})
+	var full: Unit = b.enemies[0]
+	for e: Unit in b.enemies:
+		if e.perks.size() > full.perks.size():
+			full = e
+	b.show_info(full)
+	await _wait(0.6)
+	var boxes: Array = b._hud._choice.find_children("*", "PanelContainer", true, false)
+	var screen: Rect2 = b._hud._choice.get_viewport_rect()
+	_check(full.perks.size() >= 16 and not boxes.is_empty() and boxes.all(func(box: Control) -> bool: return screen.encloses(box.get_global_rect())), "%d perkkiä mahtuu tietoihin: %s / %s" % [full.perks.size(), boxes.map(func(box: Control) -> Rect2: return box.get_global_rect()), screen.size])
+	await _shot("99_vaikea_eliitti")
+	b._hud.close_choice()
 
 
 ## Osa C: yö, sää, lyhdyt, vesitorni, karja ja kaivosvaunut.
@@ -5322,6 +5406,17 @@ func _test_farm() -> void:
 	town = current_scene
 	await _wait(0.4)
 	_check(town._player.cell == town._map["doors"]["graveyard"] and town._panel == null, "hautausmaalta palataan portille")
+	# Portille ruudun päästä: tien pää ei ole vielä viritetty, joten perille vie kävely
+	town._player.cell = town._map["doors"]["graveyard"] + Vector3i(0, 1, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	town.go_to("graveyard")
+	await _until(func() -> bool: return current_scene != null and current_scene.has_method("open_grave"))
+	_check(current_scene.has_method("open_grave"), "portille pääsee myös ruudun päästä")
+	await _wait(0.3)
+	current_scene._leave()
+	await _until(ready.bind(false))
+	town = current_scene
+	await _wait(0.4)
 	# Farmille kävelemällä
 	town.go_to("farm")
 	await _until(ready.bind(true))

@@ -74,6 +74,8 @@ func _process(delta: float) -> void:
 		return
 	if not frozen:
 		_move(delta)
+		if not is_inside_tree():
+			return   # perillä vaihtui näkymä
 	_place_camera()
 	for ghost: Dictionary in _ghosts:
 		var hides: bool = _hides(ghost["box"])
