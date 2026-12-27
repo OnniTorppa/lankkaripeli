@@ -34,7 +34,7 @@ func _initialize() -> void:
 ## Lopettaa jumiin jääneen testin, esim. skriptivirheen jälkeen.
 func _watchdog() -> void:
 	# Kaikki tehtävätyypit peräkkäin vievät kuormitetulla koneella yli minuutin.
-	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards", "horse", "maps", "maps2", "town"] else 70.0, true, false, true).timeout
+	await create_timer((120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards", "horse", "maps", "maps2", "report", "town"] else 70.0) * maxf(1.0, float(OS.get_environment("TESTI_HIDAS"))), true, false, true).timeout
 	print("VIRHE aikakatkaisu")
 	quit(1)
 
@@ -74,6 +74,7 @@ func _run() -> void:
 		"campaign": _test_campaign()
 		"saves": await _test_saves()
 		"edges": await _test_edges()
+		"report": await _test_report()
 		"horse": await _test_horse()
 		"guards": await _test_guards()
 		"nemesis": await _test_nemesis()
@@ -168,6 +169,42 @@ func _house() -> Grid:
 	return g
 
 
+## Kohta 97: 2. kerroksen katto 5-9 x 5-9, kyltti reunaruudussa (9, 7), kadulla x 10 ->.
+func _test_roof_edge() -> void:
+	var g := _grid({})
+	for z in [1, 2]:
+		for x in range(5, 10):
+			for y in range(5, 10):
+				g.floors[Vector3i(x, y, z)] = Prop.new("=", Vector3i(x, y, z))
+				if x in [5, 9] or y in [5, 9]:
+					g.props[Vector3i(x, y, z - 1)] = Prop.new("W", Vector3i(x, y, z - 1))
+	var sign_at := Vector3i(9, 7, 2)
+	var behind := Vector3i(8, 7, 2)
+	var street := Vector3i(13, 7, 0)
+	g.props[sign_at] = Prop.new("g", sign_at)
+	_check(g.props[sign_at].level == Prop.Level.HALF, "kyltti on puolisuoja")
+	g.changed()
+	_check(Combat.can_see(g, behind, street) and Combat.can_see(g, street, behind), "kyltin takaa näkee kadulle ja takaisin")
+	_check([10, 11, 12, 14, 16].all(func(x: int) -> bool: return Combat.can_see(g, behind, Vector3i(x, 7, 0)) == Combat.can_see(g, Vector3i(x, 7, 0), behind)), "näkyvyys on sama molempiin suuntiin")
+	_check(Combat.cover_for(g, behind, street) == g.props[sign_at], "kyltti antaa yhä suojan")
+	_check(not Combat.can_see(g, Vector3i(7, 7, 2), street) and Combat.roof_between(g, Vector3i(7, 7, 2), street), "kaksi ruutua reunasta: oma katto on tiellä")
+	_check(not Combat.can_see(g, behind, Vector3i(8, 6, 0)) and not Combat.can_see(g, behind, Vector3i(7, 7, 1)), "katon alle ei näe")
+	for x in range(10, 13):
+		g.floors[Vector3i(x, 7, 1)] = Prop.new("=", Vector3i(x, 7, 1))
+	g.changed()
+	_check(not Combat.can_see(g, behind, Vector3i(12, 7, 0)), "alempi katto estää")
+	for x in range(10, 13):
+		g.floors.erase(Vector3i(x, 7, 1))
+	g.smoke[Vector3i(12, 7, 0)] = 2
+	g.changed()
+	_check(not Combat.can_see(g, behind, street), "savu estää")
+	g.smoke.clear()
+	for y in range(5, 10):
+		g.props[Vector3i(9, y, 2)] = Prop.new("W", Vector3i(9, y, 2))
+	g.changed()
+	_check(not Combat.can_see(g, Vector3i(8, 7, 2), street), "täyden suojan läpi ei kurkisteta")
+
+
 func _test_levels() -> void:
 	var g := _house()
 	var up := Vector3i(7, 9, 1)
@@ -191,6 +228,8 @@ func _test_levels() -> void:
 	_check(not Combat.can_see(g, Vector3i(7, 7, 0), Vector3i(7, 6, 1)), "sisältä ei näe katon läpi")
 	_check(not Combat.is_adjacent(Vector3i(7, 7, 0), Vector3i(7, 8, 1)), "eri kerros ei ole iholla")
 	_check(Combat.shotgun_share(g, Vector3i(7, 7, 0), Vector3i(7, 6, 1), Vector3i(7, 6, 1)) == 0.0, "haulikko ei läpäise kattoa")
+
+	_test_roof_edge()
 
 	var sniper := Unit.new()
 	sniper.setup("bandit", Vector3i(9, 7, 1), {"body": {}, "left": {}, "right": {}}, Color.WHITE)
@@ -372,7 +411,7 @@ func _test_campaign() -> void:
 	s["bandages"] = 1
 	_check(not Campaign.buy_item("bandages"), "side loppui varastosta")
 	Campaign.sleep_rough()
-	_check(Campaign.in_stock("bandages") == 0, "yö ei täytä varastoa")
+	_check(Campaign.in_stock("bandages") == 2, "yö täyttää varaston")
 	for i in 4:
 		Campaign.buy_item("cloth")
 	_check(Campaign.number("cloth") == 4 and not Campaign.buy_item("cloth") and not Campaign.craft("bandages"), "4 kangasta, valmistus vaatii perkin")
@@ -711,6 +750,7 @@ func _test_town() -> void:
 	var beside: Vector3i = Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return b._safe + d).filter(func(c: Vector3i) -> bool: return b.grid.standable(c) and not b.grid.props.has(c))[0]
 	for e: Unit in b.enemies.duplicate():
 		if e != b._code_holder:
+			e.last_breath_used = true
 			b._hurt(e, 9999)
 	if b.grid.units.has(beside):
 		_place(b, b.grid.units[beside], b.grid.nearest_free(beside))
@@ -1734,6 +1774,19 @@ func _test_craft() -> void:
 	Campaign.start(false, {"first": "Aino", "last": "", "woman": true})
 	var s := Campaign.state
 	_check(s["guns"]["guns"].size() == 3 and s["guns"]["blades"].size() == 3, "asekaupassa 3 + 3 asetta")
+	# Kohdat 88 ja 94: kaupat vaihtuvat joka vuorokausi, ja tehtävien välissä nukutaan vain kerran
+	var nights: Dictionary = s.duplicate(true)
+	s["stock"]["bandages"] = 0
+	s["money"] = 100
+	var shelf: Array = [s["guns"]["guns"].duplicate(), s["guns"]["blades"].duplicate()]
+	_check(Campaign.sleep_rough() and [s["guns"]["guns"], s["guns"]["blades"]] != shelf and s["stock"]["bandages"] > 0, "yö vaihtaa hyllyn ja täyttää varaston")
+	var today: int = Campaign.number("day")
+	_check(not Campaign.can_sleep() and not Campaign.sleep_rough() and not Campaign.rest() and Campaign.number("day") == today and s["money"] == 100, "toista yötä ei saa ennen tehtävää, eikä huoneesta veloiteta")
+	Campaign.travel(s["missions"][0])
+	Campaign.finish({"outcome": "flee", "kills": 0, "healed": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "injuries": []})
+	_check(Campaign.can_sleep() and Campaign.rest() and s["money"] == 60, "paon jälkeen saa taas nukkua, huone maksaa 40 $")
+	s.clear()
+	s.merge(nights)
 	s["money"] = 5000
 	s["guns"]["guns"][0] = "rifle~1~hit=1"
 	_check(Campaign.buy_from_shelf("guns", 0) and s["guns"]["guns"].size() == 2 and s["stash"] == ["rifle~1~hit=1"] and s["money"] == 4600, "tier I -kivääri maksaa 400 $")
@@ -2057,13 +2110,29 @@ func _test_graves() -> void:
 	change_scene_to_file("res://graveyard.tscn")
 	await _wait(0.8)
 	var g: Node = current_scene
-	_check(g._tags.size() == 18, "18 hautaa ensimmäisellä sivulla")
+	_check(g._spots.size() == 18 and not g._name.visible, "18 hautaa ensimmäisellä sivulla, nimiä ei näy")
 	await _shot("61_hautausmaa")
-	var tag: Button = g._tags[0][0]
-	_mouse = root.get_final_transform() * (tag.global_position + tag.size / 2.0)
+	# Kohta 98: nimi näkyy vain hiirellä, koko hauta on klikattavissa
+	var right := true
+	for spot: Dictionary in g._spots:
+		var stone_at: Vector3 = spot["node"].position
+		for part: Vector3 in [Vector3(0, 0.8, 0.1), Vector3(0, 0.1, 1.0)]:
+			right = right and g._spot_at(g._camera.unproject_position(stone_at + part)).get("number") == spot["number"]
+	_check(right, "kivi ja kumpu osoittavat oikeaa hautaa")
+	var first: Dictionary = g._spots[0]
+	_mouse = root.get_final_transform() * g._camera.unproject_position(first["node"].position + Vector3(0, 0.8, 0.1))
+	var motion := InputEventMouseMotion.new()
+	motion.position = _mouse
+	await _until(func() -> bool:
+			Input.parse_input_event(motion.duplicate())
+			return g._name.visible)
+	_check(g._name.visible and g._name.text == Graveyard.name_at(first["number"], g._graves[first["number"]]), "nimi ilmestyy hiirellä: %s" % g._name.text)
+	await _shot("61b_nimi")
 	_click()
 	await _until(func() -> bool: return g._panel != null)
 	_check(g._panel != null, "kiven klikkaus avaa hahmon tarinan")
+	await _wait(0.1)
+	_check(not g._name.visible, "nimi ei näy ikkunan takana")
 	await _wait(0.2)
 	await _shot("62_hauta")
 	g.open_perks(18, "kill", "kaksi")
@@ -2071,7 +2140,7 @@ func _test_graves() -> void:
 	await _shot("63_haudan_perkit")
 	g.close()
 	g.show_page(1)
-	_check(g._tags.size() == 1, "vanhin hauta on toisella sivulla")
+	_check(g._spots.size() == 1, "vanhin hauta on toisella sivulla")
 	change_scene_to_file("res://main.tscn")
 	await _wait(0.6)
 	current_scene.choose_practice()
@@ -2153,6 +2222,7 @@ func _test_goals() -> void:
 		await _shot("80_" + id)
 		if group in ["fetch", "rescue"]:
 			for e: Unit in b.enemies.duplicate():
+				e.last_breath_used = true
 				b._hurt(e, 9999)
 			if id == "bank":
 				b._has_code = true
@@ -2187,8 +2257,10 @@ func _test_goals() -> void:
 			_check(b.enemies.is_empty() and b._waiting.size() > 0, "väijytyksessä viholliset saapuvat myöhemmin")
 			b._arrive()
 			for e: Unit in b.enemies.duplicate():
+				e.last_breath_used = true
 				b._hurt(e, 9999)
 		elif group == "boss":
+			b._boss.last_breath_used = true
 			b._hurt(b._boss, 9999)
 			b._check_over()
 		elif group == "defend":
@@ -2203,6 +2275,7 @@ func _test_goals() -> void:
 			b.end_turn()
 			await _until(func() -> bool: return b.state in [b.State.PLAYER, b.State.OVER])
 			for e: Unit in b.enemies.duplicate():
+				e.last_breath_used = true
 				b._hurt(e, 9999)
 		await _wait(0.3)
 		_check(b.state == b.State.OVER and (b._hud.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == ("Tehtävä epäonnistui" if group == "defend" else "Voitit!"))), "%s päättyy oikein" % id)
@@ -2257,6 +2330,10 @@ func _test_boss() -> void:
 	await _wait(3.0)
 	var g: Node = current_scene
 	_check(g.name == "Graveyard" and g._retired.size() == 1 and g._dead.is_empty(), "eläkeläinen on kuistilla")
+	var sitter: Dictionary = g._spots[0]
+	_check(g._spots.size() == 1 and g._spot_at(g._camera.unproject_position(sitter["node"].position + Vector3(0, 1.0, 0))).get("number") == 0, "eläkeläistä voi klikata")
+	g._point_at(sitter)
+	await _shot("84b_kuistin_nimi")
 	g.open_porch()
 	await _wait(0.5)
 	await _shot("84_kuisti")
@@ -2368,8 +2445,10 @@ func _test_allies() -> void:
 	if b.friends.size() == 2:
 		b._hurt(b.friends[1], 9999)   # Viimeinen hengähdys
 	for e: Unit in b.enemies.duplicate():
+		e.last_breath_used = true
 		b._hurt(e, 9999)
 		if e.hp > 0:
+			e.last_breath_used = true
 			b._hurt(e, 9999)
 	await _wait(0.8)
 	_check(b.state == b.State.OVER and Campaign.state["pals"].size() == 1 and Campaign.state["candidates"].is_empty(), "kuollut toveri poistuu, elävä palaa, ehdokkaat vaihtuvat")
@@ -3183,6 +3262,7 @@ func _test_nemesis() -> void:
 	await _shot("106_nemesis")
 	for e: Unit in b.enemies.duplicate():
 		if e != him:
+			e.last_breath_used = true
 			b._hurt(e, 9999)
 	for i in 30:
 		if b.state == b.State.OVER:
@@ -3194,6 +3274,7 @@ func _test_nemesis() -> void:
 
 	b = await _mission("nemesis", 3)
 	b._attacker = b.player
+	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
 	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.state["stash"].count("rifle~2~damage=15~hit=1") == 1 and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
@@ -3300,6 +3381,7 @@ func _test_board() -> void:
 	var money := Campaign.number("money")
 	var pay := Campaign.reward_of(Campaign.state["mission"])
 	b._attacker = b.player
+	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
 	var dead: Array = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["dead"])
@@ -3308,6 +3390,7 @@ func _test_board() -> void:
 	_check(b._named.display_name == runner, "karannut tulee vastaan")
 	money = Campaign.number("money")
 	b._attacker = b.enemies.filter(func(e: Unit) -> bool: return e != b._named)[0]
+	b._named.last_breath_used = true
 	b._hurt(b._named, 9999)
 	b._finish("flee")
 	dead = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["dead"])
@@ -3446,6 +3529,7 @@ func _test_chain() -> void:
 	await _shot("131_merkittava")
 	var stash: int = Campaign.state["stash"].size()
 	b._attacker = b.player
+	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
 	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.state["stash"].size() >= stash + 4 and not FileAccess.file_exists(Campaign.nemesis_path()), "kaatunut on poissa, uhrien aseet takaisin: %s" % [Campaign.state["stash"]])
@@ -3485,6 +3569,7 @@ func _test_chain() -> void:
 	_check(b._boss.display_name == fresh, "karannut on seuraava kohde")
 	var had: int = Campaign.state["stash"].size()
 	b._attacker = b.player
+	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
 	_check(b.state == b.State.OVER and Campaign.known_boss(fresh).is_empty() and Campaign.state["stash"].size() >= had + 1, "kaatunut kohde pudottaa aseen")
@@ -3543,14 +3628,14 @@ func _test_chain() -> void:
 		Campaign.forget_rival(Campaign.rivals()[0]["name"])
 	Campaign.start(false, {"first": "Eeva", "last": "", "woman": true})
 	for i in 10:
-		Campaign.sleep_rough()
+		Campaign._next_day()
 	_check(Campaign.state["bosses"].size() == 3 and not Campaign.state.has("notice"), "täysi määrä ei kasva")
 	Campaign.forget_boss(Campaign.state["bosses"][0]["name"])
 	Campaign.forget_boss(Campaign.state["bosses"][0]["name"])
 	Campaign._next_day()   # tehtävä, jossa he kuolivat, vie vuorokauden
 	var sizes: Array = []
 	for i in 14:
-		Campaign.sleep_rough()
+		Campaign._next_day()
 		sizes.append(Campaign.state["bosses"].size())
 	_check(sizes == [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3], "uusi bossi kuuden vuorokauden välein: %s" % [sizes])
 	_check(Campaign.state["notice"].count("Uusi etsintäkuulutus: ") == 2 and Campaign.state["notice"].ends_with(", 100 $"), "ilmoitus: %s" % Campaign.state["notice"])
@@ -3664,6 +3749,7 @@ func _test_elite() -> void:
 
 	# Nimetty eliittikentässä: tuplaperkit, kaksi laukausta, karkaa ja muistetaan omilla perkeillään
 	var b := await _mission("kill", 4, {"elite": true, "named": true})
+	await _shot("120b_eliitti_alku")
 	var him: Unit = b._named
 	var foe: Dictionary = b._named_foe
 	_check(him != null and him.display_name == foe["name"] and int(him.data["shots_per_turn"]) == 2 and him.data["boss"] and kills.call(Foes.perks_at(foe, 4)) in [4, 5] and him.max_hp >= 190
@@ -3684,6 +3770,7 @@ func _test_elite() -> void:
 	_check(b._named_left and not him in b.enemies and b.state != b.State.OVER, "karkaaminen ei lopeta tehtävää")
 	for e: Unit in b.enemies.duplicate():
 		b._attacker = b.player
+		e.last_breath_used = true
 		b._hurt(e, 9999)
 	b._check_over()
 	_check(b.state == b.State.OVER and Campaign.known_boss(foe["name"])["perks"].size() == foe["perks"].size() + 1 and Campaign.state["bosses"].size() == 3 and Campaign.state["wins"] == 1, "karannut muistetaan, ja tehtävän voi silti voittaa")
@@ -3695,6 +3782,7 @@ func _test_elite() -> void:
 	_check(foe["person"]["woman"] == (foe["name"].get_slice(" ", 0) in Rules.section("social")["women"]), "nimi sopii sukupuoleen: %s" % foe["name"])
 	for e: Unit in b.enemies.duplicate():
 		b._attacker = b.player
+		e.last_breath_used = true
 		b._hurt(e, 9999)
 	b._check_over()
 	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and foe["gun"] in Campaign.state["stash"], "kaatunut unohdetaan ja ase on saaliina: %s" % [Campaign.state["stash"]])
@@ -4018,6 +4106,185 @@ func _test_plots() -> void:
 func _test_paths() -> void:
 	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
 	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+
+
+## Kohta 82: F8 tallentaa vikaraportin eikä muuta peliä.
+func _test_report() -> void:
+	_test_paths()
+	var tool: Node = root.get_node("BugReport")
+	var place := "user://testiviat_%d" % OS.get_process_id()
+	tool.folder = place
+	var press := func(key: Key, letter := 0) -> void:
+		for down: bool in [true, false]:
+			var event := InputEventKey.new()
+			event.keycode = key
+			event.physical_keycode = key
+			event.unicode = letter
+			event.pressed = down
+			Input.parse_input_event(event)
+		await process_frame
+		await process_frame
+	var newest := func() -> Dictionary:
+		var list := Array(DirAccess.get_directories_at(place))
+		list.sort_custom(func(a: String, b: String) -> bool: return FileAccess.get_modified_time(place.path_join(a).path_join("tila.txt")) < FileAccess.get_modified_time(place.path_join(b).path_join("tila.txt")) or a.length() < b.length())
+		return {"määrä": list.size(), "nimi": list[-1], "tila": str_to_var(FileAccess.get_file_as_string(place.path_join(list[-1]).path_join("tila.txt")))}
+
+	# Valikko
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.6)
+	await press.call(KEY_F8)
+	_check(tool.is_open() and paused, "F8 avaa raportin valikossa ja pysäyttää pelin")
+	await _shot("160_valikko")
+	await press.call(KEY_ESCAPE)
+	_check(not tool.is_open() and not paused and Engine.time_scale == 1.0 and not DirAccess.dir_exists_absolute(place), "Esc peruu, eikä mitään tallennu")
+
+	# Kaupunki ja kartta
+	Campaign.start(false, {"first": "Aino", "last": "Salo", "woman": true})
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _wait(0.8)
+	var before := var_to_str(Campaign.state)
+	await press.call(KEY_F8)
+	for letter in "wmc äöå":
+		await press.call(KEY_W, letter.unicode_at(0))
+	_check(tool._words.text == "wmc äöå", "kirjaimet menevät kuvaukseen: %s" % tool._words.text)
+	await press.call(KEY_F8)
+	_check(tool._words.text == "wmc äöå", "toinen F8 ei tyhjennä kuvausta")
+	await _shot("161_kaupunki")
+	await press.call(KEY_ENTER)
+	var found: Dictionary = newest.call()
+	var kept: Dictionary = found["tila"]["seikkailu"]
+	var real: Dictionary = tool.plain(Campaign.state)
+	for m: Dictionary in kept["missions"] + real["missions"]:   # paikka kartalla pyöristyy tekstissä viimeisestä desimaalista
+		m.erase("x")
+		m.erase("y")
+	_check(found["tila"]["kuvaus"] == "wmc äöå" and found["tila"]["nakyma"].ends_with("town.tscn") and kept == real and var_to_str(Campaign.state) == before, "kaupungin raportissa on seikkailun tila, joka ei muuttunut")
+	_check(FileAccess.file_exists(place.path_join(found["nimi"]).path_join(Campaign.save_path.get_file())), "tallennus kopioituu raporttiin")
+	await _shot("162_tallennettu")
+
+	# Taistelu: sama jatko raportin kanssa ja ilman
+	Engine.time_scale = 8.0
+	var ends: Array = []
+	for with: bool in [false, true]:
+		var b := await _mission("kill", 3, {"seed": 4242})
+		b.rng.seed = 77
+		b.player.max_hp = 100000
+		b.player.hp = 100000
+		b._wake_all()
+		if with:
+			var state_before: int = b.rng.state
+			await press.call(KEY_F8)
+			await press.call(KEY_ESCAPE)
+			_check(b.rng.state == state_before and Engine.time_scale == 8.0, "peruminen ei muuta arvontoja eikä nopeutta")
+		for turn in 2:
+			b.end_turn()
+			if with:
+				await _wait(0.25)
+				_check(b.state == b.State.ENEMY, "vihollisen vuoro on kesken")
+				await press.call(KEY_F8)
+				var where: Array = b.enemies.map(func(e: Unit) -> Vector3: return e.position)
+				for i in 20:
+					await process_frame
+				_check(where == b.enemies.map(func(e: Unit) -> Vector3: return e.position), "viholliset odottavat kirjoittamisen ajan")
+				if turn == 0:
+					await _shot("163_vihollisen_vuoro")
+				await press.call(KEY_ENTER)
+			for i in 6:
+				if b.state != b.State.PLAYER:
+					await _until(func() -> bool: return b.state == b.State.PLAYER)
+		ends.append([b.rng.state, b.player.hp, b.enemies.map(func(e: Unit) -> Array: return [e.cell, e.hp])])
+		if with:
+			_check(newest.call()["määrä"] == 3, "jokainen raportti saa oman kansion: %d" % newest.call()["määrä"])
+			var target: Vector3i = b._reach["cost"].keys().filter(func(c: Vector3i) -> bool: return b.grid.is_free(c))[-1]
+			await b.try_move(target)
+			var now := Time.get_ticks_usec()
+			await press.call(KEY_F8)
+			print("MITTA raportti avautui %d ms" % ((Time.get_ticks_usec() - now) / 1000))
+			tool._words.text = "x".repeat(1000)
+			var frozen := {"seed": b.rng.seed, "state": b.rng.state}   # siirto voi päättää vuoron, joten peli jatkuu heti sulkemisen jälkeen
+			await press.call(KEY_ENTER)
+			found = newest.call()
+			var facts: Dictionary = found["tila"]
+			_check(facts["kuvaus"].length() == 1000, "pitkä kuvaus tallentuu")
+			_check(facts["taistelu"]["rng"] == frozen and facts["alku"]["rng"].has("state") and facts["alku"]["mission"]["seed"] == 4242 and facts["map_seed"] == 4242, "arvontojen tila ja tehtävä ovat raportissa")
+			_check(facts["teot"].map(func(d: Array) -> String: return d[4]) == ["vuoro", "vuoro", "liike"] and facts["teot"][-1][5] == target, "kaikki teot ovat raportissa: %s" % [facts["teot"]])
+			_check(facts["hahmot"].size() == 1 + b.enemies.size() + b.friends.size() + b._waiting.size() and facts["hahmot"][0]["cell"] == b.player.cell and facts["hahmot"][1]["perks"] == b.enemies[0].perks, "hahmot ovat raportissa")
+			_check(facts["kentta"]["props"].size() == b.grid.props.size() and facts["kentta"]["ladders"] == b.grid.ladders and not facts["loki"].is_empty(), "kenttä ja loki ovat raportissa")
+			# Tallennus ei onnistu
+			var amount: int = found["määrä"]
+			tool.folder = "user://" + Campaign.save_path.get_file() + "/ei"
+			await press.call(KEY_F8)
+			Engine.print_error_messages = false   # virhe kuuluu asiaan
+			await press.call(KEY_ENTER)
+			Engine.print_error_messages = true
+			_check(not paused and tool._toast.text.contains("epäonnistui") and newest.call()["määrä"] == amount, "epäonnistunut tallennus kerrotaan, ja peli jatkuu")
+			tool.folder = place
+	_check(ends[0] == ends[1], "taistelu jatkuu samalla tavalla raportin kanssa ja ilman: %s" % [ends])
+	print("raportti: ", ProjectSettings.globalize_path(place.path_join(found["nimi"])))
+	if not OS.get_cmdline_user_args().has("jata"):
+		for name: String in DirAccess.get_directories_at(place):
+			for file: String in DirAccess.get_files_at(place.path_join(name)):
+				DirAccess.remove_absolute(place.path_join(name).path_join(file))
+			DirAccess.remove_absolute(place.path_join(name))
+		DirAccess.remove_absolute(place)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
+
+
+## Kohta 97 oikeassa kentässä: hotellin katolta kyltin takaa voi ampua kadulle ja sieltä takaisin.
+func _test_over_the_sign() -> void:
+	for number in range(100, 112):
+		var b := await _open_battle("ghost_town", "kill", number)
+		for sign_at: Vector3i in b.grid.props:
+			if b.grid.props[sign_at].kind != "g" or sign_at.z != 2:
+				continue
+			for d: Vector3i in Combat.ORTHOGONAL:
+				var here := sign_at - d
+				var street := Vector3i(sign_at.x, sign_at.y, 0) + d * 4
+				if not b.grid.floors.has(here) or b.grid.floors.has(sign_at + d) or not b.grid.is_free(here) or not b.grid.in_bounds(street) or not b.grid.is_free(street) or b.grid.floors.has(street - Grid.BELOW):
+					continue
+				var foe: Unit = b.enemies[0]
+				_place(b, b.player, here)
+				_place(b, foe, street)
+				foe.alert = true
+				b._rig.focus(b.player.position, true)
+				b._enter_player_state()
+				b.weapon = "revolver"
+				await _wait(0.5)
+				var aim: Dictionary = b._aim_info(street)
+				_check(aim["ok"] and foe in aim["targets"], "kyltin yli voi ampua kadulle: %s" % aim["hint"].replace("\n", " | "))
+				_check(Combat.can_see(b.grid, street, here) and Combat.cover_for(b.grid, here, street) == b.grid.props[sign_at], "kadulta voi ampua takaisin, kyltti suojaa")
+				var under := Vector3i(here.x, here.y, 0)
+				_check(b._why_unseen(under) == "Katto on tiellä", "viesti kertoo katon olevan tiellä")
+				await _shot("172_kyltin_yli")
+				return
+	_check(false, "sopivaa kylttiä ei löytynyt")
+
+
+## Kohta 87: piilotetun kerroksen ruutuja ei piirretä.
+func _test_hidden_floors() -> void:
+	var b := await _open_battle("ranch", "kill", 52613)
+	var roof: Array = b.grid.floors.keys().filter(func(c: Vector3i) -> bool: return c.z == 1 and b.grid.is_free(c) and Maps._roof(b.grid, c).size() > 20)
+	for enemy: Unit in b.enemies:
+		enemy.alert = false
+	_place(b, b.player, roof[roof.size() / 2])
+	b._rig.focus(b.player.position, true)
+	b._rig._distance = 16.0
+	b._roofs = 1
+	b._update_roofs()
+	b._enter_player_state()
+	await _wait(0.5)
+	var all: int = b._range_overlay.multimesh.instance_count
+	var reach: int = b._reach["cost"].size()
+	var low: int = b._reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c.z == 0).size()
+	await _shot("170_katto_nakyy")
+	b._roofs = 2
+	b._update_roofs()
+	_check(all == reach - 1 and b._range_overlay.multimesh.instance_count == low and all > low + 5 and b._reach["cost"].size() == reach, "piilotetun katon kävelyaluetta ei näytetä: %d ruutua, piilotettuna %d" % [all, low])
+	await _wait(0.3)
+	await _shot("171_katto_piilossa")
+	b._roofs = 1
+	b._update_roofs()
+	_check(b._range_overlay.multimesh.instance_count == all, "alue palaa, kun katto näytetään")
 
 
 ## Osa D: prologi alusta loppuun oikeilla toiminnoilla.
@@ -4454,6 +4721,8 @@ func _test_betray() -> void:
 ## Testaajan löytämät viat osista A-C.
 func _test_fixes() -> void:
 	_test_paths()
+	await _test_hidden_floors()
+	await _test_over_the_sign()
 	Engine.time_scale = 4.0
 	Rules.section("injury")["chance"] = 0.0
 	# Yksi räjähdys tappaa pelaajan ja suojeltavan: tulos on kuolema.
@@ -4633,7 +4902,7 @@ func _test_daily() -> void:
 	_check(not settings.flag(settings.read(), "fullscreen", false), "ensimmäisellä kerralla ikkuna")
 	_check(goals.size() >= 8, "haasteet vaihtelevat: %d tehtävätyyppiä" % goals.size())
 	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "Länkkäripeli, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
-	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "whistle", "wind", "train", "music"]:
+	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "rumble", "wind", "train", "music"]:
 		if not Sounds.file(id) is AudioStreamWAV or Sounds.file(id).get_length() < 0.05:
 			_check(false, "ääni puuttuu: " + id)
 	_check(["revolver", "pistol", "sawnoff", "shotgun", "rifle", "elephant", "bow"].map(func(id: String) -> String: return Sounds.of_weapon(id)) == ["revolver", "pistol", "shotgun", "shotgun", "rifle", "elephant", "bow"], "jokaisella aseella on oma äänensä")
@@ -4661,7 +4930,7 @@ func _test_home() -> void:
 	Engine.time_scale = 4.0
 	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
 	var s := Campaign.state
-	_check(Campaign.rest_price() == 20 and Campaign.reroll_price() == 75 and Campaign.doctor_price() == 150 and Campaign.horse_turns() == 2, "hinnat ilman farmia")
+	_check(Campaign.rest_price() == 40 and Campaign.reroll_price() == 75 and Campaign.doctor_price() == 150 and Campaign.horse_turns() == 2, "hinnat ilman farmia")
 	s["money"] = 5200
 	for id: String in Rules.section("farm"):
 		_check(Campaign.build(id) and not Campaign.build(id), "rakennus kerran: %s" % id)
@@ -4679,9 +4948,9 @@ func _test_home() -> void:
 	win.call("rescue")
 	_check(s["deeds"].has("barman") and Campaign.rest_price() == 0, "vangista tulee baarimikko, yksi yö on ilmainen")
 	Campaign.rest()
-	_check(Campaign.rest_price() == 20, "ilmainen yö vain kerran")
+	_check(Campaign.rest_price() == 40, "ilmainen yö vain kerran")
 	win.call("hanging")
-	_check(Campaign.rest_price() == 20, "toinen pelastus ei anna uutta ilmaista yötä")
+	_check(Campaign.rest_price() == 40, "toinen pelastus ei anna uutta ilmaista yötä")
 	s["money"] = 600
 	mission["reward"] = 100
 	var got: Dictionary = win.call("guard")
@@ -4719,6 +4988,7 @@ func _test_home() -> void:
 	_check(b.enemies.all(func(e: Unit) -> bool: return e.alert) and b.enemies.any(func(e: Unit) -> bool: return e.unit_id == "gang_jack"), "väijyttäjät ovat hereillä ja Jackin miehiä on mukana")
 	await _shot("143_vaijytys")
 	for e: Unit in b.enemies.duplicate().slice(1):
+		e.last_breath_used = true
 		b._hurt(e, 9999)
 	var last: Unit = b.enemies[0]
 	b._rig.focus(b.player.position, true)

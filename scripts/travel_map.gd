@@ -70,7 +70,6 @@ func select(i: int) -> void:
 		child.queue_free()
 	_details.add_child(Ui.label("Kartta", 32, Ui.GOLD))
 	if i < 0:
-		_details.add_child(Ui.label("Valitse tehtävä. Uudet tehtävät tulevat, kun päivä vaihtuu.", 20, Ui.PAPER, 330))
 		for id: String in Campaign.state["story"]:
 			var step: Dictionary = Campaign.state["story"][id]
 			_details.add_child(Ui.label("%s: %s" % [Rules.section("bosses")[id]["name"], "kuollut" if step["won"] else ("leiri löytyi" if int(step["done"]) >= Campaign.story_length() else "%d / %d" % [int(step["done"]), Campaign.story_length()])],
@@ -87,7 +86,7 @@ func select(i: int) -> void:
 		_details.add_child(Ui.label(m["place"], 28))
 		if m.get("series", "") != "":
 			var boss: Dictionary = Rules.section("bosses")[m["series"]]
-			_details.add_child(Ui.label("%s: %s" % [boss["name"], boss["text"] if m["objective"] == "boss" else "tehtävä %d / %d" % [int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]], 19, Color("ff9a70"), 330))
+			_details.add_child(Ui.label(boss["name"] if m["objective"] == "boss" else "%s: tehtävä %d / %d" % [boss["name"], int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()], 19, Color("ff9a70"), 330))
 		elif m.has("rival"):
 			_details.add_child(Ui.label("Merkittävä bossi %s: tehtävä %d / %d" % [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1], 19, Color("ff9a70"), 330))
 		elif not foe.is_empty():
@@ -99,7 +98,7 @@ func select(i: int) -> void:
 		_details.add_child(Ui.label(Campaign.goal_text(m), 22, Ui.PAPER, 330))
 		_details.add_child(Ui.Skulls.new(int(m["difficulty"]), 4.0, Campaign.elite_of(m)))
 		if Campaign.elite_of(m):
-			_details.add_child(Ui.label("Eliittikenttä: puolet vihollisista, mutta tuplasti perkkejä ja kaksi hyökkäystä vuorossa. Palkkio +50 %", 19, Color("ff6a5a"), 330))
+			_details.add_child(Ui.label("Eliittikenttä", 19, Color("ff6a5a")))
 		_details.add_child(Ui.label(Campaign.enemy_text(m), 20, Color("ff9a70")))
 		_details.add_child(Ui.label("Kokemus: %d XP" % (int(Rules.section("campaign")["mission_xp"]) * int(m["difficulty"])), 20))
 		_details.add_child(Ui.label("Palkkio: %d $" % Campaign.reward_of(m), 22, Ui.GOLD))

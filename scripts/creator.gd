@@ -64,7 +64,7 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 12)
 	frame.add_child(content)
 	content.add_child(Ui.label("Hiukset ja vaatteet" if _limited else "Millainen hahmosi on?", 32, Ui.GOLD))
-	content.add_child(Ui.label("Ulkonäkö ei vaikuta peliin. Käännä hahmoa vetämällä hiirellä." if _limited else "Ulkonäkö ei vaikuta peliin. Hiukset ja vaatteet voi vaihtaa myöhemmin kaupungissa.\nKäännä hahmoa vetämällä hiirellä.", 16, Ui.FADED.lightened(0.25)))
+	content.add_child(Ui.label("Käännä hahmoa vetämällä hiirellä.", 16, Ui.FADED.lightened(0.25)))
 	_rows.add_theme_constant_override("separation", 8)
 	_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_rows)

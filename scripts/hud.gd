@@ -17,7 +17,7 @@ const HELP: Array = [
 		["6", "side"], ["7", "leikkaussarja"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
 	[["Perkit", [["O", "Overwatch"], ["X", "Maihinmeno"], ["P", "Parry päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"]]],
-		["Peli", [["F1", "tämä ohje"], ["F2", "äänet päälle tai pois"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
+		["Peli", [["F1", "tämä ohje"], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
 ]
 
 const LOG_LINES := 7
@@ -30,6 +30,7 @@ var _status := Status.new()
 var _hint := Label.new()
 var _log := Label.new()
 var _lines: Array[String] = []
+var history: Array[String] = []   # pidempi loki vikaraporttia varten
 var _slots: Dictionary = {}
 var _guns := HBoxContainer.new()
 var _buttons: Dictionary = {}
@@ -103,6 +104,29 @@ func set_slots(arsenal: Array, guns: Dictionary) -> void:
 		_slots[id] = node
 		if DisplayServer.get_name() != "headless":
 			node.show_model(guns[Rules.base(id)])
+
+
+## Eliittikentän nimi ja veriset pääkallot taistelun alussa.
+func show_elite(skulls: int) -> void:
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := Label.new()
+	_add_label(box, title, 40, Control.PRESET_CENTER_TOP)
+	title.text = "Eliittikenttä"
+	title.modulate = Color("ff6a5a")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := preload("res://scripts/ui.gd").Skulls.new(skulls, 7.0, true)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(row)
+	_root.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	box.offset_top += 170
+	box.offset_bottom += 170
+	var fade := box.create_tween()
+	fade.tween_interval(3.0)
+	fade.tween_property(box, "modulate:a", 0.0, 0.8)
+	fade.tween_callback(box.queue_free)
 
 
 func show_turn(title: String, color: Color) -> void:
@@ -226,6 +250,9 @@ func show_hint(text: String) -> void:
 
 func add_log(line: String) -> void:
 	_lines.append(line)
+	history.append(line)
+	if history.size() > 30:
+		history.pop_front()
 	if _lines.size() > LOG_LINES:
 		_lines.pop_front()
 	_log.text = "\n".join(_lines)

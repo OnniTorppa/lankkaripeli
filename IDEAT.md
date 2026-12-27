@@ -567,7 +567,7 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 - Oletuksia: karanneesta ei saa tappopistettä eikä loottia. Katon läpi vaunuun putoaminen on tavallinen putoaminen, ei junasta putoaminen. Pudonnut toveri palaa kaupunkiin tehtävän jälkeen.
 - Toteutusvinkki: juna voi pysyä ruudukossa paikallaan, kun maisema ja raiteet liikkuvat ohi. Silloin liikkumisen, suojien ja näkyvyyden säännöt eivät muutu.
 - **Vaunun irrotus:** vaunujen välisen kytkimen voi tuhota (metalli, TNT) tai irrottaa viereisestä ruudusta 2 toiminnolla. Irronneen vaunun viholliset lasketaan karanneiksi. Kassakaapin vaunua ei voi irrottaa.
-- **Tunneli:** varoitus näkyy 1 vuoroa ennen. Katolla seisova putoaa junasta, matalana oleva ei.
+- **Tunneli:** varoitus näkyy 1 vuoroa ennen. Katolla seisova putoaa junasta, matalana oleva ei. Kesto, pimeys ja ääni: kohta 86.
 - **Reunan reiluus:** ennen ampumista näkyy, jos osuma voi työntää junasta. Työntävät potku, Työntö-perkki ja Rautaleuan haulikko.
 
 ### 64. Kauppojen nimet kaupungissa
@@ -857,6 +857,213 @@ Käyttäjän päätös 27.12.2026.
   - Vain omalle koneelle, mitään ei lähetetä verkkoon. Lopuksi peli näyttää "Vika tallennettu" ja kansion sijainnin.
   - Näppäin mainitaan ohjeissa ja valikossa. Raportit eivät poistu itsestään.
 
+### 83. Ostoskärry ja kassakone
+- Kaupassa tavarat kerätään ensin ostoskärryyn. Pelaaja näkee, mitä on ostamassa, ja maksaa kaiken kerralla (käyttäjän idea 27.12.2026).
+- Ostosta kuuluu kassakoneen kilahdus (käyttäjä).
+- Oletuksia:
+  - Kärry on kaupan listan vieressä: tavaran kuva, nimi, määrä ja hinta, alla yhteensä ja "Rahaa jää". Tavaran klikkaus lisää yhden, kärryn miinusnappi poistaa yhden. "Maksa" ostaa kaiken, "Tyhjennä" tyhjentää.
+  - Koskee kauppaa, asekauppaa ja takahuonetta. Jokaisella on oma kärry.
+  - Kärryyn ei voi lisätä enempää kuin rahat, varasto ja kantoraja sallivat. Kielletty nappi kertoo syyn: "Ei rahaa", "Loppu" tai "Täynnä". Varasto ja rahat muuttuvat vasta maksettaessa.
+  - Aseen näkee kärryssä tieriineen ja parannuksineen. Sama yksilöllinen ase voi olla kärryssä vain kerran.
+  - Ikkunan sulkeminen tyhjentää kärryn. Sitä ei tallenneta.
+  - Lääkäri, saluuna, asesepän työt ja myynti toimivat yhdellä klikkauksella kuten nyt, koska niissä ei kerätä tavaroita. Kilahdus kuuluu aina, kun rahaa vaihtaa omistajaa, mutta vain kerran maksua kohti.
+  - Kilahdus tehdään samalla tavalla kuin pelin muut äänet ja noudattaa ääniasetusta.
+
+### 84. Vapaa kamera ja kävely kaupungissa
+- Pelaaja kääntää kuvakulmaa kaupungissa vapaasti ja kävelee siellä vapaasti (käyttäjän idea 27.12.2026).
+- Oletuksia:
+  - **Kamera** seuraa hahmoa. Hiiren oikea nappi pohjassa kääntää sitä portaattomasti ympäri ja ylös-alas (15-70 astetta), Q ja E kääntävät 45 astetta kuten taistelussa ja rulla zoomaa. Kamera ei mene maan eikä rakennusten sisään.
+  - **Kävely:** WASD ja nuolet liikuttavat hahmoa kuvakulman mukaan, myös vinosti ja ilman ruudukkoa. Shift juoksee. Maan klikkaus kävelee siihen. Seinien, esineiden ja kaupungin reunan läpi ei pääse.
+  - **Kauppoihin:** oven lähellä näkyy paikan nimi ja "F: avaa". Rakennuksen klikkaus kävelee ovelle ja avaa paikan kuten nyt, joten nopea tapa säilyy.
+  - Hahmon peittävä rakennus muuttuu läpikuultavaksi. Avoin ikkuna pysäyttää kävelyn ja kameran.
+  - Kauppojen nimet (kohta 64), taulu ja alareunan napit toimivat kuten ennen kaikista kuvakulmista.
+  - Rakennusten takaseinät ja kaupungin reunat pitää tarkistaa, koska kamera on tähän asti näyttänyt ne vain edestä.
+  - Päävalikon taustakaupunki ei muutu.
+
+### 85. Aseenkantolupa on paperi
+- Seikkailun alussa täytettävä aseenkantolupa (kohta 37) näyttää oikealta paperilta, ei tavalliselta ikkunalta (käyttäjän idea 27.12.2026).
+- Oletuksia:
+  - Sama voxelipaperi kuin etsintäkuulutuksissa (kohta 80), mutta siistimpi: suorat reunat, yksi taitos, koristekehys ja sheriffin tähti. Pienet tekstit ovat tavallista fonttia, jotta ne on helppo lukea.
+  - Otsikko "Aseenkantolupa", "Pölylaakson sheriffi myöntää tämän luvan kantaa asetta", rivit etunimelle ja sukunimelle sekä ruudut Mies ja Nainen. Nimet kirjoitetaan suoraan paperin viivoille.
+  - Alareunassa on allekirjoitusviiva, johon hahmon nimi piirtyy käsialalla kirjoittaessa. "Allekirjoita" lyö paperiin punaisen leiman "Hyväksytty" ja jatkaa hahmon luontiin noin sekunnin päästä. Klikkaus ohittaa odotuksen.
+  - Käsialafontissa pitää olla å, ä ja ö, ja sen lisenssin pitää sallia jakelu pelin mukana. Muuten käytetään pelin omaa fonttia kursiivina.
+  - Nimen säännöt, Enter ja Takaisin-nappi toimivat kuten ennen. Sama paperi näkyy, kun vanhan tallennuksen hahmo allekirjoittaa luvan.
+
+### 86. Pidemmät ja pimeät tunnelit
+- Tarkentaa kohtaa 63. Käyttäjän päätökset 27.12.2026: tunnelin ääni on ärsyttävä ja vaihdetaan, tunneli kestää useamman kierroksen, ja se toimii keinotekoisena yönä.
+- **Ääni** (oletus: tarkoittaa junan pillin vihellystä varoitusvuorolla): vihellys pois. Tilalle hiljainen, matala kumina, joka voimistuu tunneliin tultaessa. Tunnelissa junan ääni on vaimea ja kumiseva. Ei kimeitä eikä äkillisiä ääniä.
+- **Kesto** (oletus): 2-3 kierrosta, arvotaan kentän siemenestä. Varoitus näkyy vuoroa ennen ja kertoo keston: "Tunneli tulee, kestää 3 vuoroa". Tunnelissa näkyy, montako vuoroa on jäljellä. Seuraava varoitus tulee aikaisintaan 4 vuoroa tunnelin päättymisen jälkeen.
+- **Pimeys:** samat säännöt kuin yöllä (kohta 57): näkö 8 ruutua molemmilla puolilla, valaistut ruudut näkyvät kauempaa ja lyhdyt syttyvät. Lyhdyn rikkominen pimentää. Jos on jo yö, näkö ei lyhene lisää. Näkö palautuu heti, kun juna tulee ulos.
+  - Vaunuissa pitää olla lyhtyjä, jotta valolla on merkitystä (oletus: 1-2 vaunua kohti). Kellonaika ja oikean yön muut säännöt eivät muutu.
+- **Katto** (oletuksia): tunneliin tultaessa katolla seisova putoaa junasta ja matalana oleva ei, kuten ennen. Koko tunnelin ajan katolla ei voi nousta seisomaan eikä sinne voi kiivetä. Matalana voi ampua ja laskeutua viereisiä tikkaita alas, mutta ei muuten liikkua. Vihollisia koskevat samat säännöt.
+- Maisema on koko tunnelin ajan tummaa kalliota, eikä yksi kaari vain pyyhkäise ohi.
+
+### 87. Kävelyalue piiloon piilotetuista kerroksista
+- Kun ylempi kerros on piilotettu, sen kävelyalueen ruutuja ei näytetä, koska ne peittävät näkyvyyttä (käyttäjän päätös 27.12.2026).
+- Oletuksia: koskee sekä F-näppäimellä piilotettuja kattoja että hahmon päältä itsestään piilotettuja ruutuja. Sama koskee reittiä, vartiointialueita ja lankojen varoituksia piilotetussa kerroksessa. Alue palaa heti, kun kerros näytetään. Säännöt eivät muutu, vain piirto. Piilotettuun ruutuun ei voi vahingossa kävellä klikkaamalla.
+- Vihje: `battle.gd` täyttää `_range_overlay`-ruudut katsomatta `_is_shown(c)`-tulosta. Alue pitää piirtää uudelleen myös, kun kattojen tila vaihtuu.
+
+### 88. Vähemmän ohjeita, valikoima vaihtuu joka vuorokausi
+- Pelaaja saa itse tutkia ja päätellä. Turhat ohjetekstit poistetaan, eikä uusia lisätä (käyttäjän linjaus 27.12.2026). Osa tiedoista siirtyy muistikirjan tietosivulle (kohta 92).
+
+**Muutettavat ja säilyvät tekstit (käyttäjän valinnat 27.12.2026):**
+
+| Paikka | Teksti |
+|---|---|
+| Saluunan nimi | "Saluuna" |
+| Tallien nimi | "Tallit" |
+| Saluunan huone | "Täydet HP:t. Päivä vaihtuu." |
+| Heinissä tallissa | "Parantaa HP:ta. Päivä vaihtuu." |
+| Asekauppa | "Hylly vaihtuu joka vuorokausi." |
+| Kauppa ja pimeä kauppa | "Varasto vaihtuu joka vuorokausi." (sanamuoto oletus) |
+| Lääkäri, ei vammoja | "Olet terve." |
+| Aseseppä | perkkien selitys säilyy ennallaan |
+| Farmi | "Rosvot polttivat farmin. Voit rakentaa sen uudelleen." Ehdotus, ei päätehtävä: farmi on vapaaehtoinen. |
+| Eliittikenttä | vain nimi ja veriset pääkallot, kartalla ja taistelun alussa |
+
+**Pois kokonaan näkymistä:**
+- Toverit-ikkunan selitys (kertamaksu, ehdokkaiden vaihtuminen, paraneminen) ja haavoittuneen toverin varoituksen selitys. Varoitus itse, nimi ja HP jäävät.
+- Aseet-ikkunan "Mukaan mahtuu...", hahmon luonnin "Ulkonäkö ei vaikuta peliin...", kartan "Valitse tehtävä. Uudet tehtävät..." ja pomojen taktiikkavihjeet kartalla.
+- Junan "varo reunoja" ja "Kassakaappi on veturin takana", vartijan reitin selitys ja "Raahaat ruumista, liike on puolet".
+- Yön teksti kokonaan. Tilalle aurinkokompassi (kohta 93).
+
+**Lyhenevät:** tunneli: "Tunneli!" ja kesto. Vaanija: "Rosvo!". Lyhty: "Ammu lyhty". Savupommi ja polttopullo: vain "Heitä savupommi" ja "Heitä polttopullo". Uusi taso: "Uusi taso!".
+
+- Säilyvät: osumaprosentit, vauriot ja hinnat, perkkien ja tavaroiden kuvaukset, näppäimet, ironman-varoitus, "olet vaara-alueella" ja prologin opastus.
+- **Asekaupan hylly** vaihtuu joka vuorokausi, ei voitetusta tehtävästä (käyttäjä). Oletus: kaupan varasto ja pimeä kauppa samoin, koska niissä on sama teksti ja yöpymistä rajoitetaan (kohta 94).
+- Oletus: vuorokausi vaihtuu yöpymisestä ja jokaisesta tehtävästä kuten nyt, myös paosta. Todennäköisyydet eivät muutu: hyllyssä on ainakin yksi tier II -ase 26 %:n todennäköisyydellä.
+
+### 89. Farmi ja hautausmaa ovat paikkoja
+- Farmille lähdetään kaupungin kadun päästä, ja hautausmaa on kaupungin takana (käyttäjän idea 27.12.2026). Liittyy kohtaan 84.
+- Oletuksia:
+  - Alareunan Farmi- ja Hautausmaa-napit poistuvat. Päävalikon mahdollinen reitti hautausmaalle säilyy.
+  - **Farmi:** itäisen kadun päässä on tienviitta. Kun hahmo kävelee sinne, avautuu farmi, jossa voi kävellä. Pohjana prologin farmikartta. Rakentamattomat huoneet ovat hiiltyneitä raunioita, ja rakennettu huone näkyy oikeasti paikallaan. Rakentaminen tapahtuu huoneen kohdalla.
+  - **Hautausmaa:** saluunan ja kaupan välistä lähtee polku talojen taakse portille. Portista avautuu nykyinen hautausmaa. Kaupunkia laajennetaan pohjoiseen sen verran, että portti ja muutama kivi näkyvät.
+  - Tienviitan ja portin klikkaus kävelee sinne kuten kauppoihin. Takaisin pääsee samaa tietä.
+  - Käynti ei vie vuorokautta. Farmin sänky toimii farmilla, ja saluunan valinta "Oma sänky farmilla" poistuu.
+  - Tehdään kohdan 84 jälkeen, koska vapaa kävely tarvitaan ensin.
+
+### 90. Muistikirja nappien tilalle
+- Kaupungin alareunan laatikkonapit poistuvat. Perkit, aseet, valmistus, hahmo sekä tallennus ja lopetus löytyvät yhdestä muistikirjasta, jota pelaaja kantaa (käyttäjän idea 27.12.2026). Farmi ja hautausmaa ovat paikkoja (kohta 89).
+- Oletuksia:
+  - Kirja avautuu Tab-näppäimellä tai klikkaamalla ruudun alakulmassa olevaa pientä kirjaa. Kirjassa ei ole laatikkoa eikä nimeä. Tab ja Esc sulkevat.
+  - Nahkakantinen voxelikirja samalla tyylillä kuin etsintäkuulutuskirja (kohta 80). Sivun reunassa on kirjanmerkit: Hahmo, Perkit, Aseet, Valmistus, Tiedot (kohta 92). Viimeisellä sivulla on tallennus, lopetus ja asetukset. Pienet tekstit tavallista fonttia.
+  - Kirja aukeaa sivulta, jolla viimeksi oltiin. Uusi valittava perkki näkyy kirjan välistä pilkottavana kirjanmerkkinä, ei tekstinä.
+  - Kirja toimii kaupungissa ja farmilla. Taistelussa sitä voi vain lukea (hahmo ja perkit) omalla vuorolla ilman hintaa.
+  - Kun farmia ja hautausmaata (89) ei vielä ole, niiden linkit ovat kirjan viimeisellä sivulla, jotta mikään ei jää tavoittamattomiin.
+
+### 91. Perkkipuut näyttävät puilta
+- Perkkipuut kasvavat alhaalta ylöspäin ja näyttävät oikeilta puilta. Jokainen puu on erilainen, ja tappopuu on kuollut puu (käyttäjän idea 27.12.2026).
+- Oletuksia:
+  - Ensimmäinen perkki on rungon tyvessä, haarat ovat oksia ja perkit oksien haaroissa. Perkkien järjestys, hinnat ja vaatimukset eivät muutu, vain piirto: `perk_tree.gd` kääntää rivit ylösalaisin.
+  - **Survival: vanha tammi.** Paksu runko, koska keskellä on HP-haara.
+  - **Crafting: mänty.** Rungossa on kirves ja oksilla köysiä ja työkaluja.
+  - **Social: kukkiva poppeli,** jonka oksilla on lyhtyjä.
+  - **Tappopuu: kuollut puu.** Paljaat, mustuneet oksat, luodinreikiä ja varis ylimmällä oksalla.
+  - Opittu perkki näkyy puussa: elävissä puissa oksaan kasvaa lehtiä ja kukkia, kuolleessa puussa oksa alkaa hehkua hiilloksena. Avoin perkki on silmu tai kipinä, lukittu on paljas oksa. Lukittu, avoin ja opittu pitää erottaa myös muodosta, ei vain väristä.
+  - Perkin nimi näkyy aina, kuvaus klikkaamalla. Tasot (esim. 2/3) näkyvät lehtien tai hiillosten määränä ja numerona.
+  - Tappopuussa on 30 perkkiä 8 rivissä, joten sitä voi vierittää tai zoomata, jos nimet eivät muuten mahdu luettavina. Näkymä alkaa juuresta.
+  - Samat puut näkyvät hautausmaalla, harjoituksessa ja toverin koulutuksessa.
+
+### 92. Tietosivu muistikirjassa
+- Muistikirjassa (kohta 90) on oma tietosivu, josta pelaaja voi halutessaan lukea asioita, joita peli ei enää selitä ruudulla (käyttäjän idea 27.12.2026).
+- Oletuksia:
+  - Kirjanmerkki "Tiedot". Aiheet: yö ja lyhdyt, sää, eliittikentät, juna ja tunneli, vammat, toverit, heitettävät, vartijat ja hälytys, aseiden paikat, farmi. Jokaisessa on 1-3 lausetta ja luvut, joita ruudulta poistui, esim. savu 2 vuoroa ja vamma 40 vauriosta.
+  - Aihe ilmestyy kirjaan vasta, kun pelaaja on kohdannut asian. Näin tutkiminen palkitsee eikä sivu paljasta asioita etukäteen. Uudesta merkinnästä ei tule ilmoitusta.
+  - Poikkeus: tieto toverin pysyvästä kuolemasta näkyy heti, kun toverin voi palkata.
+  - Pomoista kirjataan vihje vasta, kun häntä vastaan on taisteltu kerran.
+  - Luvut luetaan `rules.json`-tiedostosta, jotta ne eivät vanhene. Sivua voi lukea myös taistelussa. F1 näyttää yhä vain näppäimet.
+
+### 93. Aurinkokompassi
+- Ruudulla on kompassi, joka näyttää vuorokauden ajan päivän ja yön kuvilla. Se korvaa yön ohjetekstin (käyttäjän idea 27.12.2026).
+- Oletuksia: pyöreä kellotaulu taistelun yläreunassa, ylhäällä sininen taivas ja aurinko, alhaalla tähdet ja kuu. Osoitin liikkuu kellonajan mukaan, ja yön osuus (klo 21-5) on tummempi. Kompassi korvaa myös vuorotekstin kellonajan ja sanan "yö". Tunnelissa taulu on musta, kunnes juna tulee ulos (kohta 86). Näkyy taistelussa ja kaupungissa.
+
+### 94. Yöpyminen kerran tehtävää kohti
+- Pelaaja voi nukkua vain kerran tehtävien välissä. Sitten hänen pitää tehdä tehtävä ennen seuraavaa yötä (käyttäjän päätös 27.12.2026). Näin kauppojen valikoimaa ei voi vaihtaa nukkumalla loputtomasti.
+- Oletuksia:
+  - Koskee huonetta, tallia ja farmin sänkyä yhdessä. Uusi hahmo voi nukkua kerran ennen ensimmäistä tehtävää.
+  - Jokainen päättynyt tehtävä antaa uuden yön, myös pako, jotta heikko hahmo ei jää jumiin. Jengin väijytys matkalla ei anna, koska se ei vie päivää.
+  - Kun yö on käytetty, nappi on himmeä ja siinä lukee "Et ole väsynyt". Tieto tallentuu seikkailuun.
+  - Korvaa vanhan oletuksen, että tallissa voi nukkua ilmaiseksi rajatta.
+- Tallin yö parantaa yhä 25 HP (käyttäjän päätös 27.12.2026).
+- Saluunan huone maksaa 40 $, ennen 20 $ (käyttäjän päätös 27.12.2026). `rules.json`: `rest_price`. Tinkijä laskee sen 32 dollariin. Ilmainen yö ja farmin sänky toimivat kuten ennen.
+
+### 95. Reputaatio
+- Muistikirjassa (kohta 90) on mittari hahmon luonteesta. Siihen vaikuttaa, tappaako hän pakenevia vihollisia ja liittolaisiaan vai säästääkö hän heidät. Molemmissa suunnissa on pieni etu ja pieni haitta. Pahan miehen palkolliset haluavat enemmän palkkaa, mutta viholliset karkaavat ja antautuvat helpommin (käyttäjän idea 27.12.2026).
+- Kaikki luvut ovat oletuksia. Asteikko -100...100, alussa 0:
+
+| Teko | Muutos |
+|---|---|
+| Tappaa pakenevan vihollisen | -5 |
+| Päästää pakenevan karkuun tai ottaa antautuneen vastaan | +5 |
+| Tappaa liittolaisen (farmari, apulaissheriffi, suojeltava tai toveri) | -20 |
+| Liittolainen selviää tehtävästä hengissä, enintään +5 tehtävää kohti | +2 |
+
+| Maine | Arvo | Toverien hinta | Lääkärin hinnat | Vihollisen lopullinen pako |
+|---|---|---|---|---|
+| Pahamaineinen | -60 tai alle | +50 % | ei muutu | 35 % |
+| Pelätty | -59...-20 | +25 % | ei muutu | 25 % |
+| Tuntematon | -19...19 | ei muutu | ei muutu | 15 % |
+| Kunnioitettu | 20...59 | -10 % | -10 % | 10 % |
+| Sankari | 60 tai yli | -20 % | -20 % | 5 % |
+
+- **Pakeneva vihollinen (uusi sääntö):** kun tavallinen vihollinen ensimmäisen kerran perääntyy haavoittuneena, arvotaan taulukon mukaan, pakeneeko hän lopullisesti. Muut toimivat kuten nyt ja palaavat taisteluun.
+  - Pakenevalla on valkoinen liina. Hän ei hyökkää, vaan juoksee lähimmälle kentän reunalle ja poistuu. Jos hän ei pääse ulos tai pelaaja on enintään 6 ruudun päässä ja hänen HP:nsa on alle 30 %, hän antautuu.
+  - Tehtävä laskee hänet pois pelistä, joten "tapa kaikki" ei pakota tappamaan häntä. Karanneesta ei saa tappoa eikä loottia. Antautumisesta saa saman kuin Kädet ylös! -perkistä: tapon ja 15 $.
+  - Vain liinallisen tappaminen vähentää reputaatiota. Tavallisen haavoittuneen saa ampua vapaasti, koska hän palaa taisteluun.
+  - Eivät koske bosseja, nimettyjä, nemesistä eikä kaappauksen kohdetta. Heidän karkaamisensa sääntö ei muutu.
+- Junassa pakeneva antautuu aina. Vahinkokin lasketaan, esim. räjähdys tai romahdus, jos sen aiheutti pelaaja. Toverin tekemää tappoa ei lasketa.
+- Kohdan 67 palkkion vähennys (-25 % liittolaista kohti) säilyy.
+- Perkit Maine ja Paha maine toimivat kuten ennen ja lasketaan mukaan. Mittarin nimi on "Reputaatio", jottei se sekoitu Maine-perkkiin.
+- Kirjassa näkyy viivamittari ja nimi, esim. "Pelätty". Vaikutukset kirjataan tietosivulle (kohta 92) vasta, kun ne on kohdattu.
+- Arvio: pelissä tapetaan noin 200 vihollista. Jos noin 60 % ehtii perääntyä ennen kuolemaansa, pakenevia tulee noin 18, joten täysin johdonmukainen pelaaja pääsee ääripäähän (18 x 5 = 90) vasta pelin lopussa.
+
+### 96. Luotettavuus
+- Muistikirjassa on toinen mittari: onnistuneiden tehtävien osuus kaikista tehtävistä. Hyvä luotettavuus nostaa palkkioita ja huono laskee niitä (käyttäjän idea 27.12.2026).
+- Oletuksia:
+
+| Onnistuneita | Palkkio |
+|---|---|
+| 90 % tai yli | +15 % |
+| 75-89 % | +5 % |
+| 50-74 % | ei muutu |
+| 30-49 % | -10 % |
+| alle 30 % | -15 % |
+
+  - Suhde lasketaan koko pelin tehtävistä (käyttäjän päätös 27.12.2026).
+  - Vaikuttaa vasta, kun tehtäviä on takana vähintään 5. Sitä ennen kirjassa lukee "Ei vielä tunneta".
+  - Epäonnistuminen on pako, menetetty tavoite tai ironmanissa kesken jätetty taistelu. Tiellä tapahtuva väijytys, päivän haaste, harjoitus ja muistelu eivät laske.
+  - Lisä lasketaan yhteen Maine-perkin (+10 %) kanssa, ei kerrota. Kartalla näkyy lopullinen palkkio. Bossin etsintäkuulutuspalkkio ei muutu.
+  - Vanha tallennus: vain voitot tunnetaan, joten laskuri alkaa nollasta.
+
+### 97. Katolta näkee reunan yli
+- Katon reunalta pitää nähdä ja voida ampua alas ilman, että vihollisen täytyy tulla kauemmas (käyttäjän pyyntö ja kuva 27.12.2026: hotellin katto, kyltti reunalla, vihollinen kadulla).
+- Mitattu syy: oma katto katkaisee näköviivan, kun hahmo on yhden ruudun päässä reunasta. Kyltin takana hahmo on aina vähintään siinä, koska kyltti vie reunaruudun. Osuus maan ruuduista, jotka näkyvät katolta reunan suuntaan (24 aavekaupunkia, kopio versiosta HEAD):
+
+| Paikka | 2-4 ruutua | 5-8 ruutua | 9-12 ruutua |
+|---|---|---|---|
+| 1. kerros, reunaruutu | 99 % | 97 % | 86 % |
+| 1. kerros, ruutu reunasta | 61 % | 87 % | 85 % |
+| 2. kerros, reunaruutu | 99 % | 99 % | 93 % |
+| 2. kerros, ruutu reunasta | 7 % | 68 % | 95 % |
+
+- Korjaus (oletus): kun hahmon ja reunan välissä on enintään yksi ruutu kohteen suuntaan, oma katto ei katkaise viivaa. Viiva lasketaan kuin hahmo kurkistaisi reunalta. Kokeessa tämä poisti kaikki oman katon estot ruudun päässä reunasta 2-8 ruudun matkoilla.
+  - Kurkistus toimii myös kyltin ja muun puolisuojan yli, mutta ei täyden suojan läpi. Kaksi ruutua tai kauempana reunasta oleva ei näe jyrkästi alas, kuten nyt.
+  - Toimii molempiin suuntiin: kadulta näkee reunalla olevan ja häntä voi ampua. Suoja ja etäisyys lasketaan hahmon oikeasta ruudusta, joten kyltti antaa yhä half coverin.
+  - Alempi katto, seinä ja savu estävät kuten ennen. Sama sääntö koskee vihollisia, overwatchia ja haulikkoa.
+- Vihje: `combat.gd`, `_floor_between` ja `_peek_cells`. Testitapaus: 2. kerros, kyltti reunaruudussa, hahmo sen takana, kohde kadulla 5 ruudun päässä.
+- Jos kohde on näköetäisyydellä mutta este katkaisee viivan, viestin pitää olla "Katto on tiellä" tai "Este on tiellä", ei "Sumussa, et näe sinne" (oletus).
+
+### 98. Haudat ilman laatikoita
+- Hautojen päällä ei ole nimilaatikoita eikä nappeja. Kun hiiri on haudan kohdalla, hahmon nimi ilmestyy sen yläpuolelle pelkkänä tekstinä kuten kaupoilla (kohta 64). Haudan klikkaus avaa hahmon tiedot (käyttäjän päätös 27.12.2026).
+- Oletuksia:
+  - Vain nimi näkyy, koko pituudessaan. Taso ja tapot ovat tiedoissa. Osoitin muuttuu kädeksi, ja kivi vaalenee hieman.
+  - Klikattava alue on koko hauta (kivi ja kumpu), koska takarivin kivet ovat pieniä ruudulla.
+  - Kuistin eläkeläiset toimivat samoin: nimi hiirellä, tiedot klikkaamalla. "Eläkkeellä"-nappi jää vain, jos heitä on enemmän kuin kuistille mahtuu (5).
+  - Yläkulman ohje "Klikkaa kiveä." poistuu, haudattujen määrä jää.
+  - Tietoikkunan napit (Muistele, perkit, Sulje) säilyvät. Nimi ei näy, kun ikkuna on auki.
+  - Kun hautausmaasta tulee käveltävä paikka (kohta 89), sama toimii siellä.
+
 ## Harkinnassa
 
 Ei avoimia ideoita.
@@ -898,3 +1105,5 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - **Eliitin tappo kahtena tappona:** käyttäjä hylkäsi 27.12.2026. Tappolaskuri laskee sieluja, eikä eliitillä ole niitä enempää kuin muilla.
 - **Bossien kymmenen valmista erikoisasua** (hautausurakoitsija, rautakäsi, korppi jne.): käyttäjä korvasi ne 27.12.2026 vihollisen omalla ulkonäöllä ja komeammalla asulla.
 - **Salainen testitila** (huijausvalikko kesken pelin): hylättiin 27.12.2026, koska testaaja ohjaa peliä jo suoraan koodilla. Tilalle tuli vikaraporttinappi (kohta 82).
+- **Tallin yö puoleen max HP:sta** (kohta 94): käyttäjä piti 25 HP 27.12.2026.
+- **Luotettavuus vain 20 viimeisestä tehtävästä** (kohta 96): käyttäjä valitsi koko pelin 27.12.2026.

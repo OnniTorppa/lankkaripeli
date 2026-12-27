@@ -244,12 +244,13 @@ static func shotgun_share(grid: Grid, from: Vector3i, c: Vector3i, aim: Vector3i
 	var cover: Prop = null if grid.props.has(c) else cover_for(grid, c, from)
 	var best := 0.0
 	for origin in _peek_cells(grid, from):
-		if _floor_between(grid, origin, c):
+		var edge := _edge(grid, origin, c)
+		if _floor_between(grid, origin, c, edge):
 			continue
 		var share := shotgun_pass(cover, stats)
 		for p in _line_props(grid, origin, c):
 			var prop: Prop = grid.props[p]
-			if p != c and prop != cover and not is_own_cover(grid, from, p, aim) and _passes(origin, c, p):
+			if p != c and prop != cover and not is_own_cover(grid, from, p, aim) and _passes(origin, c, p, edge):
 				share *= shotgun_pass(prop, stats)
 		best = maxf(best, share)
 	return best
@@ -336,14 +337,15 @@ static func _peek_cells(grid: Grid, c: Vector3i) -> Array[Vector3i]:
 
 
 static func _line_clear(grid: Grid, from: Vector3i, to: Vector3i, ignored: Vector3i) -> bool:
-	if _floor_between(grid, from, to):
+	var edge := _edge(grid, from, to)
+	if _floor_between(grid, from, to, edge):
 		return false
 	if not grid.smoke.is_empty() and not is_adjacent(from, to):
 		for c: Vector3i in grid.smoke:
-			if c == from or c == to or _passes(from, to, c):
+			if c == from or c == to or _passes(from, to, c, edge):
 				return false
 	for c in _line_props(grid, from, to):
-		if c != ignored and grid.props[c].level == Prop.Level.FULL and _passes(from, to, c):
+		if c != ignored and grid.props[c].level == Prop.Level.FULL and _passes(from, to, c, edge):
 			return false
 	return true
 
@@ -352,18 +354,53 @@ static func _eye(c: Vector3i) -> float:
 	return c.z * Prop.LEVEL_HEIGHT + EYE
 
 
-## Kulkeeko laukaus lattian tai katon läpi.
-static func _floor_between(grid: Grid, from: Vector3i, to: Vector3i) -> bool:
-	for z in range(mini(from.z, to.z) + 1, maxi(from.z, to.z) + 1):
-		var t := (z * Prop.LEVEL_HEIGHT - _eye(from)) / (_eye(to) - _eye(from))
+## Onko katto tai lattia ruutujen välissä. Kurkistus katon reunan yli on otettu huomioon.
+static func roof_between(grid: Grid, a: Vector3i, b: Vector3i) -> bool:
+	return _floor_between(grid, a, b, _edge(grid, a, b))
+
+
+## Katon reunalta kurkistetaan yli: jos ylemmän oma katto katkaisisi viivan ja reunaan on enintään
+## yksi ruutu, viiva kulkee ensin vaakaan reunalle ja vasta siitä alas. Palauttaa reunan kohdan
+## matkalla ylemmästä alempaan (0-1), 0 = suora viiva. Toimii molempiin suuntiin.
+static func _edge(grid: Grid, from: Vector3i, to: Vector3i) -> float:
+	if from.z == to.z:
+		return 0.0
+	var top := from if from.z > to.z else to
+	var low := to if from.z > to.z else from
+	var start := plan(top)
+	var way := plan(low - top)
+	if not grid.floors.has(_cell_at(start + way * EYE / (_eye(top) - _eye(low)), top.z)):
+		return 0.0
+	var steps := maxf(absf(way.x), absf(way.y))
+	for i in 11:
+		var off := 0.55 + i * 0.1
+		if off >= steps:
+			break
+		if not grid.floors.has(_cell_at(start + way * off / steps, top.z)):
+			return off / steps
+	return 0.0
+
+
+static func _cell_at(at: Vector2, level: int) -> Vector3i:
+	return Vector3i(floori(at.x + 0.5), floori(at.y + 0.5), level)
+
+
+## Kulkeeko laukaus lattian tai katon läpi. edge: katso _edge.
+static func _floor_between(grid: Grid, from: Vector3i, to: Vector3i, edge := 0.0) -> bool:
+	if from.z < to.z:
+		return _floor_between(grid, to, from, edge)
+	for z in range(to.z + 1, from.z + 1):
+		var t := edge + (1.0 - edge) * (z * Prop.LEVEL_HEIGHT - _eye(from)) / (_eye(to) - _eye(from))
 		var at := plan(from).lerp(plan(to), t)
-		if grid.floors.has(Vector3i(floori(at.x + 0.5), floori(at.y + 0.5), z)):
+		if grid.floors.has(_cell_at(at, z)):
 			return true
 	return false
 
 
 ## Kulkeeko laukaus esteruudun läpi sen korkeudella. Pelkkä kulman hipaisu ei estä.
-static func _passes(from: Vector3i, to: Vector3i, c: Vector3i) -> bool:
+static func _passes(from: Vector3i, to: Vector3i, c: Vector3i, edge := 0.0) -> bool:
+	if edge > 0.0 and from.z < to.z:
+		return _passes(to, from, c, edge)
 	if from.z == to.z and c.z != from.z:
 		return false
 	var start := plan(from - c)
@@ -381,7 +418,7 @@ static func _passes(from: Vector3i, to: Vector3i, c: Vector3i) -> bool:
 			leave = minf(leave, maxf(t1, t2))
 	if enter >= leave:
 		return false
-	var h1 := lerpf(_eye(from), _eye(to), enter)
-	var h2 := lerpf(_eye(from), _eye(to), leave)
+	var h1 := lerpf(_eye(from), _eye(to), maxf(0.0, enter - edge) / (1.0 - edge))
+	var h2 := lerpf(_eye(from), _eye(to), maxf(0.0, leave - edge) / (1.0 - edge))
 	var bottom := c.z * Prop.LEVEL_HEIGHT
 	return maxf(h1, h2) > bottom and minf(h1, h2) < bottom + WALL_HEIGHT

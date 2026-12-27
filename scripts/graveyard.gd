@@ -1,5 +1,5 @@
 extends Node3D
-## Hautausmaa: jokaisella kuolleella hahmolla on kivi. Klikkaa kiveä, niin näet hahmon tarinan ja perkit.
+## Hautausmaa: jokaisella kuolleella hahmolla on kivi. Nimi näkyy hiirellä, ja klikkaus avaa hahmon tarinan ja perkit.
 
 const Rules := preload("res://scripts/rules.gd")
 const Grid := preload("res://scripts/grid.gd")
@@ -15,6 +15,7 @@ const Battle := preload("res://scripts/battle.gd")
 const Scenario := preload("res://scripts/scenario.gd")
 
 const PER_PAGE := 18
+const PORCH := 5            # näin monta eläkeläistä mahtuu kuistille
 const COLUMNS: Array[float] = [6.5, 9.5, 12.5, 18.5, 21.5, 24.5]
 const CAUSES := {"fall": "putoaminen", "debris": "romahdus", "herd": "karjalauma", "cart": "kaivosvaunu"}
 ## Hautakirjoitus kuolintavan mukaan. "" = muu syy.
@@ -46,7 +47,12 @@ var _page := 0
 var _root := Control.new()
 var _camera := Camera3D.new()
 var _stones: Array[Node3D] = []
-var _tags: Array = []       # [[nappi, paikka], ...]
+var _spots: Array = []      # {number, node, box}: haudat ja kuistin eläkeläiset
+var _sitting: Array = []    # kuistin osuus samoista
+var _hovered := {}
+var _name := Ui.label("", 26)
+var _glow := StandardMaterial3D.new()
+var _mouse := Vector2(-1, -1)
 var _panel: Control
 var _bar: Control
 
@@ -58,10 +64,11 @@ func _ready() -> void:
 	Town._build(self, map, grid, 18.6)
 	for i in _graves.size():
 		(_retired if _graves[i].get("retired", false) else _dead).append(i)
-	for i in mini(5, _retired.size()):
+	for i in mini(PORCH, _retired.size()):
 		var person := _figure(_graves[_retired[-1 - i]])
 		person.position = Unit.cell_to_world(Vector3i(12 + i + int(i > 1), 6, 0))
 		add_child(person)
+		_sitting.append({"number": _retired[-1 - i], "node": person, "box": AABB(person.position + Vector3(-0.45, 0, -0.45), Vector3(0.9, 1.9, 0.9))})
 	# Farmin talon rakentaneille on hienompi kuisti.
 	if _retired.any(func(i: int) -> bool: return "house" in _graves[i].get("farm", [])):
 		for spot: Array in [["rocker", 11.2, 7.9], ["rocker", 18.0, 7.9], ["flowers", 9.4, 7.6], ["flowers", 13.0, 7.9], ["flowers", 16.4, 7.9], ["flowers", 19.6, 7.6]]:
@@ -81,15 +88,78 @@ func _ready() -> void:
 	var title := Ui.label("Hautausmaa", 34, Ui.GOLD)
 	title.position = Vector2(24, 18)
 	_root.add_child(title)
-	var count := Ui.label("Kukaan ei ole vielä kuollut." if _dead.is_empty() else "Haudattuja pyssymiehiä %d. Klikkaa kiveä." % _dead.size(), 20)
+	var count := Ui.label("Kukaan ei ole vielä kuollut." if _dead.is_empty() else "Haudattuja pyssymiehiä %d" % _dead.size(), 20)
 	count.position = Vector2(24, 66)
 	_root.add_child(count)
+	_name.add_theme_constant_override("outline_size", 9)
+	_name.hide()
+	_root.add_child(_name)
+	_glow.albedo_color = Color(1.0, 0.95, 0.8, 0.16)
+	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	show_page(0)
 
 
 func _process(_delta: float) -> void:
-	for tag: Array in _tags:
-		tag[0].position = _camera.unproject_position(tag[1]) - Vector2(tag[0].size.x / 2.0, tag[0].size.y)
+	if not is_inside_tree():
+		return
+	_point_at({} if _panel != null or get_viewport().gui_get_hovered_control() != null else _spot_at(_mouse))
+
+
+## Hauta tai eläkeläinen ruudun kohdassa, {} = ei mitään.
+func _spot_at(at: Vector2) -> Dictionary:
+	var from := _camera.project_ray_origin(at)
+	var along := _camera.project_ray_normal(at)
+	var best := {}
+	var nearest := INF
+	for spot: Dictionary in _spots:
+		var hit: Variant = (spot["box"] as AABB).intersects_ray(from, along)
+		if hit != null and from.distance_to(hit) < nearest:
+			nearest = from.distance_to(hit)
+			best = spot
+	return best
+
+
+## Nimi näkyviin ja kivi vaaleammaksi.
+func _point_at(spot: Dictionary) -> void:
+	if spot.get("node") == _hovered.get("node"):
+		return
+	_light(_hovered, null)
+	_hovered = spot
+	_light(_hovered, _glow)
+	_name.visible = not spot.is_empty()
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW if spot.is_empty() else Input.CURSOR_POINTING_HAND)
+	if spot.is_empty():
+		return
+	_name.text = name_at(spot["number"], _graves[spot["number"]])
+	_name.reset_size()
+	var box: AABB = spot["box"]
+	var at := _camera.unproject_position(Vector3(spot["node"].position.x, box.end.y, spot["node"].position.z))
+	_name.position = (at - Vector2(_name.size.x / 2.0, _name.size.y)).clamp(Vector2(8, 8), _root.size - _name.size - Vector2(8, 8))
+
+
+func _light(spot: Dictionary, with: Material) -> void:
+	if spot.is_empty() or not is_instance_valid(spot["node"]):
+		return
+	for part: Node in [spot["node"]] + spot["node"].find_children("*", "MeshInstance3D", true, false):
+		if part is MeshInstance3D:
+			part.material_overlay = with
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_mouse = event.position
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _panel == null:
+		var spot := _spot_at(event.position)
+		if not spot.is_empty():
+			open_grave(spot["number"])
+
+
+func _exit_tree() -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
 static func name_at(number: int, grave: Dictionary) -> String:
@@ -108,12 +178,11 @@ static func epitaph(number: int, grave: Dictionary) -> String:
 ## Uusin hauta on ensimmäisenä.
 func show_page(page: int) -> void:
 	_page = page
+	_point_at({})
 	for stone in _stones:
 		stone.queue_free()
-	for tag: Array in _tags:
-		tag[0].queue_free()
 	_stones.clear()
-	_tags.clear()
+	_spots = _sitting.duplicate()
 	for i in mini(PER_PAGE, _dead.size() - page * PER_PAGE):
 		var number := _dead[_dead.size() - 1 - page * PER_PAGE - i]
 		var grave: Dictionary = _graves[number]
@@ -126,10 +195,7 @@ func show_page(page: int) -> void:
 				flowers.position = Vector3(side, 0.0, 0.45)
 				stone.add_child(flowers)
 		_stones.append(stone)
-		var words := name_at(number, grave)
-		var tag := Ui.button("%s\ntaso %d, %d tappoa" % [words if words.length() <= 17 else words.left(16) + "…", int(grave.get("level", 1)), int(grave.get("kills", 0))], open_grave.bind(number), true, 14)
-		_root.add_child(tag)
-		_tags.append([tag, stone.position + Vector3(0, 1.75, 0)])
+		_spots.append({"number": number, "node": stone, "box": AABB(stone.position + Vector3(-0.55, 0, -0.45), Vector3(1.1, 1.7, 1.9))})
 	if _bar != null:
 		_bar.queue_free()
 	var buttons: Array = [Ui.button("Takaisin", _leave)]
@@ -137,13 +203,12 @@ func show_page(page: int) -> void:
 		buttons.append(Ui.button("Uudemmat haudat", show_page.bind(page - 1)))
 	if (page + 1) * PER_PAGE < _dead.size():
 		buttons.append(Ui.button("Vanhemmat haudat", show_page.bind(page + 1)))
-	if not _retired.is_empty():
+	if _retired.size() > PORCH:
 		buttons.append(Ui.button("Eläkkeellä (%d)" % _retired.size(), open_porch))
 	_bar = Ui.row(buttons)
 	_root.add_child(_bar)
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_process(0.0)
 
 
 func _figure(grave: Dictionary) -> Unit:

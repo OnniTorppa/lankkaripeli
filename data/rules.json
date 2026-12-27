@@ -200,7 +200,7 @@
     "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
-    "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 20, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
+    "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
     "practice_difficulty": 1, "exit_radius": 3.5, "group_gap": 7
   },
   "abilities": {

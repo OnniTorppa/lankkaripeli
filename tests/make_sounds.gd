@@ -27,10 +27,10 @@ func _init() -> void:
 	_save("reload", _reload())
 	_save("turn", _bell(660.0, 0.7, 0.35))
 	_save("bell", _bell(420.0, 2.2, 0.9))
-	_save("whistle", _whistle())
 	_save("wind", _wind(8.0), true)
 	_save("train", _train(4.0), true)
 	_save("music", _music(), true)
+	_save("rumble", _rumble(3.4))
 	quit()
 
 
@@ -147,16 +147,16 @@ func _bell(tone: float, seconds: float, body: float) -> PackedFloat32Array:
 	return out
 
 
-## Junan pilli: kolme ääntä ja höyryä.
-func _whistle() -> PackedFloat32Array:
-	var out := _empty(1.9)
+## Tunneli: matala kumina, joka voimistuu ja vaimenee hitaasti. Ei kimeää eikä äkillistä.
+func _rumble(seconds: float) -> PackedFloat32Array:
+	var out := _empty(seconds)
+	var a := 0.0
+	var b := 0.0
 	for i in out.size():
 		var t := float(i) / RATE
-		var loud := minf(1.0, t * 9.0) * clampf((1.9 - t) * 3.0, 0.0, 1.0)
-		var bend := 1.0 + 0.012 * sin(t * 9.0) - 0.05 * exp(-t * 9.0)
-		for tone: float in [440.0, 554.0, 659.0]:
-			out[i] += sin(TAU * tone * bend * t) * 0.3 * loud
-		out[i] += _rng.randf_range(-0.12, 0.12) * loud
+		a = lerpf(_rng.randf_range(-1.0, 1.0), a, 0.975)
+		b = lerpf(a, b, 0.96)
+		out[i] = (b * 5.0 + sin(TAU * 52.0 * t) * 0.12 + sin(TAU * 78.5 * t) * 0.06) * pow(sin(PI * t / seconds), 1.5)
 	return out
 
 

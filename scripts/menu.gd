@@ -66,6 +66,7 @@ func show_main() -> void:
 	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
 	box.add_child(_full)
 	box.add_child(Ui.button("Lopeta", func() -> void: get_tree().quit()))
+	box.add_child(Ui.label("Näitkö jotain outoa? F8 tallentaa vikaraportin.", 16, Ui.FADED))
 
 
 func _switch_sound(tune: bool) -> void:

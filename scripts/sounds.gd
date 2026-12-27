@@ -4,7 +4,7 @@ extends Node3D
 
 const Rules := preload("res://scripts/rules.gd")
 const Settings := preload("res://scripts/settings.gd")
-const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "whistle": -4.0}
+const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "rumble": -14.0}
 
 static var sounds := true
 static var music := true
@@ -56,12 +56,12 @@ static func of_weapon(id: String) -> String:
 	return "shotgun" if Rules.weapon(id).has("cone_deg") else ("rifle" if Rules.weapon(id).get("class", "") == "two" else "revolver")
 
 
-func play(id: String, at: Vector3) -> void:
+func play(id: String, at: Vector3, extra := 0.0) -> void:
 	if silent() or not sounds or not is_inside_tree():
 		return
 	var node := AudioStreamPlayer3D.new()
 	node.stream = file(id)
-	node.volume_db = LOUD.get(id, 0.0)
+	node.volume_db = float(LOUD.get(id, 0.0)) + extra
 	node.unit_size = 22.0
 	node.max_db = 6.0
 	node.panning_strength = 1.6

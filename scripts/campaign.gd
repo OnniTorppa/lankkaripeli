@@ -291,8 +291,14 @@ static func max_of(id: String) -> int:
 	return int(rules["max"]) + pockets
 
 
+## Asekaupan hylly, tarvikkeet ja pimeä kauppa. Vaihtuvat joka vuorokausi.
 static func restock() -> void:
 	roll_guns()
+	if effects().has("black"):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var kinds: Array = _for_sale()["guns"]
+		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds[rng.randi_range(0, kinds.size() - 1)], 2)]
 	state["stock"] = {}
 	for id: String in Rules.section("shop"):
 		if Rules.section("shop")[id].has("stock"):
@@ -350,15 +356,12 @@ static func new_knife() -> Dictionary:
 	return {"tier": 0, "mods": {}}
 
 
-## Asekaupan hylly: arvotut ampuma-aseet ja lähitaisteluaseet. Vaihtuu, kun tehtävä on voitettu.
+## Asekaupan hylly: arvotut ampuma-aseet ja lähitaisteluaseet. Vaihtuu joka vuorokausi.
 static func roll_guns() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var kinds := {"guns": [], "blades": []}
-	for id: String in Rules.section("weapons"):
-		if Rules.section("weapons")[id].has("price"):
-			kinds["blades" if Rules.has_tag(id, "melee") else "guns"].append(id)
-	state["guns"] = {}
+	var kinds := _for_sale()
+	state["guns"] = {"black": state["guns"]["black"]} if state.get("guns", {}).has("black") else {}
 	for part: String in kinds:
 		state["guns"][part] = []
 		for i in int(Rules.section("tiers")["for_sale"]):
@@ -366,8 +369,14 @@ static func roll_guns() -> void:
 			var chance: Array = Rules.section("tiers")["chance"]
 			var level := 0 if roll < chance[0] else (1 if roll < chance[0] + chance[1] else 2)
 			state["guns"][part].append(Rules.roll_weapon(rng, kinds[part][rng.randi_range(0, kinds[part].size() - 1)], level))
-	if effects().has("black"):
-		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds["guns"][rng.randi_range(0, kinds["guns"].size() - 1)], 2)]
+
+
+static func _for_sale() -> Dictionary:
+	var kinds := {"guns": [], "blades": []}
+	for id: String in Rules.section("weapons"):
+		if Rules.section("weapons")[id].has("price"):
+			kinds["blades" if Rules.has_tag(id, "melee") else "guns"].append(id)
+	return kinds
 
 
 static func buy_from_shelf(part: String, index: int) -> bool:
@@ -533,10 +542,16 @@ static func heal_injury(id: String) -> bool:
 	return true
 
 
+## Tehtävien välissä voi nukkua vain kerran. Muuten kauppojen valikoimaa voisi vaihtaa loputtomasti.
+static func can_sleep() -> bool:
+	return not state.get("slept", false)
+
+
 ## Yö saluunassa: täydet HP:t, uusi päivä ja uudet tehtävät.
 static func rest() -> bool:
-	if not pay(rest_price()):
+	if not can_sleep() or not pay(rest_price()):
 		return false
+	state["slept"] = true
 	if not has_room("bed"):
 		state["deeds"].erase("free_night")
 	_next_day()
@@ -546,14 +561,19 @@ static func rest() -> bool:
 
 
 ## Ilmainen yö tallissa, jotta rahaton pelaaja ei jää jumiin.
-static func sleep_rough() -> void:
+static func sleep_rough() -> bool:
+	if not can_sleep():
+		return false
+	state["slept"] = true
 	_next_day()
 	state["hp"] = mini(max_hp(), number("hp") + int(Rules.section("campaign")["rough_heal"]))
 	save()
+	return true
 
 
 static func _next_day() -> void:
 	state["day"] = number("day") + 1
+	restock()
 	_renew_bosses()
 	roll_missions()
 
@@ -908,7 +928,6 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["money"] += out["challenge"]
 		xp += int(rules["mission_xp"]) * difficulty
 		state["wins"] = number("wins") + 1
-		restock()
 		if mission["objective"] == "treasure":
 			var kinds: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
 			var dice := _dice()
@@ -962,6 +981,7 @@ static func finish(result: Dictionary) -> Dictionary:
 	state["mission"] = {}
 	state.erase("counted")
 	if not mission.has("road"):
+		state.erase("slept")
 		_next_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
 	save()
 	return out
@@ -1241,13 +1261,14 @@ static func _read_rivals() -> Array:
 	var found: Array = reader.data if reader.data is Array else [reader.data]
 	var out: Array = []
 	var dice := _dice()
+	var worn := found.filter(func(foe: Variant) -> bool: return foe is Dictionary).map(func(foe: Dictionary) -> String: return (foe.get("person", {}).get("flair", []) + [""])[0])
 	for foe: Variant in found:
 		if not foe is Dictionary or not foe.has_all(["name", "victim", "gun", "skulls", "perks", "escapes"]) or not Rules.section("weapons").has(Rules.base(foe["gun"])):
 			continue
 		foe["perks"] = foe["perks"].filter(func(id: String) -> bool: return Rules.section("perks").has(id))
 		foe.merge({"kills": 0, "victims": [foe["victim"]], "guns": [foe["gun"]], "person": Looks.known(foe["name"]), "deeds": foe.get("victims", [foe["victim"]]).map(func(who: String) -> Dictionary: return {"name": who, "gun": "", "place": "", "petty": ""})})
 		foe["guns"] = foe["guns"].filter(func(id: String) -> bool: return Rules.section("weapons").has(Rules.base(id)))
-		Looks.dress(foe["person"], dice, 3 if foe.get("major", false) else mini(int(foe["kills"]), 2), out.map(func(other: Dictionary) -> String: return other["person"]["flair"][0]))
+		Looks.dress(foe["person"], dice, 3 if foe.get("major", false) else mini(int(foe["kills"]), 2), worn + out.map(func(other: Dictionary) -> String: return other["person"]["flair"][0]))
 		foe["person"]["skulls"] = foe["victims"].size()
 		out.append(foe)
 	return out

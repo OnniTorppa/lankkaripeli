@@ -17,6 +17,10 @@ void fragment() {
 "
 
 
+var shown := Callable()          # palauttaa false ruuduille, joita ei piirretä (piilotettu kerros)
+var _tiles: Dictionary = {}
+
+
 func _init(tile_size: float, height: float) -> void:
 	var shader := Shader.new()
 	shader.code = SHADER
@@ -35,9 +39,18 @@ func _init(tile_size: float, height: float) -> void:
 
 ## tiles: Vector3i -> Color
 func show_tiles(tiles: Dictionary) -> void:
-	multimesh.instance_count = tiles.size()
+	_tiles = tiles
+	refresh()
+
+
+## Piirtää samat ruudut uudelleen, kun kerroksia on piilotettu tai näytetty.
+func refresh() -> void:
+	var cells: Array = _tiles.keys()
+	if shown.is_valid():
+		cells = cells.filter(shown)
+	multimesh.instance_count = cells.size()
 	var i := 0
-	for c: Vector3i in tiles:
+	for c: Vector3i in cells:
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(c.x + 0.5, c.z * Prop.LEVEL_HEIGHT, c.y + 0.5)))
-		multimesh.set_instance_color(i, tiles[c])
+		multimesh.set_instance_color(i, _tiles[c])
 		i += 1
