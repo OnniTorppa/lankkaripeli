@@ -33,7 +33,7 @@ func _initialize() -> void:
 ## Lopettaa jumiin jääneen testin, esim. skriptivirheen jälkeen.
 func _watchdog() -> void:
 	# Kaikki tehtävätyypit peräkkäin vievät kuormitetulla koneella yli minuutin.
-	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards", "horse", "maps", "maps2"] else 70.0, true, false, true).timeout
+	await create_timer(120.0 if OS.get_cmdline_user_args()[0] in ["boss", "boss2", "guards", "horse", "maps", "maps2", "town"] else 70.0, true, false, true).timeout
 	print("VIRHE aikakatkaisu")
 	quit(1)
 
@@ -82,6 +82,7 @@ func _run() -> void:
 		"fixes": await _test_fixes()
 		"betray": await _test_betray()
 		"leave": await _test_leave()
+		"slots": await _test_slots()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
@@ -895,6 +896,8 @@ func _test_battle() -> void:
 	await _until(func() -> bool: return b.state == b.State.PLAYER and b.player.actions == 1)
 	_check(bandit.hp <= 920 and brute.hp <= 920, "haulikko osuu molempiin kartiossa")
 	_check(b.player.ammo["shotgun"] == 0 and not b._can_use("shotgun"), "molemmat piiput tyhjenevät")
+	_check(b.weapon == "shotgun", "ammuttu haulikko jää valituksi")
+	b._on_command("cancel")
 	b._on_command("shotgun")
 	_check(b.weapon == "shotgun" and b._aim_info(bandit.cell)["hint"].begins_with("Ase on tyhjä"), "tyhjän aseen voi valita, vihje kehottaa lataamaan")
 	_check(not await b.try_attack(bandit.cell), "tyhjällä ei voi ampua")
@@ -1263,7 +1266,10 @@ func _test_buying() -> void:
 	s["money"] = 700
 	s["arms"]["two"] = "shotgun"
 	_check(Campaign.weapons() == ["revolver", "shotgun"] and s["knives"].size() == 1, "alussa revolveri, haulikko ja puukko")
-	_check(Campaign.buy_weapon("machete") and s["arms"]["melee"] == "machete" and Campaign.buy_weapon("rifle") and s["stash"] == ["rifle"], "machete menee suoraan mukaan, kivääri varastoon")
+	_check(not Campaign.carry_knives() and Campaign.buy_weapon("machete") and s["arms"]["melee"] == "" and s["stash"] == ["machete"], "machete menee varastoon, kun paikalla on puukko")
+	_check(Campaign.carry("machete", "melee") and s["arms"]["melee"] == "machete" and s["knives"].size() == 1, "machete vaihtuu puukon tilalle, puukko jää varastoon")
+	_check(Campaign.carry_knives() and s["arms"]["melee"] == "" and s["stash"] == ["machete"] and Campaign.carry("machete", "melee"), "puukot voi ottaa takaisin")
+	_check(Campaign.buy_weapon("rifle") and s["stash"] == ["rifle"], "kivääri menee varastoon")
 	_check(Campaign.carry("rifle", "two") and Campaign.weapons() == ["revolver", "rifle"] and s["stash"] == ["shotgun"], "kivääri vaihtuu haulikon tilalle")
 	_check(Campaign.sell_weapon("shotgun") and Campaign.number("money") == 490 and not Campaign.sell_weapon("rifle"), "haulikosta saa 50 $, mukana olevaa ei voi myydä")
 	_check(Campaign.buy_weapon("knife") and Campaign.buy_weapon("knife") and not Campaign.buy_weapon("knife"), "puukkoja mahtuu 3")
@@ -1349,6 +1355,49 @@ func _test_arms() -> void:
 	_check(await b.try_attack(near) and a.cell == Vector3i(7, 10, 0) and lost.call(a) >= 10 and lost.call(a) <= 45 and p.knives.size() == 2, "potku siirtää kohdetta 2 ruutua")
 	setup.call(guns, "", {}, "knife", "kick", near, Vector3i(6, 10, 0))
 	_check(await b.try_attack(near) and a.cell == near, "toinen hahmo pysäyttää työnnön")
+	# Ase ja tapa pysyvät valittuina oman vuoron ajan.
+	var ready_again := func() -> bool: return b.state == b.State.PLAYER
+	setup.call(guns, "", {}, "revolver", "head", Vector3i(8, 10, 0))
+	_check(await b.try_attack(a.cell), "laukaus päähän")
+	await _until(ready_again)
+	_check(b.weapon == "revolver" and b.mode == "head" and await b.try_attack(a.cell), "sama laukaus onnistuu heti uudelleen")
+	await _until(ready_again)
+	setup.call(guns, "", {}, "shotgun", "both", Vector3i(6, 10, 0))
+	_check(await b.try_attack(a.cell), "kaksi piippua")
+	await _until(ready_again)
+	_check(b.weapon == "shotgun" and b.mode == "" and p.ammo["shotgun"] == 0, "tyhjä haulikko jää valituksi, tapa vaihtuu tavalliseen")
+	_check(await b.try_reload("shotgun") and b.weapon == "shotgun", "lataus heti perään")
+	await _until(ready_again)
+	setup.call(guns, "", {}, "knife", "throw", Vector3i(7, 10, 0))
+	p.actions = 3
+	p.shots_left = 3
+	_check(await b.try_attack(a.cell) and b.weapon == "knife" and b.mode == "throw", "seuraava puukko valmiina heittoon")
+	await _until(ready_again)
+	_check(await b.try_attack(a.cell) and b.weapon == "fists" and b.mode == "", "viimeisen puukon jälkeen nyrkit")
+	await _until(ready_again)
+	setup.call(guns, "", {}, "revolver", "head", Vector3i(8, 10, 0))
+	b.end_turn()
+	_check(b.weapon == "" and b.mode == "", "vuoron loppu nollaa valinnan")
+	await _until(ready_again)
+	_check(b.weapon == "" and b.mode == "", "uusi vuoro alkaa ilman valintaa")
+	for item: Dictionary in b._dropped:
+		item["node"].queue_free()
+	b._dropped.clear()
+	setup.call(["revolver", "revolver:2", "shotgun"], "", {}, "", "", near)
+	_check(b._arsenal() == [["1", "revolver"], ["2", "revolver:2"], ["3", "shotgun"], ["4", "knife"], ["5", "tnt"]], "näppäimet 1-5: %s" % [b._arsenal()])
+	for blade: String in ["machete", "axe", "pick"]:
+		setup.call(["revolver", "shotgun"], blade, {}, blade, "kick", near)
+		_check(p.knives.is_empty() and b._arsenal() == [["1", "revolver"], ["3", "shotgun"], ["4", blade], ["5", "tnt"]], "%s: ei puukkoja, paikat eivät siirry" % blade)
+		_check("kick" in b._modes(blade) and await b.try_attack(near) and a.cell == Vector3i(7, 10, 0) and lost.call(a) <= 45, "%s: potku toimii" % blade)
+		await _until(func() -> bool: return b.state == b.State.PLAYER)
+	setup.call(guns, "machete", {}, "", "", Vector3i(9, 13, 0))
+	b._drop_knife(Vector3i(5, 10, 0), Campaign.new_knife(), false)
+	b._refresh_player_view()
+	_check(await b.try_move(Vector3i(6, 10, 0)) and p.knives.is_empty() and b._spare.size() == 1 and p.best_melee() == "machete", "macheten kanssa poimittu puukko menee varastoon")
+	b._spare.clear()
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	for foe: String in ["boss_kalkkaro", "gang_kalkkaro", "gang_rautaleuka"]:
+		_check(int(Rules.unit(foe)["knives"]) == 0, "%s: ei puukkoja lyömäaseen lisäksi" % foe)
 	setup.call(guns, "axe", {}, "axe", "sweep", near, Vector3i(5, 11, 0))
 	_check(await b.try_attack(near) and lost.call(a) >= 40 and lost.call(c) >= 40, "kirveen kaari osuu kahteen")
 	setup.call(guns, "machete", {"machete_bleed": 1}, "machete", "double", near)
@@ -1649,7 +1698,7 @@ func _test_craft() -> void:
 	p.arm(["revolver~1~reload=1", "shotgun"], "", [{"tier": 1, "mods": {"hook": 2}}, {"tier": 0, "mods": {}}], Voxels.guns())
 	b.weapon = "knife"
 	b._on_command("knife")
-	_check(b.weapon == "knife" and p.full_id("knife") == "knife", "V vaihtaa puukkoa")
+	_check(b.weapon == "knife" and p.full_id("knife") == "knife", "4 vaihtaa puukkoa")
 	b._on_command("knife")
 	await b.try_attack(a.cell)
 	await _until(idle)
@@ -3710,6 +3759,56 @@ func _test_fixes() -> void:
 	_check(Campaign.resume() and Campaign.state["town_seen"], "kaupungin esittely tallentuu")
 
 
+## Lyömäase vie puukkojen paikan, mutta puukot säilyvät varastossa tehtävän yli. Myös vanhat tallennukset ja haudat.
+func _test_slots() -> void:
+	Engine.time_scale = 4.0
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var s := Campaign.state
+	s["arms"] = {"one": "revolver", "one2": "", "two": "shotgun", "melee": "machete"}
+	s["knives"] = [{"tier": 1, "mods": {"hook": 2}}, Campaign.new_knife()]
+	s["kits"] = 1
+	Battle.mission = Campaign.travel(s["missions"][0])
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b: Node = current_scene
+	_check(b.player.knives.is_empty() and b._spare.size() == 2 and b.player.melee_weapon == "machete", "machete mukana, puukot varastossa")
+	for press: Array in [[KEY_1, "revolver"], [KEY_3, "shotgun"], [KEY_4, "machete"], [KEY_5, "tnt"]]:
+		b.weapon = ""
+		_key(press[0])
+		await process_frame
+		_check(b.weapon == press[1] or (press[1] == "tnt" and b.player.tnt == 0), "näppäin %d: %s" % [press[0] - KEY_0, b.weapon])
+	b.weapon = ""
+	for old: int in [KEY_2, KEY_Z, KEY_B, KEY_V]:
+		_key(old)
+		await process_frame
+		_check(b.weapon == "", "näppäin %s ei valitse asetta" % OS.get_keycode_string(old))
+	var bandages: int = b.player.bandages
+	b.player.hp = 40
+	b._refresh_player_view()
+	_key(KEY_6)
+	await _wait(0.5)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(b.player.bandages == bandages - 1 and b.player.hp > 40, "6 sitoo haavan")
+	await _shot("71_taistelu")
+	b.player.tnt = 2
+	b.player.actions = 2
+	b.weapon = "tnt"
+	b._fuse = 3
+	var spot: Vector3i = b.grid.nearest_free(b.player.cell)
+	_check(await b.try_attack(spot) and b.player.tnt == 1 and b.weapon == "", "TNT ei jää valituksi heiton jälkeen")
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	b._finish("win")
+	_check(Campaign.state["knives"].size() == 2 and int(Campaign.state["knives"][0]["tier"]) == 1, "puukot säilyvät parannuksineen")
+	var old := Campaign.memory_of({"arms": {"one": "revolver", "two": "", "melee": "axe"}, "knives": [Campaign.new_knife()]})
+	Battle.mission = {}
+	Battle.practice = old
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	_check(current_scene.player.knives.is_empty() and current_scene.player.melee_weapon == "axe", "muistelu: vanhan haudan kirves syrjäyttää puukot")
+
+
 func _test_daily() -> void:
 	_test_paths()
 	Engine.time_scale = 4.0
@@ -3727,7 +3826,14 @@ func _test_daily() -> void:
 		if not map.has("attempts"):
 			_check(false, "päivän %d kenttä puuttuu" % i)
 	_check(not Daily.suits("ruuti", ["revolver", "rifle", "machete"]) and Daily.suits("ruuti", ["revolver", "shotgun", "machete"]) and not Daily.suits("kallo5", ["revolver", "rifle", "axe"]), "päivän haasteen perkit sopivat aseisiin")
-	_check(not Sounds._setting({"sounds": false}, "sounds") and Sounds._setting({"sounds": 0.0}, "sounds") and Sounds._setting({}, "sounds"), "outo ääniasetus tarkoittaa oletusta")
+	var settings := Sounds.Settings
+	_check(not settings.flag({"sounds": false}, "sounds", true) and settings.flag({"sounds": 0.0}, "sounds", true) and settings.flag({}, "sounds", true), "outo ääniasetus tarkoittaa oletusta")
+	settings.path = "user://testiasetukset_%d.json" % OS.get_process_id()
+	settings.write({"sounds": false, "music": true})
+	settings.write({"fullscreen": true})
+	_check(not settings.flag(settings.read(), "sounds", true) and settings.flag(settings.read(), "fullscreen", false), "koko näytön valinta ei nollaa ääniä")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.path))
+	_check(not settings.flag(settings.read(), "fullscreen", false), "ensimmäisellä kerralla ikkuna")
 	_check(goals.size() >= 8, "haasteet vaihtelevat: %d tehtävätyyppiä" % goals.size())
 	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "Länkkäripeli, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
 	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "whistle", "wind", "train", "music"]:

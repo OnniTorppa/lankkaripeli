@@ -9,7 +9,7 @@ const Pals := preload("res://scripts/pals.gd")
 
 
 # Perkit, joiden ase lukee vain tekstissä. Vihollisille niitä ei arvota.
-const ONLY := {"kallo5": "pistooli", "juoksu": "sawnoff", "hiljainen": "bow", "murskaus": "heavy", "verenvuoto": "machete"}
+const ONLY := {"kallo5": "pistooli", "juoksu": "sawnoff", "hiljainen": "bow", "murskaus": "heavy", "verenvuoto": "machete", "puukkosade": "knife"}
 
 
 ## Tietokoneen päivämäärä muodossa 2026-12-26.
@@ -24,7 +24,8 @@ static func suits(id: String, weapons: Array) -> bool:
 	if tag == "" or tag == "melee":
 		return true   # lähitaisteluase on aina mukana
 	return weapons.any(func(gun: String) -> bool:
-			return not Rules.has_tag(gun, tag.substr(1)) if tag.begins_with("!") else Rules.has_tag(gun, tag))
+			var held := gun if gun != "" else "knife"   # tyhjä lähitaistelupaikka = puukot
+			return not Rules.has_tag(held, tag.substr(1)) if tag.begins_with("!") else Rules.has_tag(held, tag))
 
 
 ## Tiedot muodossa Battle.practice. Sama päivä antaa aina saman tuloksen.
@@ -54,7 +55,7 @@ static func setup(date: String) -> Dictionary:
 		"daily": date, "objective": objective, "kind": pick.call(kinds), "seed": dice.randi_range(1, 99999),
 		"biome": pick.call(Biomes.ALL.keys()), "difficulty": int(rules["skulls"]), "setting": "normal", "hour": float(dice.randi_range(7, 21)),
 		"person": Pals.roll(dice)["person"], "perks": perks, "weapons": weapons,
-		"melee": blade, "tnt": 2, "bandages": 2, "kits": 0, "knives": 2, "healed": 4,
+		"melee": "" if Rules.base(blade) == "knife" else blade, "tnt": 2, "bandages": 2, "kits": 0, "knives": 2 if Rules.base(blade) == "knife" else 0, "healed": 4,
 		"items": {"smoke": 1, "fire": 1, "nail": 0, "ap": 0, "slug": 0, "plate": dice.randi_range(0, 1)},
 	}
 

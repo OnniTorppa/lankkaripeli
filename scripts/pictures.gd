@@ -14,7 +14,7 @@ static func fill(view: SubViewport, voxels: Dictionary, from: Vector3) -> void:
 	view.own_world_3d = true
 	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	view.add_child(Voxels.build(voxels, 1.0, Vector3.ZERO))
+	view.add_child(Voxels.build(voxels, 1.0, Vector3.ZERO, false))
 	var bounds := AABB(Vector3(voxels.keys()[0]), Vector3.ONE)
 	for v: Vector3i in voxels:
 		bounds = bounds.merge(AABB(Vector3(v), Vector3.ONE))

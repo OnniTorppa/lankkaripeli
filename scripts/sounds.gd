@@ -3,9 +3,9 @@ extends Node3D
 ## Paikalliset äänet kuuluvat siitä suunnasta, jossa ne syntyvät, myös sumusta.
 
 const Rules := preload("res://scripts/rules.gd")
+const Settings := preload("res://scripts/settings.gd")
 const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "whistle": -4.0}
 
-static var path := "user://asetukset.json"
 static var sounds := true
 static var music := true
 static var _known := false
@@ -21,33 +21,23 @@ func _init() -> void:
 
 ## Testeissä ja ilman ikkunaa ollaan hiljaa.
 static func silent() -> bool:
-	return DisplayServer.get_name() == "headless" or OS.get_cmdline_args().has("--script")
+	return Settings.locked()
 
 
 static func recall() -> void:
 	if _known:
 		return
 	_known = true
-	if silent() or not FileAccess.file_exists(path):
+	if silent():
 		return
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if data is Dictionary:
-		sounds = _setting(data, "sounds")
-		music = _setting(data, "music")
-
-
-## Vain totuusarvo kelpaa. Käsin muokattu outo arvo tarkoittaa oletusta.
-static func _setting(data: Dictionary, key: String) -> bool:
-	var value: Variant = data.get(key, true)
-	return value if value is bool else true
+	var data := Settings.read()
+	sounds = Settings.flag(data, "sounds", true)
+	music = Settings.flag(data, "music", true)
 
 
 static func store() -> void:
-	if silent():
-		return
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify({"sounds": sounds, "music": music}))
+	if not silent():
+		Settings.write({"sounds": sounds, "music": music})
 
 
 static func file(id: String) -> AudioStream:

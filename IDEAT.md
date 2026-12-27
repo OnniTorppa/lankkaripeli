@@ -238,7 +238,7 @@ Periaate: Survivalin käsityöhaara parantaa, Crafting tekee aseita ja varusteit
 - Lähitaisteluun ei lasketa perusbonusta +3. Osumat ilman muita muokkaimia: 25 / 40 / 60 / 75 / 85 / 100 %. Yli 125 HP on siis varma osuma, mutta hakun ja macheten vähennykset vaikuttavat silti.
 - Suoja ei auta lähitaistelussa, mutta seinän läpi ei voi lyödä. Iholla olevan kohteen -2 ei koske lähitaistelua (oletus).
 - Lähitaistelun ääni kuuluu 3 ruutua (laukaus 14).
-- **Puukko:** kaikkien hahmojen vakioase. 20-35, critti 10 %. Erikoisuus: heitto, joka noudattaa lähitaistelun osumasääntöä ja nostaa critin 10 %:sta 40 %:iin. Heiton kantama on 4 ruutua, ja suoja vaikuttaa siihen normaalisti. Heitetty puukko on poissa, kunnes sen poimii. Mukana enintään 3, Isommat taskut -perkillä 5.
+- **Puukko:** vakioase, ellei lähitaistelupaikalla ole muuta (kohta 71). 20-35, critti 10 %. Erikoisuus: heitto, joka noudattaa lähitaistelun osumasääntöä ja nostaa critin 10 %:sta 40 %:iin. Heiton kantama on 4 ruutua, ja suoja vaikuttaa siihen normaalisti. Heitetty puukko on poissa, kunnes sen poimii. Mukana enintään 3, Isommat taskut -perkillä 5.
   - Pelaaja aloittaa yhdellä puukolla. Jokainen puukko on oma yksilönsä, jolla on oma tier ja omat parannukset (kohta 29), joten mukana voi olla erilaisia puukkoja eri tilanteisiin. Tallenna puukot listana, ei lukumääränä.
   - Pelaaja valitsee, mikä puukko on kädessä. Vaihto ei maksa toimintoa (oletus).
 - **Nyrkit:** käytössä, kun puukot on heitetty. 10-15, critti 10 %. Erikoisuus: potku, normaali vaurio ja kohde siirtyy 2 ruutua taaksepäin, myös alas reunalta. Potku on aina käytettävissä, vaikka puukko olisi kädessä.
@@ -254,7 +254,7 @@ Periaate: Survivalin käsityöhaara parantaa, Crafting tekee aseita ja varusteit
   - Vihollisella vain pomolla tai 4-5 pääkallossa. Vihollinen tähtää näkyvästi yhden vuoron ennen laukausta, koska osuma tappaa 100 HP:n hahmon 51 %:ssa tapauksista.
 
 ### 27. Aseluokat ja mukana kannettavat aseet
-- Hahmolla on yksi yhden käden ampuma-ase, yksi kahden käden ampuma-ase ja yksi lähitaisteluase. Puukot ovat aina mukana niiden lisäksi (oletus).
+- Hahmolla on yksi yhden käden ampuma-ase, yksi kahden käden ampuma-ase ja yksi lähitaistelupaikka: joko puukot tai yksi machete, kirves tai hakku (muutettu kohdassa 71).
 
 | Ase | Luokka | Perkkiperhe |
 |---|---|---|
@@ -265,7 +265,8 @@ Periaate: Survivalin käsityöhaara parantaa, Crafting tekee aseita ja varusteit
 | Kivääri | kahden käden | kiväärit |
 | Norsupyssy | kahden käden | kiväärit |
 | Jousi | kahden käden | kiväärit |
-| Puukko, nyrkit | lähitaistelu, aina mukana | lähitaistelu |
+| Puukot | lähitaistelu | lähitaistelu |
+| Nyrkit | aina käytössä, kun puukkoa ei ole | lähitaistelu |
 | Machete, kirves, hakku | lähitaistelu | lähitaistelu |
 
 - TNT, savupommi, polttopullo ja naulapommi ovat heitettäviä eivätkä vie asepaikkaa.
@@ -455,7 +456,7 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 
 ### 41. Prologi: farmin palo
 - Ensimmäinen seikkailu alkaa yöllä farmilta. Pelaaja oppii liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa. Viisi siluettia ratsastaa pois, ja farmi palaa.
-- Prologissa ei voi kuolla, ja sen voi ohittaa seuraavilla hahmoilla. Aseenkantolupa (kohta 37) allekirjoitetaan sen jälkeen.
+- Prologissa ei voi kuolla, ja sen voi ohittaa seuraavilla hahmoilla. Aseenkantolupa (kohta 37) ja hahmon luonti (kohta 74) tehdään ennen prologia (käyttäjän päätös 27.12.2026).
 - Kultakala näkyy vain tässä.
 
 ### 42. Nemesis: tappajasi jää henkiin
@@ -606,6 +607,79 @@ Käyttäjä hyväksyi nämä tulkinnat 27.12.2026. Kaikki toimivat koodin mukaan
 - Hahmo palaa kaupunkiin 1 HP:lla ja yhdellä satunnaisella vammalla, ilman palkkiota, XP:tä, tappoja ja loottia. Hän ei kuole, koska peli voi sulkeutua myös sähkökatkoon.
 - F10 kysyy ironmanissa ensin vahvistuksen ja kertoo seurauksen. Tavallisessa tilassa mikään ei muutu.
 - Oletuksia: koskee myös jengin väijytystä (kohta 62), koska sen haitaton pako tehdään kentän reunalta. Ei koske prologia, harjoitusta, päivän haastetta eikä muistelua. Kaupungissa peli kertoo, mitä tapahtui.
+
+### 71. Asenäppäimet ja lähitaistelupaikka
+Käyttäjän päätös 27.12.2026.
+
+| Näppäin | Ase |
+|---|---|
+| 1 | yhden käden ase |
+| 2 | toinen yhden käden ase (Kaksi asetta) |
+| 3 | kahden käden ase, esim. haulikko |
+| 4 | lähitaistelu: puukot, machete, kirves tai hakku |
+| 5 | TNT ja muut heitettävät (oletus) |
+| 6 | side (oletus) |
+| 7 | leikkaussarja (oletus) |
+
+- Oletus: näppäimet eivät siirry, vaikka paikka olisi tyhjä. Z, B ja V jäävät pois asenäppäimistä.
+- **Puukot ovat lähitaisteluase.** Hahmolla ei voi olla yhtä aikaa puukkoja ja machetea, kirvestä tai hakkua. Heittopuukkoja voi siis käyttää vain, jos puukot on valittu lähitaistelupaikalle. Mukaan mahtuu yhä 3 puukkoa, Isommat taskut -perkillä 5.
+- Oletuksia:
+  - Vaihto tehdään kaupungissa Aseet-ikkunassa. Käyttämättömät puukot jäävät varastoon parannuksineen.
+  - Sama sääntö koskee vihollisia, pomoja ja tovereita (pohjasääntö reiluudesta). Kalkkarolla on vain machete.
+  - Kaatuneen puukon voi poimia myös macheten kanssa, mutta se menee varastoon eikä sitä voi käyttää samassa taistelussa.
+  - Potku on aina käytettävissä, myös macheten, kirveen ja hakun kanssa.
+  - Vanha tallennus, jossa on molemmat: machete, kirves tai hakku jää paikalle ja puukot siirtyvät varastoon.
+- **Macheten malli** näyttää litteältä, kun se on selässä. Terän pitää näyttää kolmiulotteiselta samalla tavalla kuin muiden aseiden. Sama tarkistetaan kirveestä ja hakusta.
+
+### 72. Ase ja moodi pysyvät valittuina
+- Ampumisen tai lyömisen jälkeen sama ase ja sen moodi (esim. pää, 2 piippua, Fanhammer) pysyvät valittuina. Ennen valinta nollautui jokaisen toiminnon jälkeen.
+- Valinta pysyy vain oman vuoron ajan. Uusi vuoro alkaa puhtaalta pöydältä: ase ja moodi nollautuvat (käyttäjän vahvistus 27.12.2026). Tarkoitus on, että saman laukauksen voi tehdä vuorossa kahdesti ilman uusia valintoja.
+- Oletuksia:
+  - Jos moodi ei enää onnistu (esim. 2 piippua, mutta vain yksi panos), se vaihtuu tavalliseen. Kun viimeinen puukko on heitetty, valituksi tulevat nyrkit.
+  - Tyhjä ase pysyy valittuna, jotta sen voi ladata heti [R]:llä.
+  - Esc tai aseen oma näppäin palauttaa liikkumiseen.
+  - TNT ja muut heitettävät poistuvat valinnasta heiton jälkeen, ettei toista heitä vahingossa.
+
+### 73. Koko näytön tila
+- Pelin voi vaihtaa koko näytölle ja takaisin ikkunaan (käyttäjän pyyntö 27.12.2026).
+- Oletuksia:
+  - F11 vaihtaa tilaa kaikissa näkymissä: valikossa, kaupungissa, taistelussa ja hautausmaalla. Myös kesken vihollisen vuoron.
+  - Päävalikossa on valinta "Koko näyttö", ja F11 lisätään F1-ohjeeseen.
+  - Peli muistaa valinnan. Ensimmäisellä kerralla se avautuu ikkunaan kuten nyt.
+  - Reunaton koko näyttö, jotta toiseen ohjelmaan voi vaihtaa sujuvasti.
+
+### 74. Hahmon luonti
+Käyttäjän pyyntö 27.12.2026: aseenkantoluvan (kohta 37) jälkeen avautuu ruutu, jossa muokataan luvassa valittua mies- tai naishahmoa. Hahmo näkyy isona, ja muutokset näkyvät heti. Ulkonäkö ei vaikuta mihinkään lukuun, osumiin eikä suojaan.
+
+Järjestys (käyttäjän päätös 27.12.2026): vaikeus ja tallennustapa, aseenkantolupa, hahmon luonti, prologi (tai sen ohitus) ja kaupunki. Prologi pelataan omalla hahmolla. Prologin loppuikkunan nappi on "Lähde kostamaan" (käyttäjä hyväksyi). Oletus: jos prologin keskeyttää, nimi ja ulkonäkö säilyvät eikä niitä tarvitse tehdä uudelleen.
+
+Osiot ovat käyttäjän, vaihtoehdot oletuksia:
+
+| Osio | Vaihtoehdot |
+|---|---|
+| Hiustyyli, mies | kalju, lyhyt, sivujakaus, olkapituinen, poninhäntä |
+| Hiustyyli, nainen | lyhyt, olkapituinen, pitkä (nykyinen), letti, nuttura |
+| Hiusten väri | musta, tummanruskea, ruskea, punainen, vaalea, harmaa, valkoinen |
+| Ihon väri | 6 sävyä vaaleasta tummaan |
+| Kasvot | 4: tavallinen, tuimat kulmat, arpi, pisamat |
+| Kehon tyyppi | thin, medium (nykyinen), large |
+| Parta, mies | ei partaa, sänki, viikset (nykyinen), pukinparta, täysparta, pitkä parta |
+| Parran väri | samat kuin hiuksissa, oletuksena sama väri kuin hiuksilla |
+| Rinnan koko, nainen | pieni, keskikoko, suuri |
+| Päähine | leveälierinen (nykyinen), matala huopahattu, knalli, huivi, ei päähinettä |
+| Yläosa | pitkä takki (nykyinen), lyhyt nahkatakki, pelkkä liivi ja paita, poncho |
+| Alaosa | farkut (nykyiset), nahkahousut, naiselle myös pitkä hame |
+| Huivi kaulassa | on tai ei |
+| Vaatteiden värit | 8 väriä erikseen päähineelle, yläosalle, liiville, housuille ja huiville |
+
+- Oletuksia:
+  - Napit "Arvo hahmo" ja "Palauta", ja hahmoa voi pyörittää hiirellä. Valmiin hahmon saa hyväksyä heti muuttamatta mitään.
+  - Kaikki vaatteet ovat ilmaisia ja valittavissa alusta asti, molemmille sukupuolille hametta lukuun ottamatta.
+  - Hiukset, parran ja vaatteet voi vaihtaa myöhemmin ilmaiseksi kaupungin Hahmo-ikkunassa. Kasvot, iho ja kehon tyyppi ovat pysyviä.
+  - Ulkonäkö tallentuu seikkailuun ja hautaan, joten hautausmaan muistelussa hahmo näyttää samalta kuin eläessään.
+  - Toverit ja päivän haasteen hahmo saavat ulkonäkönsä arvalla samoista vaihtoehdoista. Rosvojen, jengien ja pomojen asut eivät muutu, jotta heidät tunnistaa.
+  - Vanha tallennus saa nykyisen ulkonäön, ja sen hahmoa voi muokata kerran kokonaan kaupungissa.
+  - Aseiden paikat selässä ja lonkalla siirtyvät kehon tyypin mukaan, etteivät ne leiju tai uppoa takkiin.
 
 ## Harkinnassa
 

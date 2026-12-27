@@ -221,6 +221,7 @@ var _next_used := false
 var _run_shot := false           # Juoksuammunta: ilmainen laukaus liikkeen jälkeen
 var _run_used := false
 var _weapon_used := ""           # millä viimeisin vaurio tehtiin: ase, "tnt", "keg", "fall" tai "debris"
+var _spare: Array = []   # varastoon menevät puukot, kun mukana on lyömäase
 var _dropped: Array[Dictionary] = []   # maassa olevat puukot: {cell, knife, node, own}
 var _kegs: Array[Vector3i] = []  # ruutitynnyrit, jotka räjähtävät seuraavaksi
 var _attacker: Unit              # kuka ampui viimeksi, null = räjähdys tai romahdus
@@ -391,6 +392,8 @@ func _prepare_units(difficulty: int) -> void:
 	if Campaign.name_of(s) != "":
 		player.display_name = Campaign.name_of(s)
 	player.arm(Campaign.weapons(), s["arms"]["melee"], s["knives"].duplicate(true), Voxels.guns())
+	if player.melee_weapon != "":
+		_spare = s["knives"].duplicate(true)
 	player.equip(Campaign.effects(), s["injuries"].duplicate())
 	player.hp = mini(player.max_hp, int(s["hp"]))
 	player.heal(0)
@@ -1439,9 +1442,8 @@ func _finish(outcome: String) -> void:
 	else:
 		var ironman: bool = Campaign.state["ironman"]
 		# Voiton jälkeen omat heitetyt puukot palaavat, paetessa ne jäävät kentälle.
-		var limit := _knife_limit()
 		for item in _dropped:
-			if item["own"] and outcome == "win" and player.knives.size() < limit:
+			if item["own"] and outcome == "win" and _knife_room():
 				player.knives.append(item["knife"])
 			elif item["own"]:
 				tally["knives_lost"] += 1
@@ -1451,7 +1453,7 @@ func _finish(outcome: String) -> void:
 		var items := player.items.duplicate()
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var gained := Campaign.finish({"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true), "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "betrayed": _betrayed, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var gained := Campaign.finish({"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "nemesis": Foes.escaped(Campaign.state["nemesis"]) if _slipped and not Campaign.state["nemesis"].is_empty() else {}, "betrayed": _betrayed, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()})
 		if outcome == "death":
 			_show_end(title, (_death["killer"] + "\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") if ironman else (_death["killer"] + "\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu."),
@@ -2688,12 +2690,10 @@ func _arsenal() -> Array:
 	var twos: Array = player.weapons.filter(func(id: String) -> bool: return Rules.weapon(id)["class"] == "two")
 	var out: Array = []
 	for i in ones.size():
-		out.append([["1", "Z"][i], ones[i]])
+		out.append([["1", "2"][i], ones[i]])
 	for id: String in twos:
-		out.append(["2", id])
-	if player.melee_weapon != "":
-		out.append(["B", player.melee_weapon])
-	return out + [["V", "knife"], ["3", "tnt"]]
+		out.append(["3", id])
+	return out + [["4", player.melee_weapon if player.melee_weapon != "" else "knife"], ["5", "tnt"]]
 
 
 ## Mitä valitulla aseella voi tehdä. H vaihtaa seuraavaan.
@@ -2706,11 +2706,11 @@ func _modes(id: String) -> Array[String]:
 				out.append("throw")
 			if player.stat("rain") > 0.0 and player.knives.size() > 1:
 				out.append("rain")
-			out.append("kick")
-		"fists": out.append("kick")
 		"axe": out.append("sweep")
 		"machete": out.append("double")
 	var data := Rules.weapon(id)
+	if Rules.has_tag(id, "melee"):
+		out.append("kick")
 	if data.has("cone_deg"):
 		if player.ammo[id] >= 2:
 			out.append("both")
@@ -2836,8 +2836,18 @@ func try_attack(c: Vector3i) -> bool:
 	if _kills > before and player.stat("next") > 0.0 and not _next_used:
 		_next = true
 		_hud.add_log("Seuraava! Yksi ilmainen laukaus yhden käden aseella")
+	if state != State.OVER and not used in THROWN and not used in TOOLS:
+		_keep_aim(used, how)
 	_finish_player_action()
 	return true
+
+
+## Sama ase ja tapa jäävät valituiksi oman vuoron ajaksi. Vihollisen vuoro nollaa valinnan.
+func _keep_aim(used: String, how: String) -> void:
+	weapon = "fists" if used == "knife" and player.knives.is_empty() else used
+	mode = how if how in _modes(weapon) else ""
+	if weapon == "knife":
+		player.hold("knife")   # heiton jälkeen seuraava puukko käteen
 
 
 func _melee_attack(id: String, how: String, c: Vector3i, targets: Array, extra: int) -> void:
@@ -3520,7 +3530,7 @@ func _bleed() -> void:
 
 ## Esine lentää suoraan paikasta toiseen.
 func _fly(voxels: Dictionary, from: Vector3, to: Vector3, seconds: float) -> void:
-	var node := Voxels.build(voxels, Voxels.PERSON_SIZE, Vector3(-0.5, -0.5, -0.5))
+	var node := Voxels.build(voxels, Voxels.PERSON_SIZE, Vector3(-0.5, -0.5, -0.5), false)
 	add_child(node)
 	node.position = from
 	if from.distance_to(to) > 0.1:
@@ -3555,7 +3565,7 @@ func _throw_knife(thrower: Unit, target: Unit) -> void:
 
 
 func _drop_knife(c: Vector3i, knife: Dictionary, own: bool) -> void:
-	var node := Voxels.build(Voxels.knife(), Voxels.PERSON_SIZE * 1.4, Vector3(-0.5, 0, 0))
+	var node := Voxels.build(Voxels.knife(), Voxels.PERSON_SIZE * 1.4, Vector3(-0.5, 0, 0), false)
 	node.rotation = Vector3(0, rng.randf() * TAU, PI / 2.0)
 	add_child(node)
 	node.position = Unit.cell_to_world(c) + Vector3(0.2, 0.08, 0.2)
@@ -3564,6 +3574,10 @@ func _drop_knife(c: Vector3i, knife: Dictionary, own: bool) -> void:
 
 func _knife_limit() -> int:
 	return int(Rules.section("melee")["max_knives"]) + 2 * int(player.stat("pockets"))
+
+
+func _knife_room() -> bool:
+	return player.knives.size() + _spare.size() < _knife_limit()
 
 
 ## Kaatuneelta jää käyttämättömiä esineitä, tarvikkeita ja parannettu ase.
@@ -3622,9 +3636,13 @@ func _pick_up(path: Array[Vector3i]) -> void:
 			_effects.text(player.position, "Saalis", Color("ffc861"))
 			_hud.add_log("Poimit: %s" % _loot_words(bag["loot"]))
 	for item: Dictionary in _dropped.duplicate():
-		if item["cell"] in path and player.knives.size() < _knife_limit():
-			player.knives.append(item["knife"])
-			player.show_knife()
+		if item["cell"] in path and _knife_room():
+			if player.melee_weapon != "":
+				_spare.append(item["knife"])
+				_hud.add_log("Puukko menee varastoon")
+			else:
+				player.knives.append(item["knife"])
+				player.show_knife()
 			_dropped.erase(item)
 			item["node"].queue_free()
 			_effects.text(player.position, "Puukko", Color("ffe0b0"))
@@ -4279,8 +4297,8 @@ func _refresh_player_view() -> void:
 		"horse": "[M] Vihellä hevonen" if can_whistle else "",
 		"drag": "[U] Päästä irti" if not _dragged.is_empty() else ("[U] Raahaa ruumis" if not _corpse_near().is_empty() else ("[U] Työnnä vaunua" if _cart_near() != NO_CELL else "")),
 		"parry": "" if player.stat("parry") <= 0.0 else "[P] Parry %s" % ("päällä" if player.parry_on else "pois"),
-		"heal": "[4] Side %d" % player.bandages,
-		"kit": "[5] Leikkaussarja" if player.kits > 0 else "",
+		"heal": "[6] Side %d" % player.bandages,
+		"kit": "[7] Leikkaussarja" if player.kits > 0 else "",
 		"prone": "" if not _can_lie() else ("[X] Nouse" if player.prone else "[X] Maihin"),
 		"reload": "[R] Lataa %s" % (Rules.weapon(reload_id)["name"].to_lower() if reload_id != "" else ""),
 	}, {
@@ -4437,7 +4455,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _hud.help_open():
 			return
 		match event.physical_keycode:
-			KEY_1, KEY_Z, KEY_2, KEY_B, KEY_V, KEY_3:
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				for slot: Array in _arsenal():
 					if slot[0] == OS.get_keycode_string(event.physical_keycode):
 						_on_command(slot[1])
@@ -4447,8 +4465,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Y: _on_command("hands")
 			KEY_J: _on_command("duel")
 			KEY_P: _on_command("parry")
-			KEY_4: _on_command("heal")
-			KEY_5: _on_command("kit")
+			KEY_6: _on_command("heal")
+			KEY_7: _on_command("kit")
 			KEY_X: _on_command("prone")
 			KEY_M: _on_command("horse")
 			KEY_U: _on_command("drag")

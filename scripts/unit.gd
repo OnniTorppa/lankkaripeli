@@ -37,7 +37,8 @@ const STORED := {
 	"shotgun": {"at": Vector3(3.5, 21, 4.6), "turn": Vector3(-90, 0, -30)},
 	"rifle": {"at": Vector3(3.5, 21, 4.6), "turn": Vector3(-90, 0, -30)},
 	"knife": {"at": Vector3(-4.2, 12.5, -1.5), "turn": Vector3(-90, 0, 0)},
-	"melee": {"at": Vector3(-3.5, 21, 5.8), "turn": Vector3(-90, 0, 30)},
+	"bow": {"at": Vector3(2.5, 15, 3.8), "turn": Vector3(-90, 0, 60), "roll": 90.0},
+	"melee": {"at": Vector3(-3.5, 21, 5.6), "turn": Vector3(-90, 0, 30), "roll": 90.0},   # lappeellaan selkää vasten
 	"tnt": {"at": Vector3(-3.6, 9.5, 3.6), "turn": Vector3.ZERO},
 }
 const TIPS := {"shotgun": Vector3(0.5, 2, -18), "rifle": Vector3(0, 2, -21), "elephant": Vector3(1, 3, -18), "bow": Vector3(0, 1, -2),
@@ -162,6 +163,7 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 
 
 ## Vaihtaa aseet ennen taistelua. new_weapons: ampuma-aseiden tunnukset.
+## Puukot ja lyömäase ovat samassa paikassa, joten lyömäaseen kanssa puukkoja ei ole mukana.
 func arm(new_weapons: Array, new_melee: String, new_knives: Array, models: Dictionary) -> void:
 	for id: String in _guns:
 		_pieces = _pieces.filter(func(piece: Array) -> bool: return piece[0] != _guns[id])
@@ -169,8 +171,8 @@ func arm(new_weapons: Array, new_melee: String, new_knives: Array, models: Dicti
 	_guns.clear()
 	_held = ""
 	weapons = new_weapons
-	melee_weapon = new_melee
-	knives = new_knives
+	melee_weapon = "" if new_melee != "" and Rules.base(new_melee) == "knife" else new_melee
+	knives = new_knives if melee_weapon == "" else []
 	ammo.clear()
 	quick.clear()
 	for id: String in weapons:
@@ -194,7 +196,7 @@ func _add_guns(models: Dictionary) -> void:
 func _add_gun(kind: String, voxels: Dictionary) -> Node3D:
 	var offset := Vector3(-0.5, -0.5, -0.5)
 	if not _gun_meshes.has(kind):
-		var built := Voxels.build(voxels, Voxels.PERSON_SIZE, offset)
+		var built := Voxels.build(voxels, Voxels.PERSON_SIZE, offset, false)
 		_gun_meshes[kind] = built.mesh
 		built.free()
 	var node := MeshInstance3D.new()
@@ -331,7 +333,7 @@ func heal(amount: int) -> void:
 
 
 func _add_piece(voxels: Dictionary, offset: Vector3) -> Node3D:
-	var node := Voxels.build(voxels, Voxels.PERSON_SIZE, offset)
+	var node := Voxels.build(voxels, Voxels.PERSON_SIZE, offset, false)
 	_model.add_child(node)
 	_pieces.append([node, voxels, offset])
 	return node
@@ -351,7 +353,7 @@ static func _mirror(p: Vector3) -> Vector3:
 
 static func _turn_of(place: Dictionary) -> Quaternion:
 	var t: Vector3 = place.get("turn", Vector3.ZERO)
-	return Quaternion(Basis(Vector3.BACK, deg_to_rad(t.z)) * Basis(Vector3.RIGHT, deg_to_rad(t.x)))
+	return Quaternion(Basis(Vector3.BACK, deg_to_rad(t.z)) * Basis(Vector3.RIGHT, deg_to_rad(t.x)) * Basis(Vector3.BACK, deg_to_rad(place.get("roll", 0.0))))
 
 
 func _put(gun: String, place: Dictionary) -> void:

@@ -442,7 +442,7 @@ static func owned(id: String) -> int:
 	return state["stash"].count(id) + state["arms"].values().count(id)
 
 
-## Uusi ase menee varastoon, tai suoraan mukaan, jos sen paikka on tyhjä.
+## Uusi ase menee varastoon. Lyömäase tulee suoraan mukaan, jos sen paikalla ei ole edes puukkoja.
 static func buy_weapon(id: String) -> bool:
 	if Rules.base(id) == "knife" and state["knives"].size() >= max_of("knife") or not pay(cost(Rules.weapon(id)["price"])):
 		return false
@@ -450,7 +450,7 @@ static func buy_weapon(id: String) -> bool:
 		state["knives"].append({"tier": Rules.tier(id), "mods": Rules.mods(id)})
 	else:
 		state["stash"].append(id)
-		if Rules.weapon(id)["class"] == "melee" and state["arms"]["melee"] == "":
+		if Rules.weapon(id)["class"] == "melee" and state["arms"]["melee"] == "" and state["knives"].is_empty():
 			carry(id, "melee")
 	save()
 	return true
@@ -488,6 +488,16 @@ static func carry(id: String, slot: String) -> bool:
 	if before != "":
 		state["stash"].append(before)
 	state["arms"][slot] = id
+	save()
+	return true
+
+
+## Puukot lähitaistelupaikalle. Lyömäase menee varastoon. Puukot ovat mukana aina, kun lyömäasetta ei ole.
+static func carry_knives() -> bool:
+	if state["arms"]["melee"] == "" or state["knives"].is_empty():
+		return false
+	state["stash"].append(state["arms"]["melee"])
+	state["arms"]["melee"] = ""
 	save()
 	return true
 

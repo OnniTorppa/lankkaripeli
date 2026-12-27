@@ -12,6 +12,7 @@ const Scenario := preload("res://scripts/scenario.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Daily := preload("res://scripts/daily.gd")
+const FullScreenMode := preload("res://scripts/screen.gd")
 
 static var _choice := {"one": "revolver", "one2": "revolver", "two": "shotgun", "melee": "", "tier": 0, "perks": [], "who": "aloittelija", "supplies": false, "pals": 0, "scene": Scenario.fresh(), "setting": "normal"}
 
@@ -20,6 +21,7 @@ var _panel: Control
 var _setting := "normal"
 var _spin: Node3D
 var _sounds := Sounds.new()
+var _full: Button
 
 
 func _ready() -> void:
@@ -45,6 +47,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_spin.rotation.y += delta * 0.04
+	if is_instance_valid(_full):   # tila voi vaihtua myös näppäimellä
+		_full.text = "Koko näyttö: %s [F11]" % ("päällä" if FullScreenMode.is_full() else "pois")
 
 
 func _open(title: String, width: float) -> VBoxContainer:
@@ -64,6 +68,8 @@ func show_main() -> void:
 	box.add_child(Ui.button("Harjoitus", choose_practice))
 	box.add_child(Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")))
 	box.add_child(Ui.row([Ui.button("Äänet: %s" % ("päällä" if Sounds.sounds else "pois"), _switch_sound.bind(false)), Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch_sound.bind(true))]))
+	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
+	box.add_child(_full)
 	box.add_child(Ui.button("Lopeta", func() -> void: get_tree().quit()))
 
 
@@ -84,7 +90,7 @@ func choose_daily() -> void:
 	var box := _open("Päivän haaste %d.%d." % [int(day[2]), int(day[1])], 760)
 	box.add_child(Ui.label("Kaikilla on tänään sama hahmo, aseet, kenttä ja viholliset. Oma seikkailusi ei muutu.", 18, Ui.PAPER, 700))
 	box.add_child(Ui.label("%s\n%s, %s, %d pääkalloa\n%s" % [Campaign.name_of(plan), Maps.NAMES[plan["kind"]], Maps.Biomes.of(plan["biome"])["name"].to_lower(), plan["difficulty"], Rules.section("objectives")[plan["objective"]]["text"]], 20, Ui.GOLD, 700))
-	box.add_child(Ui.label("Aseet: " + ", ".join((plan["weapons"] + [plan["melee"]]).map(func(id: String) -> String: return Rules.weapon(id)["name"])), 18, Ui.PAPER, 700))
+	box.add_child(Ui.label("Aseet: " + ", ".join((plan["weapons"] + [plan["melee"] if plan["melee"] != "" else "knife"]).map(func(id: String) -> String: return Rules.weapon(id)["name"])), 18, Ui.PAPER, 700))
 	var names: Array[String] = []
 	for id: String in plan["perks"]:
 		var title: String = Rules.section("perks")[id]["name"]
@@ -224,11 +230,11 @@ func choose_practice() -> void:
 	box.add_child(Ui.offer("Hahmo: %s" % who, "Valmis testihahmo. Perkkien muuttaminen tekee siitä oman.", Ui.button("Vaihda", _next_tester)))
 	box.add_child(Ui.offer("Perkit: %d Survival, %d Crafting, %d Social, %d tappopuu" % ["survival", "craft", "social", "kill"].map(_perk_count), "Valitse vapaasti ilman pisterajaa.",
 			Ui.row([Ui.button("Survival", edit_perks.bind("survival")), Ui.button("Crafting", edit_perks.bind("craft")), Ui.button("Social", edit_perks.bind("social")), Ui.button("Tappopuu", edit_perks.bind("kill"))])))
-	for part: Array in [["Yhden käden ase", "one"], ["Toinen käsi", "one2"], ["Kahden käden ase", "two"], ["Lyömäase", "melee"]]:
+	for part: Array in [["Yhden käden ase", "one"], ["Toinen käsi", "one2"], ["Kahden käden ase", "two"], ["Lähitaisteluase", "melee"]]:
 		if part[1] == "one2" and not dual:
 			continue
 		var id: String = _choice[part[1]]
-		box.add_child(Ui.offer("%s: %s" % [part[0], Rules.weapon(id)["name"] if id != "" else "ei mitään"], Town.weapon_text(id) if id != "" else "Puukko on aina mukana.",
+		box.add_child(Ui.offer("%s: %s" % [part[0], Rules.weapon(id)["name"] if id != "" else "Puukko"], Town.weapon_text(id if id != "" else "knife"),
 				Ui.button("Vaihda", _next_weapon.bind(part[1]))))
 	box.add_child(Ui.offer("Aseiden taso: %s" % ["0, ei parannuksia", "I, 1 arvottu parannus", "II, 2 arvottua parannusta", "III, 3 arvottua parannusta"][_choice["tier"]], "",
 			Ui.button("Vaihda", _set_choice.bind("tier", (_choice["tier"] + 1) % 4))))

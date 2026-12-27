@@ -41,15 +41,16 @@ static var _lit: StandardMaterial3D
 static var _glowing: StandardMaterial3D
 
 
-static func build(voxels: Dictionary, voxel_size := SIZE, offset := CENTERED) -> MeshInstance3D:
+static func build(voxels: Dictionary, voxel_size := SIZE, offset := CENTERED, grounded := true) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = build_mesh(voxels, voxel_size, offset)
+	node.mesh = build_mesh(voxels, voxel_size, offset, [], grounded)
 	return node
 
 
 ## Vain näkyvät pinnat piirretään, jotta peli pyörii myös kevyellä näytönohjaimella.
 ## closed: suunnat, joissa naapuri peittää kyljen. Peitettyjä pintoja ei piirretä.
-static func build_mesh(voxels: Dictionary, voxel_size := SIZE, offset := CENTERED, closed: Array = []) -> ArrayMesh:
+## grounded: malli on maassa, joten pohjaa ei piirretä. Aseet ja hahmon osat kääntyvät, joten niiden pohja näkyy.
+static func build_mesh(voxels: Dictionary, voxel_size := SIZE, offset := CENTERED, closed: Array = [], grounded := true) -> ArrayMesh:
 	if DisplayServer.get_name() == "headless":
 		return ArrayMesh.new()  # kuvattomat testit nopeutuvat
 	var solid := Surface.new()
@@ -63,7 +64,7 @@ static func build_mesh(voxels: Dictionary, voxel_size := SIZE, offset := CENTERE
 		else:
 			color = _vary(color, v)
 		for s in SIDES:
-			if voxels.has(v + s) or (s == Vector3i.DOWN and v.y <= 0):
+			if voxels.has(v + s) or (grounded and s == Vector3i.DOWN and v.y <= 0):
 				continue
 			if v.y < COVERED_HEIGHT and s in closed and ((v + s).x in [-1, N] or (v + s).z in [-1, N]):
 				continue
@@ -726,8 +727,9 @@ static func knife() -> Dictionary:
 static func _axe() -> Dictionary:
 	var v := {}
 	box(v, Vector3i(0, 0, -12), Vector3i(1, 1, 16), Color("8a5a2c"))
-	box(v, Vector3i(0, -1, -12), Vector3i(1, 4, 3), IRON)
-	box(v, Vector3i(0, -4, -13), Vector3i(1, 3, 5), STEEL)
+	box(v, Vector3i(-1, -1, -12), Vector3i(3, 4, 3), IRON)
+	box(v, Vector3i(-1, -3, -13), Vector3i(3, 2, 5), STEEL)
+	box(v, Vector3i(0, -4, -13), Vector3i(1, 1, 5), STEEL)
 	box(v, Vector3i(0, -5, -13), Vector3i(1, 1, 5), STEEL.lightened(0.35))
 	return v
 
@@ -735,8 +737,8 @@ static func _axe() -> Dictionary:
 static func _pick() -> Dictionary:
 	var v := {}
 	box(v, Vector3i(0, 0, -13), Vector3i(1, 1, 17), Color("7a4a26"))
-	box(v, Vector3i(0, -1, -13), Vector3i(1, 3, 2), IRON)
-	for i in range(1, 7):
+	box(v, Vector3i(-1, -2, -13), Vector3i(3, 5, 2), IRON)
+	for i in range(3, 7):
 		var z := -13 + int(i > 3) + int(i > 5)
 		v[Vector3i(0, 1 + i, z)] = STEEL if i < 5 else STEEL.lightened(0.3)
 		v[Vector3i(0, -1 - i, z)] = STEEL if i < 5 else STEEL.lightened(0.3)
@@ -745,10 +747,10 @@ static func _pick() -> Dictionary:
 
 static func _machete() -> Dictionary:
 	var v := {}
-	box(v, Vector3i(0, 0, 0), Vector3i(1, 1, 4), Color("2e2420"))
-	box(v, Vector3i(0, -1, -1), Vector3i(1, 2, 1), BRASS.darkened(0.2))
-	box(v, Vector3i(0, 0, -12), Vector3i(1, 1, 11), STEEL)
-	box(v, Vector3i(0, -1, -13), Vector3i(1, 1, 12), STEEL.lightened(0.35))
+	box(v, Vector3i(0, -1, 0), Vector3i(2, 2, 4), Color("2e2420"))
+	box(v, Vector3i(0, -2, -1), Vector3i(2, 4, 1), BRASS.darkened(0.2))
+	box(v, Vector3i(0, 0, -12), Vector3i(2, 1, 11), STEEL)
+	box(v, Vector3i(0, -1, -13), Vector3i(2, 1, 12), STEEL.lightened(0.15))
 	box(v, Vector3i(0, -2, -13), Vector3i(1, 1, 5), STEEL.lightened(0.35))
 	return v
 

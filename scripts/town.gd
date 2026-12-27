@@ -504,7 +504,7 @@ func _arms() -> void:
 	var box := _begin("Aseet", 1100)
 	box.add_theme_constant_override("separation", 5)
 	var dual: bool = Campaign.effects().has("dual")
-	box.add_child(Ui.label("Mukaan mahtuu yhden käden ase, kahden käden ase, lyömäase ja puukot%s." % (" sekä toinen yhden käden ase" if dual else ""), 16, Ui.FADED.lightened(0.25)))
+	box.add_child(Ui.label("Mukaan mahtuu yhden käden ase, kahden käden ase ja lähitaisteluase%s. Lähitaistelupaikalla on joko puukot tai yksi muu ase." % (" sekä toinen yhden käden ase" if dual else ""), 16, Ui.FADED.lightened(0.25)))
 	for group: Array in [["Yhden käden", "one"], ["Kahden käden", "two"], ["Lähitaistelu", "melee"]]:
 		box.add_child(Ui.label(group[0], 18, Ui.GOLD))
 		for slot: String in Campaign.state["arms"]:
@@ -518,8 +518,14 @@ func _arms() -> void:
 			if group[1] == "one" and dual:
 				buttons.append(Ui.button("Toiseen käteen", _do.bind("arms", Campaign.carry.bind(id, "one2"), "Toisessa kädessä: %s" % Rules.weapon(id)["name"]), true, 15))
 			box.add_child(_gun_row(id, buttons))
-	for knife: Dictionary in Campaign.state["knives"]:
-		box.add_child(_gun_row(Rules.knife_id(knife), [Ui.label("mukana", 16, PerkTree.LEARNED)]))
+	var packed: bool = Campaign.state["arms"]["melee"] == ""
+	for i in Campaign.state["knives"].size():
+		var side: Array = []
+		if not packed and i == 0:
+			side.append(Ui.button("Ota puukot mukaan", _do.bind("arms", Campaign.carry_knives, "Mukana: puukot"), true, 15))
+		else:
+			side.append(Ui.label("mukana" if packed else "varastossa", 16, PerkTree.LEARNED if packed else Ui.FADED.lightened(0.25)))
+		box.add_child(_gun_row(Rules.knife_id(Campaign.state["knives"][i]), side))
 	box.add_child(Ui.button("Takaisin", close))
 
 
@@ -551,7 +557,7 @@ func _gun_shelf() -> void:
 		if shelf.is_empty():
 			box.add_child(Ui.label("Loppuunmyyty", 16, Ui.FADED))
 	box.add_child(_gun_row("knife", [_buy_button("knife", Campaign.buy_weapon.bind("knife"))]))
-	box.add_child(Ui.label("Hylly vaihtuu, kun voitat tehtävän. Parannettu ase (I, II) maksaa enemmän.", 16, Ui.FADED.lightened(0.25)))
+	box.add_child(Ui.label("Hylly vaihtuu, kun voitat tehtävän. Parannettu ase (I, II) maksaa enemmän. Mukaan otettavat aseet valitaan Aseet-ikkunassa.", 16, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.row([Ui.button("Omat aseet: myy ja paranna", open.bind("smith")), Ui.button("Takaisin", close)]))
 
 

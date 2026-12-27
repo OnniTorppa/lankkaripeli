@@ -236,7 +236,7 @@ func open_grave(number: int) -> void:
 	box.add_child(Ui.label("%s %s%s" % ["Eläkkeellä" if grave.get("retired", false) else "Haudattu", grave.get("date", ""), ", ironman" if grave.get("ironman", false) else ""], 17, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.label(story(grave), 20, Ui.PAPER, 760))
 	var arms: Array = grave.get("arms", {}).values().filter(func(id: String) -> bool: return id != "" and Rules.section("weapons").has(Rules.base(id)))
-	box.add_child(Ui.label("Aseet: %s, puukkoja %d" % [", ".join(arms.map(func(id: String) -> String: return Rules.weapon(id)["name"].to_lower())), grave.get("knives", []).size()], 19, Ui.PAPER, 760))
+	box.add_child(Ui.label("Aseet: %s, puukkoja %d%s" % [", ".join(arms.map(func(id: String) -> String: return Rules.weapon(id)["name"].to_lower())), grave.get("knives", []).size(), " varastossa" if grave.get("arms", {}).get("melee", "") != "" else ""], 19, Ui.PAPER, 760))
 	var gear := Town.perk_names(grave.get("gear", []), "gear")
 	box.add_child(Ui.label("Varusteet: %s" % (", ".join(gear) if not gear.is_empty() else "ei ollut"), 19, Ui.PAPER, 760))
 	box.add_child(Ui.button("Muistele", remember.bind(number)))
