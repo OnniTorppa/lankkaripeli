@@ -1,5 +1,5 @@
 extends Node3D
-## Kotikaupunki. Klikkaa paikkaa, niin pyssymies kävelee sinne ja paikan näkymä aukeaa.
+## Kotikaupunki. Pyssymies kävelee vapaasti (stroll.gd). Paikan klikkaus vie ovelle ja avaa paikan näkymän.
 
 const Rules := preload("res://scripts/rules.gd")
 const Sounds := preload("res://scripts/sounds.gd")
@@ -23,6 +23,8 @@ const Pictures := preload("res://scripts/pictures.gd")
 const VoxelProps := preload("res://scripts/voxel_props.gd")
 const Board := preload("res://scripts/board.gd")
 const Poster := preload("res://scripts/poster.gd")
+const Cart := preload("res://scripts/cart.gd")
+const Stroll := preload("res://scripts/stroll.gd")
 
 const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
 const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Etsintäkuulutukset"}
@@ -30,10 +32,13 @@ const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "d
 var _grid := Grid.new()
 var _map: Dictionary
 var _player: Unit
-var _camera := Camera3D.new()
+var _stroll := Stroll.new()
+var _camera: Camera3D = _stroll.camera
 var _root := Control.new()
 var _status := Ui.label("", 24)
 var _message := Ui.label("", 22, Ui.GOLD)
+var _prompt := Ui.label("", 24)  # paikka, jonka ovella ollaan
+var _near := ""
 var _tags: Dictionary = {}       # paikka -> nimi rakennuksen yläpuolella
 var _boxes: Dictionary = {}      # paikka -> rakennuksen tila, johon hiiri osuu
 var _hovered := ""
@@ -42,7 +47,9 @@ var _sheets := -1
 var _mouse := Vector2(-1, -1)
 var _intro := 0.0                # ensikäynnillä kaikki nimet näkyvät hetken
 var _panel: Control
-var _walking := false
+var _sounds: Sounds
+var _carts: Dictionary = {}      # kaupan tunnus -> kärry, tyhjenee kun ikkuna suljetaan
+var _going := ""             # paikka, johon kävellään klikkauksesta
 var _draft: Array = []      # koulutettavan toverin uudet perkit
 var _tree := "survival"
 var _shown := {"survival": "sitkea", "craft": "paja", "social": "maine", "kill": "taito"}
@@ -83,15 +90,14 @@ func _ready() -> void:
 	var sounds := Sounds.new()
 	add_child(sounds)
 	sounds.loop("music")
+	_sounds = sounds
 	Battle.mission = {}
 	_map = Maps.home_town()
 	var start: Vector3i = Maps.fill(_map, _grid)[0][1]
 	_build(self, _map, _grid, 10.0 + Campaign.number("day") * 3 % 9)
 	_dress(start)
-	_camera.position = Vector3(18, 15, 31)
-	_camera.rotation.x = deg_to_rad(-38)
-	_camera.fov = 45
-	add_child(_camera)
+	add_child(_stroll)
+	_stroll.arrived.connect(_arrive)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -105,6 +111,12 @@ func _ready() -> void:
 		_root.add_child(tag)
 		_tags[id] = tag
 		_boxes[id] = Board.SPOT if id == "board" else _box_of(_map["buildings"][id])
+	_stroll.setup(_grid, _boxes.keys().filter(func(id: String) -> bool: return id != "board").map(func(id: String) -> AABB: return _boxes[id]))
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 110)
+	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_prompt.add_theme_constant_override("outline_size", 9)
+	_root.add_child(_prompt)
 	if not Campaign.state.get("town_seen", true):
 		_intro = 3.0
 		Campaign.state["town_seen"] = true
@@ -126,6 +138,7 @@ func _ready() -> void:
 	var deeds: Dictionary = Campaign.state.get("deeds", {})
 	if deeds.has("friend"):
 		var friend := Unit.new()
+		_grid.blocked[Vector3i(20, 16, 0)] = "Ystävä"
 		friend.setup("civilian", Vector3i(20, 16, 0), Voxels.person(Looks.marked("civilian", Looks.known(deeds["friend"]))), Ui.PAPER)
 		add_child(friend)
 		friend.hide_marker()
@@ -137,6 +150,7 @@ func _ready() -> void:
 
 ## Pelaajan hahmo kaupungissa. Tehdään uudelleen, kun ulkonäkö vaihtuu.
 func _dress(at: Vector3i) -> void:
+	var spot: Variant = null if _player == null else _player.position
 	if _player != null:
 		_player.queue_free()
 	_player = Unit.new()
@@ -146,6 +160,9 @@ func _dress(at: Vector3i) -> void:
 		_player.heal(0)
 	add_child(_player)
 	_player.hide_marker()
+	if spot != null:
+		_player.position = spot
+	_stroll.player = _player
 
 
 ## Hiukset ja vaatteet. Vanhan tallennuksen hahmon voi muokata kerran kokonaan.
@@ -168,7 +185,10 @@ func _process(delta: float) -> void:
 	if not is_inside_tree():
 		return   # näkymä vaihtui juuri tässä ruudussa
 	_intro = maxf(0.0, _intro - delta)
-	var over := "" if _panel != null or _walking or get_viewport().gui_get_hovered_control() != null else _place_at(_mouse)
+	_stroll.frozen = _panel != null
+	_near = "" if _panel != null or _going != "" else _door_near()
+	_prompt.text = "" if _near == "" else "%s   F: avaa" % PLACES[_near]
+	var over := "" if _panel != null or get_viewport().gui_get_hovered_control() != null else _place_at(_mouse)
 	if over != _hovered:
 		_hovered = over
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if over != "" else Input.CURSOR_ARROW)
@@ -176,7 +196,7 @@ func _process(delta: float) -> void:
 		var tag: Label = _tags[id]
 		var shown := _panel == null and (id == _hovered or _intro > 0.0)
 		tag.modulate.a = move_toward(tag.modulate.a, 1.0 if shown else 0.0, delta * (6.0 if _panel != null or _intro <= 0.0 and id == _hovered else 3.0))
-		if _panel != null:
+		if _panel != null or _camera.is_position_behind(_boxes[id].get_center()):
 			tag.modulate.a = 0.0
 		var box: AABB = _boxes[id]
 		var at := _camera.unproject_position(box.position + Vector3(box.size.x / 2.0, box.size.y, box.size.z / 2.0))
@@ -200,6 +220,8 @@ func _place_at(at: Vector2) -> String:
 	var best := ""
 	var nearest := INF
 	for id: String in _boxes:
+		if _stroll.is_ghost(_boxes[id]):
+			continue   # läpikuultavan rakennuksen läpi klikataan maata
 		var hit: Variant = (_boxes[id] as AABB).intersects_ray(from, along)
 		if hit != null and from.distance_to(hit) < nearest:
 			nearest = from.distance_to(hit)
@@ -213,10 +235,42 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _panel == null:
+	if _panel != null:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id := _place_at(event.position)
 		if id != "":
 			go_to(id)
+		else:
+			_walk_to_point(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F and _near != "":
+		_face_door(_near)
+		open(_near)
+
+
+## Paikka, jonka oven vieressä hahmo on.
+func _door_near() -> String:
+	var best := ""
+	var nearest := 1.7
+	for id: String in PLACES:
+		var away: float = _player.position.distance_to(Unit.cell_to_world(_map["doors"][id]))
+		if away < nearest:
+			nearest = away
+			best = id
+	return best
+
+
+## Kävelee klikattuun maan kohtaan tai sen viereen.
+func _walk_to_point(at: Vector2) -> void:
+	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(_camera.project_ray_origin(at), _camera.project_ray_normal(at))
+	if hit == null:
+		return
+	var c := Vector3i(floori(hit.x), floori(hit.z), 0)
+	if not _grid.is_free(c):
+		c = _grid.nearest_free(c)
+	if _grid.in_bounds(c) and Vector2(c.x + 0.5 - hit.x, c.y + 0.5 - hit.z).length() < 2.5:
+		_going = ""
+		_stroll.walk_to(c)
 
 
 func _exit_tree() -> void:
@@ -261,20 +315,32 @@ func to_menu() -> void:
 
 
 func go_to(id: String) -> void:
-	if _walking or _panel != null:
+	if _panel != null:
 		return
 	_say("")
-	_walking = true
-	var path := Grid.path_to(_grid.flood(_player.cell, INF, true), _map["doors"][id])
-	await _player.walk(path)
+	_going = id if _stroll.walk_to(_map["doors"][id]) else ""
+
+
+func _arrive() -> void:
+	var id := _going
+	_going = ""
+	if id != "" and _panel == null:
+		_face_door(id)
+		open(id)
+
+
+func _face_door(id: String) -> void:
 	_player.face(_player.cell + (Vector3i(0, 1, 0) if id in ["map", "guns"] else Vector3i(0, -1, 0)))
-	_walking = false
-	open(id)
 
 
 # --- Paikkojen näkymät ---
 
 func close() -> void:
+	_carts.clear()
+	_shut()
+
+
+func _shut() -> void:
 	if _panel != null:
 		_panel.queue_free()
 		_panel = null
@@ -282,9 +348,9 @@ func close() -> void:
 
 
 func open(id: String) -> void:
-	if _walking:
-		return
-	close()
+	_going = ""
+	_stroll.stop()
+	_shut()
 	match id:
 		"map":
 			var map := TravelMap.new(Campaign.state["missions"])
@@ -344,9 +410,80 @@ func travel(mission: Dictionary) -> void:
 
 ## Tekee toiminnon ja avaa saman näkymän uudelleen, jotta hinnat ja määrät päivittyvät.
 func _do(id: String, action: Callable, said: String) -> void:
+	var before := Campaign.number("money")
 	if action.call() != false:
 		_news(said)
+	if Campaign.number("money") != before:
+		_sounds.play("cash", _camera.global_position + _camera.global_basis * Vector3(0, -2, -8))
 	open(id)
+
+
+# --- Ostoskärry ---
+
+func _cart(shop: String) -> Cart:
+	if not _carts.has(shop):
+		_carts[shop] = Cart.new()
+	return _carts[shop]
+
+
+## Kaupan ikkuna: tavarat vasemmalla, kärry oikealla. Palauttaa tavaroiden laatikon.
+func _shop_window(shop: String, title: String, width: float) -> VBoxContainer:
+	var box := _begin(title, width + 390.0)
+	var goods := VBoxContainer.new()
+	goods.add_theme_constant_override("separation", 5)
+	goods.custom_minimum_size.x = width
+	var side := PanelContainer.new()
+	side.custom_minimum_size.x = 360
+	side.add_theme_stylebox_override("panel", Ui.box(Color(0.1, 0.06, 0.03, 0.8), Color("6e4d2a"), 2, 14))
+	var column := VBoxContainer.new()
+	side.add_child(column)
+	box.add_child(Ui.row([goods, side], 24))
+	goods.add_child(_money())
+	var cart := _cart(shop)
+	column.add_child(Ui.label("Kärry", 24, Ui.GOLD))
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in cart.lines.size():
+		var line: Dictionary = cart.lines[i]
+		var words := Ui.label("%s%s" % [Cart.name_of(line), " x %d" % line["count"] if line["count"] > 1 else ""], 16, Ui.PAPER, 130)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var parts: Array = [Pictures.of(line["id"], 26.0), words, Ui.label("%d $" % (Cart.price_of(line) * line["count"]), 16), Ui.button("−", _uncart.bind(shop, i), true, 15)]
+		list.add_child(Ui.row(parts, 6))
+		if Rules.section("weapons").has(Rules.base(line["id"])) and Rules.tier(line["id"]) > 0:
+			list.add_child(Ui.label(Rules.mod_text(line["id"]), 14, Ui.FADED.lightened(0.25), 300))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = 260
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	column.add_child(scroll)
+	column.add_child(Ui.label("Yhteensä %d $" % cart.total(), 20))
+	column.add_child(Ui.label("Rahaa jää %d $" % cart.left(), 18, Ui.PAPER if cart.left() >= 0 else Color("ff9a70")))
+	column.add_child(Ui.row([Ui.button("Maksa", _checkout.bind(shop), not cart.lines.is_empty() and cart.left() >= 0), Ui.button("Tyhjennä", _empty_cart.bind(shop), not cart.lines.is_empty())]))
+	return goods
+
+
+## Nappi, joka lisää tavaran kärryyn tai kertoo, miksi ei voi.
+func _add_button(shop: String, kind: String, id: String, index := -1, size := 20) -> Button:
+	var why := _cart(shop).why_not(kind, id, index)
+	return Ui.button(why if why != "" else "%d $" % Cart.price_of({"kind": kind, "id": id}), func() -> void:
+		_cart(shop).add(kind, id, index)
+		open(shop), why == "", size)
+
+
+func _uncart(shop: String, at: int) -> void:
+	_cart(shop).remove(at)
+	open(shop)
+
+
+func _empty_cart(shop: String) -> void:
+	_carts.erase(shop)
+	open(shop)
+
+
+func _checkout(shop: String) -> void:
+	var names: Array = _cart(shop).lines.map(func(line: Dictionary) -> String: return Cart.name_of(line) + (" x %d" % line["count"] if line["count"] > 1 else ""))
+	_do(shop, _cart(shop).pay, "Ostit: %s" % ", ".join(names))
 
 
 func _money() -> Label:
@@ -455,39 +592,29 @@ func _train(index: int, tree: String, picked := "", fresh := false) -> void:
 
 ## Harvinaiset varusteet ja yksi tason II ase.
 func _black_market() -> void:
-	var box := _begin("Pimeä kauppa", 1000)
-	box.add_child(_money())
+	var box := _shop_window("black", "Pimeä kauppa", 1040)
 	for id: String in Rules.section("gear"):
 		if Rules.section("gear")[id].get("rare", false):
 			_gear_row(box, id, "black")
 	var shelf: Array = Campaign.state["guns"].get("black", [])
 	for i in shelf.size():
-		box.add_child(_gun_row(shelf[i], [_buy_button(shelf[i], Campaign.buy_from_shelf.bind("black", i), "black")]))
-	if shelf.is_empty():
-		box.add_child(Ui.label("Varasto vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
+		box.add_child(_gun_row(shelf[i], [_add_button("black", "black", shelf[i], i, 15)]))
+	box.add_child(Ui.label("Varasto vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.button("Takaisin", open.bind("store")))
 
 
 func _gear_row(box: Control, id: String, place: String) -> void:
 	var item: Dictionary = Rules.section("gear")[id]
-	var owned: bool = id in Campaign.state["gear"]
-	box.add_child(Ui.offer(item["name"], item["text"],
-			Ui.button("Sinulla on" if owned else "%d $" % Campaign.cost(item["price"]), _do.bind(place, Campaign.buy_gear.bind(id), "Ostit: %s" % item["name"]),
-			not owned and Campaign.number("money") >= Campaign.cost(item["price"])), Pictures.of(id)))
+	box.add_child(Ui.offer(item["name"], item["text"], _add_button(place, "gear", id), Pictures.of(id)))
 
 
 func _store() -> void:
-	var box := _begin("Kauppa", 860)
-	box.add_theme_constant_override("separation", 5)
-	box.add_child(_money())
+	var box := _shop_window("store", "Kauppa", 860)
 	for id: String in Rules.section("shop"):
 		var item: Dictionary = Rules.section("shop")[id]
-		var full := Campaign.number(id) >= Campaign.max_of(id)
 		var stock := Campaign.in_stock(id)
-		var words := "Täynnä" if full else ("Loppu" if stock == 0 else "%d $" % Campaign.cost(item["price"]))
 		box.add_child(Ui.offer("%s   %d / %d" % [item["name"], Campaign.number(id), Campaign.max_of(id)], item["text"] + ("" if stock < 0 else " Varastossa %d." % stock),
-				Ui.button(words, _do.bind("store", Campaign.buy_item.bind(id), "Ostit: %s" % item["name"]),
-				not full and stock != 0 and Campaign.number("money") >= Campaign.cost(item["price"])), Pictures.of(id)))
+				_add_button("store", "item", id), Pictures.of(id)))
 	box.add_child(Ui.label("Varasto vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
 	for id: String in Rules.section("gear"):
 		if not Rules.section("gear")[id].get("rare", false):
@@ -634,25 +761,17 @@ func _gun_row(id: String, buttons: Array) -> HBoxContainer:
 
 ## Asekaupan arvottu hylly.
 func _gun_shelf() -> void:
-	var box := _begin("Asekauppa", 1100)
-	box.add_theme_constant_override("separation", 6)
-	box.add_child(_money())
+	var box := _shop_window("guns", "Asekauppa", 1100)
 	for part: Array in [["Ampuma-aseet", "guns"], ["Lähitaistelu", "blades"]]:
 		box.add_child(Ui.label(part[0], 18, Ui.GOLD))
 		var shelf: Array = Campaign.state["guns"][part[1]]
 		for i in shelf.size():
-			box.add_child(_gun_row(shelf[i], [_buy_button(shelf[i], Campaign.buy_from_shelf.bind(part[1], i))]))
+			box.add_child(_gun_row(shelf[i], [_add_button("guns", part[1], shelf[i], i, 15)]))
 		if shelf.is_empty():
 			box.add_child(Ui.label("Loppuunmyyty", 16, Ui.FADED))
-	box.add_child(_gun_row("knife", [_buy_button("knife", Campaign.buy_weapon.bind("knife"))]))
+	box.add_child(_gun_row("knife", [_add_button("guns", "knife", "knife", -1, 15)]))
 	box.add_child(Ui.label("Hylly vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.row([Ui.button("Omat aseet: myy ja paranna", open.bind("smith")), Ui.button("Takaisin", close)]))
-
-
-func _buy_button(id: String, action: Callable, place := "guns") -> Button:
-	var full: bool = Rules.base(id) == "knife" and Campaign.owned("knife") >= Campaign.max_of("knife")
-	return Ui.button("Täynnä" if full else "Osta %d $" % Campaign.cost(Rules.weapon(id)["price"]), _do.bind(place, action, "Ostit: %s" % Rules.weapon(id)["name"]),
-			not full and Campaign.number("money") >= Campaign.cost(Rules.weapon(id)["price"]), 15)
 
 
 ## Omat aseet: myynti, tierin nosto, parannuksen arpominen uudelleen ja haulikon sahaaminen.

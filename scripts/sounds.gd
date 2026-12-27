@@ -4,7 +4,7 @@ extends Node3D
 
 const Rules := preload("res://scripts/rules.gd")
 const Settings := preload("res://scripts/settings.gd")
-const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "rumble": -14.0}
+const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "rumble": -14.0, "cash": -12.0}
 
 static var sounds := true
 static var music := true
@@ -73,7 +73,7 @@ func play(id: String, at: Vector3, extra := 0.0) -> void:
 
 
 ## Taustalla jatkuva ääni: "wind", "train", "music" tai "" = hiljaisuus.
-func loop(id: String, extra := 0.0) -> void:
+func loop(id: String, extra := 0.0, pitch := 1.0) -> void:
 	_loop_id = id
 	if _loop != null:
 		_loop.queue_free()
@@ -83,6 +83,7 @@ func loop(id: String, extra := 0.0) -> void:
 	_loop = AudioStreamPlayer.new()
 	_loop.stream = file(id)
 	_loop.volume_db = float(LOUD.get(id, 0.0)) + extra
+	_loop.pitch_scale = pitch
 	add_child(_loop)
 	_loop.play()
 

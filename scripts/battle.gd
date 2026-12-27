@@ -174,6 +174,10 @@ var _map: Dictionary = {}
 var _weather: Dictionary = {}    # rules.json "weather", tyhjä = selkeää
 var _rainfall: CPUParticles3D    # sade tai hiekka kameran ympärillä
 var _night := false
+var _tunnel := 0               # vuoroja jäljellä tunnelissa, 0 = ulkona
+var _tunnels: Array = []       # [varoitusvuoro, kesto]
+var _tunnel_rng := RandomNumberGenerator.new()
+var _ducked: Array[Unit] = []  # nousevat ylös, kun tunneli loppuu
 var _on_lamp := false            # hiiri on lyhdyn päällä
 var _challenge := ""
 var _challenge_lost := false
@@ -679,8 +683,8 @@ func _start_player_turn() -> void:
 		_exit_overlay.show_tiles(_exit_tiles())
 	if _tunnel_due():
 		_sounds.play("rumble", Vector3(grid.size.x, 3, grid.size.y / 2.0))
-		_effects.text(player.position + Vector3(0, 0.8, 0), "Tunneli!", Color("ffd040"))
-		_hud.add_log("Tunneli!")
+		_effects.text(player.position + Vector3(0, 0.8, 0), "Tunneli tulee!", Color("ffd040"))
+		_hud.add_log("Tunneli tulee, kestää %d vuoroa" % _tunnel_at(turn_number))
 	_sounds.play("turn", player.position)
 	_show_player_turn()
 	_enter_player_state()
@@ -784,8 +788,12 @@ func _run_enemy_turn() -> void:
 	await _tick_tnt()
 	if state == State.OVER:
 		return
-	if _tunnel_due():
-		await _pass_tunnel()
+	if _tunnel > 1:
+		_tunnel -= 1
+	elif _tunnel == 1:
+		await _leave_tunnel()
+	elif _tunnel_due():
+		await _enter_tunnel()
 		if state == State.OVER:
 			return
 	_rig.focus(player.position)
@@ -820,9 +828,10 @@ func _set_sight() -> void:
 	EnemyAI.lit_view = day
 	EnemyAI.loud = mini(int(rules["gunshot"]), int(_weather.get("gunshot", 99)))
 	EnemyAI.hushed = mini(int(Rules.section("unique")["quiet_noise"]), EnemyAI.loud)
-	EnemyAI.view = mini(day, int(rules["night_sight"])) if _night else day
+	var dark := _night or _tunnel > 0
+	EnemyAI.view = mini(day, int(rules["night_sight"])) if dark else day
 	EnemyAI.notice = int(_weather.get("notice", 99))
-	EnemyAI.lit = _lit_cells() if _night else {}
+	EnemyAI.lit = _lit_cells() if dark else {}
 
 
 ## Ruudut, joihin palavan lyhdyn tai nuotion valo osuu.
@@ -868,7 +877,7 @@ func _update_fog() -> void:
 		if is_instance_valid(unit) and not unit.captive and (unit.hp > 0 or unit == player):
 			eyes.append([unit.position, EnemyAI.sight(unit, unit.cell)])
 	var lights: Array = []
-	if _night:
+	if _night or _tunnel > 0:
 		for lamp in _scenery.lamps:
 			var away := Vector2(lamp["at"].x - player.position.x, lamp["at"].z - player.position.z).length()
 			if away <= EnemyAI.lit_view:
@@ -995,7 +1004,7 @@ func _run_friend(friend: Unit) -> void:
 func _follow(friend: Unit) -> void:
 	friend.start_turn()
 	friend.watch = {}
-	if friend.prone:
+	if friend.prone and not _under_rock(friend):
 		friend.set_prone(false)
 		friend.actions -= 1
 	var danger := _danger_for(friend)
@@ -1097,7 +1106,7 @@ func _run_unit(unit: Unit) -> void:
 	if EnemyAI.is_retreating(unit) and not unit.retreat_shown:
 		unit.retreat_shown = true
 		_say(unit, "perääntyy", "Perääntyy!", Color("ffd890"))
-	if unit.prone and (unit.prone_turns >= int(Rules.section("ai")["prone_turns"]) or danger.has(unit.cell)):
+	if unit.prone and not _under_rock(unit) and (unit.prone_turns >= int(Rules.section("ai")["prone_turns"]) or danger.has(unit.cell)):
 		unit.actions -= 1
 		unit.set_prone(false)
 		_say(unit, "nousee ylös")
@@ -1189,7 +1198,7 @@ func _run_unit(unit: Unit) -> void:
 			_glint(unit)
 			break
 		var path: Array[Vector3i] = []
-		if not (moved and can_shoot) and not unit.prone:
+		if not (moved and can_shoot) and (not unit.prone or _under_rock(unit)):
 			path = EnemyAI.best_path(grid, unit, target.cell, danger)
 		if moved and not can_shoot and _ai_wants_watch(unit, gun, target):
 			unit.actions = 0
@@ -1804,7 +1813,7 @@ func try_kit(id: String) -> bool:
 
 ## Maihin tai ylös.
 func try_prone() -> bool:
-	if state != State.PLAYER or player.actions <= 0 or not _can_lie():
+	if state != State.PLAYER or player.actions <= 0 or not _can_lie() or (player.prone and _under_rock(player)):
 		return false
 	_note("maihin")
 	_begin_busy()
@@ -1841,7 +1850,7 @@ func _break_lamp(lamp: Dictionary, owner: Unit) -> void:
 		return
 	_scenery.put_out(lamp)
 	_hud.add_log("Lyhty meni rikki")
-	if _night:
+	if _night or _tunnel > 0:
 		EnemyAI.lit = _lit_cells()
 	if grid.in_bounds(lamp["cell"]):
 		var cells: Array[Vector3i] = [lamp["cell"]]
@@ -2570,7 +2579,8 @@ func _move_price(c: Vector3i) -> int:
 
 ## Mihin pelaaja pääsee. Pidennetyllä liikkeellä voi pysähtyä vain suojaan tai vihollisen viereen.
 func _find_reach() -> void:
-	var budget := 0.0 if player.prone else player.move_range * _own_pace() * player.actions
+	var stuck := player.prone and not _under_rock(player)
+	var budget := 0.0 if stuck else player.move_range * _own_pace() * player.actions
 	var bonus := 0.0 if player.prone else maxf(_dash_bonus(), _charge_bonus())
 	_reach = grid.flood(player.cell, budget + bonus, false, true)
 	_move_cost = _reach["cost"].duplicate()
@@ -2649,30 +2659,71 @@ func _can_lie() -> bool:
 	return player.stat("prone") > 0.0 or player.prone or (_train != null and player.cell.z > 0)
 
 
-## Tunneli tulee joka viides vuoro. Varoitus näkyy pelaajan vuoron, ja tunneli tulee vihollisten vuoron jälkeen.
+## Tunnelit arvotaan kentän siemenestä: [varoitusvuoro, kesto]. Juna on sisällä varoitusta seuraavat vuorot.
+func _tunnel_at(turn: int) -> int:
+	var rules := Rules.section("train")
+	if _tunnels.is_empty():
+		_tunnel_rng.seed = hash([map_seed, "tunneli"])
+		_tunnels.append([int(rules["tunnel_first"]), _tunnel_rng.randi_range(rules["tunnel_turns"][0], rules["tunnel_turns"][1])])
+	while _tunnels[-1][0] < turn:
+		var out: int = _tunnels[-1][0] + _tunnels[-1][1] + 1   # ensimmäinen vuoro ulkona
+		_tunnels.append([out + _tunnel_rng.randi_range(rules["tunnel_gap"][0], rules["tunnel_gap"][1]), _tunnel_rng.randi_range(rules["tunnel_turns"][0], rules["tunnel_turns"][1])])
+	for one: Array in _tunnels:
+		if one[0] == turn:
+			return one[1]
+	return 0
+
+
+## Varoitus näkyy pelaajan vuoron, ja juna menee tunneliin vihollisten vuoron jälkeen.
 func _tunnel_due() -> bool:
-	return _train != null and turn_number % int(Rules.section("train")["tunnel_every"]) == 0
+	return _train != null and _tunnel == 0 and _tunnel_at(turn_number) > 0
 
 
-func _pass_tunnel() -> void:
-	var low: Array[Unit] = []
+## Onko hahmo tunnelissa katolla: hän ei voi nousta eikä liikkua muuten kuin tikkaita alas.
+func _under_rock(unit: Unit) -> bool:
+	return _tunnel > 0 and unit.cell.z > 0
+
+
+func _enter_tunnel() -> void:
+	_tunnel = _tunnel_at(turn_number)
+	grid.capped = true
 	for unit: Unit in grid.units.values():
 		if unit != player and unit.cell.z > 0 and not unit.prone and (unit.side == 0 or rng.randf() < float(Rules.section("train")["duck"])):
 			unit.set_prone(true)
-			low.append(unit)
+			_ducked.append(unit)
 	_hud.show_turn("Tunneli", ENEMY_COLOR)
 	_sounds.play("rumble", player.position, 7.0)
-	_train.tunnel()
+	_sounds.loop("train", -5.0, 0.7)
+	_train.tunnel(true)
+	_scenery.go_dark(true)
+	if _rainfall != null:
+		_rainfall.hide()
 	await _pause(0.8)
 	for unit: Unit in grid.units.values():
 		if state != State.OVER and unit.cell.z > 0 and not unit.prone:
 			_off_train(unit, "osui tunnelin kattoon ja putosi junasta")
 	if state == State.OVER:
 		return
+	_set_sight()
+	_update_fog()
 	await _pause(0.6)
-	for unit in low:
-		if unit.hp > 0:
+
+
+func _leave_tunnel() -> void:
+	_tunnel = 0
+	grid.capped = false
+	_train.tunnel(false)
+	_scenery.go_dark(false)
+	_sounds.loop("train", 0.0 if _weather.is_empty() else 8.0)
+	if _rainfall != null:
+		_rainfall.show()
+	for unit in _ducked:
+		if is_instance_valid(unit) and unit.hp > 0 and unit.prone and unit.cell.z > 0:
 			unit.set_prone(false)
+	_ducked.clear()
+	_set_sight()
+	_update_fog()
+	await _pause(0.8)
 
 
 ## Kytkin, jonka pelaaja voi irrottaa. Hänen pitää seistä veturin puolella, jotta hän ei jää kyydistä.
@@ -3075,7 +3126,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 	var prop := _thing(c)
 	out["tiles"][c] = TARGET
 	if weapon == "hook":
-		out["ok"] = c.z == player.cell.z + 1 and Combat.distance(player.cell, c) <= int(Rules.weapon("hook")["throw_range"]) and grid.is_free(c) and not player.prone
+		out["ok"] = c.z == player.cell.z + 1 and Combat.distance(player.cell, c) <= int(Rules.weapon("hook")["throw_range"]) and grid.is_free(c) and not player.prone and _tunnel == 0
 		out["hint"] = "Kiipeä tänne, 1 toiminto" if out["ok"] else "Valitse vapaa ruutu yhtä kerrosta ylempää, enintään 3 ruudun päästä"
 		return out
 	if weapon in ["hands", "duel"]:
@@ -3247,6 +3298,8 @@ func _prop_hint(prop: Prop, limits: Array) -> String:
 
 func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 	unit.actions -= cost
+	if unit.prone and _under_rock(unit) and path[-1].z == 0:
+		unit.set_prone(false)   # tikkaita alas
 	if unit.aiming != null:
 		_stop_aiming(unit)
 	if fires.is_empty() and tnt_list.all(func(tnt: Dictionary) -> bool: return not tnt["wire"]) and _foes(unit).all(func(foe: Unit) -> bool: return foe.watch.is_empty()):
@@ -4432,7 +4485,7 @@ func _refresh_player_view() -> void:
 		"parry": "" if player.stat("parry") <= 0.0 else "[P] Parry %s" % ("päällä" if player.parry_on else "pois"),
 		"heal": "[6] Side %d" % player.bandages,
 		"kit": "[7] Leikkaussarja" if player.kits > 0 else "",
-		"prone": "" if not _can_lie() else ("[X] Nouse" if player.prone else "[X] Maihin"),
+		"prone": "" if not _can_lie() or (player.prone and _under_rock(player)) else ("[X] Nouse" if player.prone else "[X] Maihin"),
 		"reload": "[R] Lataa %s" % (Rules.weapon(reload_id)["name"].to_lower() if reload_id != "" else ""),
 	}, {
 		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any, "drag": any or not _dragged.is_empty(),
@@ -4549,7 +4602,9 @@ func _update_goal() -> void:
 	if _runner != null and _runner.hp > 0 and _bell_works():
 		quiet += "\nJoku juoksee soittamaan hälytyskelloa!"
 	if _tunnel_due():
-		quiet += "\nTunneli!"
+		quiet += "\nTunneli tulee, kestää %d vuoroa" % _tunnel_at(turn_number)
+	if _tunnel > 0:
+		quiet += "\nTunnelissa vielä %s" % ("tämän vuoron" if _tunnel == 1 else "%d vuoroa" % _tunnel)
 	if _exit_from > turn_number:
 		quiet += "\nHevosesi ehtii junan perään %d vuoron päästä" % (_exit_from - turn_number)
 	if _horse_turn > 0:
@@ -4774,7 +4829,7 @@ func _refresh_hover() -> void:
 			elif grid.blocked.has(_hover):
 				hint = grid.blocked[_hover]
 			else:
-				hint = "Olet maassa. [X] nouse ylös" if player.prone else "Liian kaukana"
+				hint = "Olet maassa. [X] nouse ylös" if player.prone and not _under_rock(player) else "Liian kaukana"
 	if weapon == "" and is_instance_valid(_hover_unit) and _hover_unit.hp > 0 and not _hover_unit.alert:
 		var guard := _hover_unit
 		hint = guard.display_name + (", etsii sinua" if guard.search > 0 else ", kiertää reittiä" if not guard.route.is_empty() else ", pysyy paikallaan") + ". Oikea nappi: tiedot"

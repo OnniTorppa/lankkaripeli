@@ -2,6 +2,7 @@ extends Node3D
 ## Yksi hahmo taistelukentällä: tila, aseet ja animaatiot.
 
 signal stepped
+var _roamed := 0.0             # kävelty matka edellisestä pysähdyksestä
 
 const Rules := preload("res://scripts/rules.gd")
 const Prop := preload("res://scripts/prop.gd")
@@ -776,6 +777,26 @@ func walk(path: Array[Vector3i], ladders: Dictionary = {}, hung: Dictionary = {}
 			tween.tween_property(self, "position", cell_to_world(next), time)
 			tween.parallel().tween_method(_stride, 0.0, 1.0, time)
 			await tween.finished
+
+
+## Vapaa kävely kaupungissa: askel mihin suuntaan tahansa.
+func roam(by: Vector3, delta: float) -> void:
+	if by.length() < 0.0001:
+		return
+	position += by
+	cell = Vector3i(floori(position.x), floori(position.z), cell.z)
+	_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-by.x, -by.z), 1.0 - exp(-14.0 * delta))
+	var before := _roamed
+	_roamed += by.length()
+	if floori(before) != floori(_roamed):
+		stepped.emit()
+	_stride(fposmod(_roamed, 1.0))
+
+
+func stand() -> void:
+	if _roamed != 0.0:
+		_roamed = 0.0
+		_stride(0.0)
 
 
 func _stride(t: float) -> void:

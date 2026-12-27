@@ -647,6 +647,138 @@ func _test_looks() -> void:
 	_check(graves[-1]["person"]["look"]["build"] == "large", "hauta muistaa ulkonäön")
 
 
+## Hahmo tielle paikan edustalle ja kamera kohti rakennusta.
+func _stand_in_town(town: Node, id: String) -> void:
+	var door: Vector3i = town._map["doors"][id]
+	var south: bool = id in ["map", "guns"]
+	town._stroll.stop()
+	town._player.cell = Vector3i(door.x, 15, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	town._stroll.yaw = PI if south else 0.0
+	town._stroll.pitch = deg_to_rad(38.0)
+	town._stroll.distance = 16.0
+
+
+## Kohta 84: vapaa kävely ja kamera.
+func _test_stroll(town: Node) -> void:
+	var st: Node3D = town._stroll
+	_stand_in_town(town, "store")
+	var from: Vector3 = town._player.position
+	st.step(Vector3(0.3, 0, -0.2), 0.05)
+	_check(town._player.position.distance_to(from + Vector3(0.3, 0, -0.2)) < 0.01, "kävely ei seuraa ruudukkoa")
+	for i in 400:
+		st.step(Vector3(0.05, 0, -0.1), 0.05)
+	_check(town._grid.is_free(town._player.cell) and town._player.position.z > 0.0 and town._player.position.x < town._grid.size.x, "seinät ja reuna pysäyttävät: %s" % town._player.position)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var stuck := 0
+	var way := Vector3.RIGHT
+	for i in 6000:
+		if i % 40 == 0:
+			way = Vector3(1, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
+		st.step(way * 0.12, 0.05)
+		stuck += int(not town._grid.is_free(town._player.cell))
+	_check(stuck == 0, "harhailu ei vie koskaan esteen sisään")
+	# F ovella
+	town._player.cell = town._map["doors"]["doctor"]
+	town._player.position = Unit.cell_to_world(town._player.cell) + Vector3(0.4, 0, 0.3)
+	await _wait(0.2)
+	_check(town._near == "doctor" and "F: avaa" in town._prompt.text, "ovella näkyy nimi ja F")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_F
+	key.pressed = true
+	town._unhandled_input(key)
+	_check(town._panel != null, "F avaa paikan")
+	var yaw: float = st.yaw
+	await _wait(0.2)
+	key.physical_keycode = KEY_Q
+	st._unhandled_input(key)
+	_check(st.frozen and st.yaw == yaw, "ikkuna pysäyttää kameran")
+	town.close()
+	# Rakennuksen takana: läpikuultava, ja klikkaus osuu maahan
+	town._player.cell = Vector3i(18, 2, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	st.pitch = deg_to_rad(25.0)
+	await _wait(0.6)
+	await _shot("36_talon_takana")
+	_check(st.is_ghost(town._boxes["store"]) and not st.is_ghost(town._boxes["doctor"]), "peittävä talo on läpikuultava")
+	for turn in 8:
+		st.yaw = turn * PI / 4.0
+		for tilt: float in [15.0, 40.0, 70.0]:
+			for far: float in [5.0, 12.0, 26.0]:
+				st.pitch = deg_to_rad(tilt)
+				st.distance = far
+				st._place_camera()
+				if st._ghosts.any(func(g: Dictionary) -> bool: return g["box"].has_point(st.camera.position)) or st.camera.position.y < 0.5:
+					stuck += 1
+	_check(stuck == 0, "kamera ei mene taloon eikä maahan")
+	st.distance = 14.0
+	st.pitch = deg_to_rad(30.0)
+	for turn in 4:
+		_stand_in_town(town, "store")
+		st.yaw = turn * PI / 2.0
+		st.pitch = deg_to_rad(20.0)
+		await _wait(0.6)
+		await _shot("37_suunta_%d" % turn)
+	town._player.cell = Vector3i(7, 2, 0)
+	town._player.position = Unit.cell_to_world(town._player.cell)
+	st.yaw = PI
+	await _wait(0.6)
+	await _shot("38_takaseinat")
+	_stand_in_town(town, "store")
+	town._walk_to_point(town._camera.unproject_position(Vector3(22.5, 0, 15.5)))
+	await _until(func() -> bool: return not st.is_walking())
+	_check(town._player.cell == Vector3i(22, 15, 0), "maan klikkaus kävelee siihen: %s" % town._player.cell)
+
+
+## Kohta 83: ostoskärry. Rahat ja varasto muuttuvat vasta maksettaessa.
+func _test_cart(town: Node) -> void:
+	var kept: Dictionary = Campaign.state.duplicate(true)
+	var s := Campaign.state
+	s["money"] = 1000
+	s["bandages"] = 0
+	s["stock"]["bandages"] = 2
+	s["tnt"] = 0
+	town.open("store")
+	var cart: Object = town._cart("store")
+	_check(cart.add("item", "bandages") and cart.add("item", "bandages") and cart.why_not("item", "bandages") == "Loppu" and not cart.add("item", "bandages"), "kärryyn ei saa varastoa enempää")
+	while cart.add("item", "tnt"):
+		pass
+	_check(cart.count("item", "tnt") == Campaign.max_of("tnt") and cart.why_not("item", "tnt") == "Täynnä", "kantoraja pätee kärryssä")
+	var gear: String = Rules.section("gear").keys().filter(func(id: String) -> bool: return not Rules.section("gear")[id].get("rare", false) and not id in s["gear"])[0]
+	_check(cart.add("gear", gear) and cart.why_not("gear", gear) == "Kärryssä", "varuste vain kerran")
+	var price: int = cart.total()
+	_check(s["money"] == 1000 and s["bandages"] == 0 and s["stock"]["bandages"] == 2, "raha ja varasto odottavat maksua")
+	town.open("store")
+	await _wait(0.4)
+	await _shot("34e_karry")
+	town._checkout("store")
+	_check(s["money"] == 1000 - price and s["bandages"] == 2 and s["stock"]["bandages"] == 0 and gear in s["gear"] and cart.lines.is_empty(), "kaikki maksetaan kerralla: %d $" % price)
+	s["money"] = Campaign.cost(Rules.section("shop")["cloth"]["price"]) - 1
+	s["cloth"] = 0
+	_check(cart.why_not("item", "cloth") == "Ei rahaa", "rahat eivät riitä")
+	# Asekaupan kaksi hyllyasetta: paikat eivät sekoitu
+	s["money"] = 100000
+	s["guns"]["guns"] = ["rifle~1~hit=1", "revolver", "rifle~1~hit=1"]
+	var guns: Object = town._cart("guns")
+	_check(guns.add("guns", "rifle~1~hit=1", 0) and not guns.add("guns", "rifle~1~hit=1", 0) and guns.add("guns", "rifle~1~hit=1", 2), "sama yksilö vain kerran")
+	town.open("guns")
+	await _wait(0.4)
+	await _shot("34f_asekarry")
+	var stash: int = s["stash"].size()
+	_check(guns.pay() and s["guns"]["guns"] == ["revolver"] and s["stash"].size() == stash + 2, "hyllystä lähtivät oikeat aseet")
+	# Vanhentunut kärry ei osta mitään
+	guns.add("guns", "revolver", 0)
+	guns.add("knife", "knife")
+	s["guns"]["guns"] = []
+	var before: Dictionary = Campaign.state.duplicate(true)
+	_check(not guns.pay() and Campaign.state["money"] == before["money"] and Campaign.state["knives"].size() == before["knives"].size(), "kärry ostetaan kokonaan tai ei ollenkaan")
+	town.close()
+	_check(town._carts.is_empty(), "sulkeminen tyhjentää kärryn")
+	Campaign.state = kept
+	town._refresh()
+
+
 ## Valikko, kaupunki ja kassakaappitehtävä alusta loppuun oikealla grafiikalla.
 func _test_town() -> void:
 	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
@@ -663,7 +795,15 @@ func _test_town() -> void:
 	last.text = " Mäkelä "
 	last.text_changed.emit(last.text)
 	await _shot("31b_lupa")
+	var paper: Control = current_scene._panel
+	paper._sheet.find_children("*", "Button", true, false)[1].pressed.emit()
+	_check(paper.person["woman"] and paper._signature.text == "Mrs. Mäkelä" or paper._signature.text == "Ms. Mäkelä", "allekirjoitus seuraa valintoja: %s" % paper._signature.text)
+	paper._sheet.find_children("*", "Button", true, false)[0].pressed.emit()
 	last.text_submitted.emit(last.text)
+	await process_frame
+	_check(paper._stamp.visible and current_scene._panel == paper, "leima lyödään ennen kuin jatketaan")
+	await _shot("31c_leima")
+	await _until(func() -> bool: return current_scene._panel.has_method("finish"))
 	await _wait(0.3)
 	current_scene._panel.finish()   # luontiruutu: valmis hahmo kelpaa heti
 	await _wait(1.0)
@@ -682,6 +822,7 @@ func _test_town() -> void:
 	town._show_tree("kill")
 	await _wait(0.3)
 	await _shot("34c_tappopuu")
+	await _test_cart(town)
 	town.open("guns")
 	await _wait(0.3)
 	await _shot("34d_asehylly")
@@ -690,6 +831,8 @@ func _test_town() -> void:
 	for id: String in ["saloon", "store", "doctor", "map"]:
 		# Oikea klikkaus rakennuksen seinään
 		var tag: Label = town._tags[id]
+		_stand_in_town(town, id)
+		await _wait(0.5)
 		var middle: Vector2 = town._camera.unproject_position((town._boxes[id] as AABB).get_center())
 		_check(Rect2(Vector2.ZERO, tag.get_viewport_rect().size).encloses(tag.get_global_rect()), "nimi on kokonaan ruudulla: %s" % id)
 		_mouse = root.get_final_transform() * middle
@@ -707,7 +850,7 @@ func _test_town() -> void:
 				town._mouse = middle
 				alone[0] = tag.modulate.a > 0.9 and town._tags.values().filter(func(t: Label) -> bool: return t.modulate.a > 0.5).size() == 1
 				return alone[0])
-		_check(alone[0], "vain hiiren alla olevan paikan nimi näkyy: %s%s" % [id, "" if alone[0] else ", hiirellä %s, päällä %s, paneeli %s, kävelee %s, näkyvissä %s" % [town._hovered, town.get_viewport().gui_get_hovered_control(), town._panel, town._walking, town._tags.values().map(func(t: Label) -> float: return snappedf(t.modulate.a, 0.1))]])
+		_check(alone[0], "vain hiiren alla olevan paikan nimi näkyy: %s%s" % [id, "" if alone[0] else ", hiirellä %s, päällä %s, paneeli %s, matkalla %s, näkyvissä %s" % [town._hovered, town.get_viewport().gui_get_hovered_control(), town._panel, town._going, town._tags.values().map(func(t: Label) -> float: return snappedf(t.modulate.a, 0.1))]])
 		town.set_process_input(true)
 		if id == "saloon":
 			await _shot("33a_nimi")
@@ -721,6 +864,7 @@ func _test_town() -> void:
 		await _shot("33_" + id)
 		town.close()
 		await _wait(0.4)   # suljettu paneeli poistuu ruudunpäivityksen lopussa
+	await _test_stroll(town)
 	town.open("perks")
 	await _wait(0.3)
 	town._show_perk("maihin")
@@ -3336,6 +3480,8 @@ func _test_board() -> void:
 	await _wait(1.0)
 	var town: Node = current_scene
 	await _shot("80_kaupunki")
+	_stand_in_town(town, "saloon")
+	await _wait(0.3)
 	var at: Vector2 = town._camera.unproject_position((town._boxes["board"] as AABB).get_center())
 	_check(town._place_at(at) == "board", "taulu on hiiren alla")
 	_check(town._place_at(town._camera.unproject_position((town._boxes["saloon"] as AABB).get_center())) == "saloon", "saluuna toimii yhä")
@@ -4458,11 +4604,41 @@ func _test_train() -> void:
 	_place(b, foe, Vector3i(12, mid, 1))
 	b.player.set_prone(true)
 	b.turn_number = 5
-	_check(b._tunnel_due(), "tunneli joka viides vuoro")
-	b._pass_tunnel()
-	await _wait(0.35)
+	_check(b._tunnel_due(), "ensimmäinen varoitus vuorolla 5")
+	var plan := [b._tunnel_at(5)]
+	var gaps_ok: bool = plan[0] in [2, 3]
+	b._tunnel_at(200)
+	for i in b._tunnels.size() - 1:
+		gaps_ok = gaps_ok and b._tunnels[i + 1][1] in [2, 3] and b._tunnels[i + 1][0] - (b._tunnels[i][0] + b._tunnels[i][1] + 1) >= 4
+	_check(gaps_ok and b._tunnels.size() > 15, "tunneli kestää 2-3 vuoroa, väliä vähintään 4: %s" % [b._tunnels.slice(0, 4)])
+	var day_view: int = EnemyAI.view
+	await b._enter_tunnel()
+	await _wait(1.5)
+	_check(b._tunnel == plan[0] and not b._night and EnemyAI.view == 8 and day_view == 12 and EnemyAI.lit.size() > 20, "tunnelissa näkee 8 ruutua, valaistuja ruutuja %d" % EnemyAI.lit.size())
+	b._enter_player_state()
 	await _shot("153_tunneli")
-	await _wait(1.2)
+	b.player.actions = 2
+	_check(not await b.try_prone() and b.player.prone, "tunnelissa katolla ei pääse ylös")
+	b._find_reach()
+	_check(b._reach["cost"].keys().all(func(c: Vector3i) -> bool: return c == b.player.cell or c.z == 0), "katolla ei liikuta")
+	var foot: Vector3i = b.grid.ladders.keys().filter(func(c: Vector3i) -> bool: return b.grid.is_free(c) and b.grid.is_free(b.grid.ladders[c]))[0]
+	var roof: Vector3i = b.player.cell
+	_check(not b.grid.flood(foot, 99.0)["cost"].keys().any(func(c: Vector3i) -> bool: return c.z > 0), "katolle ei kiivetä tunnelissa")
+	_place(b, b.player, b.grid.ladders[foot])
+	b._enter_player_state()
+	_check(b._reach["cost"].has(foot), "viereisiä tikkaita pääsee alas")
+	b.try_move(foot)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(b.player.cell == foot and not b.player.prone, "alhaalla noustaan seisomaan")
+	b._rig.focus(Vector3(foot.x + 6, 0, mid), true)
+	b._rig._distance = 24.0
+	await _wait(1.5)
+	await _shot("153b_tunneli_kaukaa")
+	await b._leave_tunnel()
+	_check(EnemyAI.view == 12 and EnemyAI.lit.is_empty() and not b.grid.capped, "näkö palautuu heti tunnelin jälkeen")
+	await _wait(1.5)
+	await _shot("153c_ulkona")
+	_place(b, b.player, roof)
 	_check(foe.hp == 0 and b.state != b.State.OVER and b.player.cell.z == 1, "tunneli pudottaa seisovan, ei makaavaa")
 	Rules.section("train")["duck"] = 0.75
 	b.player.set_prone(false)
@@ -4902,7 +5078,7 @@ func _test_daily() -> void:
 	_check(not settings.flag(settings.read(), "fullscreen", false), "ensimmäisellä kerralla ikkuna")
 	_check(goals.size() >= 8, "haasteet vaihtelevat: %d tehtävätyyppiä" % goals.size())
 	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "Länkkäripeli, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
-	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "rumble", "wind", "train", "music"]:
+	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "rumble", "cash", "wind", "train", "music"]:
 		if not Sounds.file(id) is AudioStreamWAV or Sounds.file(id).get_length() < 0.05:
 			_check(false, "ääni puuttuu: " + id)
 	_check(["revolver", "pistol", "sawnoff", "shotgun", "rifle", "elephant", "bow"].map(func(id: String) -> String: return Sounds.of_weapon(id)) == ["revolver", "pistol", "shotgun", "shotgun", "rifle", "elephant", "bow"], "jokaisella aseella on oma äänensä")

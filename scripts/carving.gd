@@ -125,11 +125,11 @@ func write(text: String, x: int, y: int, scale: int, color: Color, center := fal
 		put(left + d.x, y + d.y, color.lightened(0.05 * float((d.x * 7 + d.y * 5) % 3)), up)
 
 
-## Punainen leima KUOLLUT nousee vinosti oikealle. Pienessä koossa kirjainten alla on paperia, jotta ne erottuvat.
-func stamp(middle: Vector2, scale: int, paper := Color(0, 0, 0, 0)) -> void:
-	var box := Vector2i(span("KUOLLUT", scale) + 6 * scale, 11 * scale + 2)
+## Punainen leima nousee vinosti oikealle. Pienessä koossa kirjainten alla on paperia, jotta ne erottuvat.
+func stamp(middle: Vector2, scale: int, paper := Color(0, 0, 0, 0), word := "KUOLLUT") -> void:
+	var box := Vector2i(span(word, scale) + 6 * scale, (13 if "Ä" in word else 11) * scale + 2)
 	var marks := {}
-	for d in dots("KUOLLUT", scale):
+	for d in dots(word, scale):
 		for more: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)] if scale > 1 else [Vector2i.ZERO]:
 			marks[d + more + Vector2i(3 * scale, 2 * scale + 1)] = true
 	for i in box.x:

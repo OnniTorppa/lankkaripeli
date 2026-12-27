@@ -13,6 +13,7 @@ const PerkTree := preload("res://scripts/perk_tree.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Daily := preload("res://scripts/daily.gd")
 const Creator := preload("res://scripts/creator.gd")
+const License := preload("res://scripts/license.gd")
 const FullScreenMode := preload("res://scripts/screen.gd")
 
 static var _choice := {"one": "revolver", "one2": "revolver", "two": "shotgun", "melee": "", "tier": 0, "perks": [], "who": "aloittelija", "supplies": false, "pals": 0, "scene": Scenario.fresh(), "setting": "normal"}
@@ -148,49 +149,13 @@ func play_prologue(person: Dictionary, ironman: bool) -> void:
 ## Aseenkantolupa: hahmon nimi ja sukupuoli. Yksi täytetty nimi riittää. Sitten valitaan ulkonäkö.
 ## done saa henkilön tiedot viimeisenä. known: jo täytetyt tiedot, kun ulkonäöstä palataan takaisin.
 func license(done: Callable, known := {}) -> void:
-	var box := _open("Aseenkantolupa", 640)
-	box.add_child(Ui.label("Pölylaakson sheriffi myöntää tämän luvan kantaa asetta. Yksi nimi riittää.", 18, Ui.FADED.lightened(0.25), 580))
-	var person := {"first": "", "last": "", "woman": false}.merged(known, true)
-	var signature := Ui.label("", 30, Ui.GOLD)
-	var sign_button := Ui.button("Allekirjoita", func() -> void: create(person, done), false)
-	var sexes: Array[Button] = []
-	var refresh := func() -> void:
-		var words := Campaign.name_of({"person": person})
-		signature.text = words if words != "" else "................................"
-		sign_button.disabled = words == ""
-		for i in 2:
-			var chosen: bool = person["woman"] == (i == 1)
-			sexes[i].text = ("[x] " if chosen else "[  ] ") + ["Mies", "Nainen"][i]
-	for field: Array in [["Etunimi", "first"], ["Sukunimi", "last"]]:
-		var edit := LineEdit.new()
-		edit.name = field[1]
-		edit.text = person[field[1]]
-		edit.max_length = 20
-		edit.custom_minimum_size = Vector2(400, 44)
-		edit.add_theme_font_size_override("font_size", 22)
-		edit.add_theme_color_override("font_color", Ui.INK)
-		edit.add_theme_color_override("caret_color", Ui.INK)
-		edit.add_theme_stylebox_override("normal", Ui.box(Color("e8d5ac"), Color("a87a44"), 2, 8))
-		edit.text_changed.connect(func(text: String) -> void:
-			person[field[1]] = text
-			refresh.call())
-		edit.text_submitted.connect(func(_text: String) -> void:
-			if not sign_button.disabled:
-				create(person, done))
-		box.add_child(Ui.row([Ui.label(field[0], 20, Ui.PAPER, 150), edit]))
-		if field[1] == "first":
-			edit.grab_focus.call_deferred()
-	for woman: bool in [false, true]:
-		sexes.append(Ui.button("Nainen" if woman else "Mies", func() -> void:
-			if person["woman"] != woman:
-				person.erase("look")
-			person["woman"] = woman
-			refresh.call()))
-	box.add_child(Ui.row([Ui.label("Sukupuoli", 20, Ui.PAPER, 150), sexes[0], sexes[1]]))
-	box.add_child(signature)
-	box.add_child(sign_button)
-	box.add_child(Ui.button("Takaisin", show_main))
-	refresh.call()
+	if _panel != null:
+		_panel.queue_free()
+	var paper := License.new(known)
+	_panel = paper
+	paper.signed.connect(create.bind(done))
+	paper.cancelled.connect(show_main)
+	_root.add_child(paper)
 
 
 ## Ulkonäkö luvan jälkeen. Valmiin hahmon voi hyväksyä heti.

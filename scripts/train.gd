@@ -9,6 +9,7 @@ const Biomes := preload("res://scripts/biomes.gd")
 const LOW := -1.25        # maanpinta junan lattian alapuolella
 const BLOCK := 0.25       # ison mallin voxelin koko
 const SPEED := 13.0
+const ROCK := 30.0         # tunnelin kallion kuvio toistuu näin välein
 const SPAN := 150.0       # näin pitkä maisema kiertää ympäri
 const SHADER := "
 shader_type spatial;
@@ -38,7 +39,8 @@ var _cars: Array = []            # [ensimmäinen ruutu x, malli]
 var _moving: Array[Node3D] = []
 var _sleepers: Node3D
 var _ground: ShaderMaterial
-var _arch: Node3D
+var _rock: Node3D
+var _slide := 0.0
 var _shift := 0.0
 var _middle := 0.0               # radan keskikohta z-suunnassa
 var _length := 0.0
@@ -72,11 +74,8 @@ func _process(delta: float) -> void:
 		node.position.x -= step
 		if node.position.x < _length / 2.0 - SPAN / 2.0:
 			node.position.x += SPAN
-	if _arch != null:
-		_arch.position.x -= step * 4.0
-		if _arch.position.x < -70.0:
-			_arch.queue_free()
-			_arch = null
+	if _rock != null and _rock.visible:
+		_rock.position.x = _slide - fposmod(_shift, ROCK)
 
 
 ## Irronneet vaunut siirretään solmuun, joka jää junasta jälkeen.
@@ -87,17 +86,64 @@ func detach(x: int, gone: Node3D) -> void:
 			_cars.erase(car)
 
 
-## Kallion sisällä kulkeva tunneli pyyhkäisee junan yli.
-func tunnel() -> void:
-	if not is_processing() or _arch != null:
+## Tunneli: tumma kallio radan molemmin puolin niin kauan kuin juna on sisällä. Katto jätetään pois, jotta juna näkyy.
+func tunnel(inside: bool) -> void:
+	if not is_processing():
 		return
-	_arch = Node3D.new()
-	add_child(_arch)
-	_arch.position.x = _length + 25.0
+	var far := SPAN + 60.0 + ROCK
+	if inside:
+		if _rock == null:
+			_rock = _add_rock()
+		_rock.show()
+		_slide = far
+		_rock.position.x = _slide
+		var tween := create_tween()
+		tween.tween_property(self, "_slide", 0.0, 1.0)
+		tween.tween_callback(_show_landscape.bind(false))
+	elif _rock != null:
+		_show_landscape(true)
+		var tween := create_tween()
+		tween.tween_property(self, "_slide", -far, 1.0)
+		tween.tween_callback(_rock.hide)
+
+
+func _show_landscape(value: bool) -> void:
+	for node in _moving:
+		node.visible = value
+
+
+## Portaittain nousevat seinämät. Kuvio toistuu ROCK ruudun välein, joten se voi liikkua loputtomiin.
+func _add_rock() -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var box := BoxMesh.new()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	box.material = material
 	var rock: Color = _biome["strata"][0]
-	for part: Array in [[Vector3(26, 9, 26), Vector3(0, LOW + 4.5, _middle - 18.5), rock], [Vector3(26, 9, 26), Vector3(0, LOW + 4.5, _middle + 18.5), rock],
-			[Vector3(26, 2.4, 63), Vector3(0, LOW + 9.0, _middle), rock.darkened(0.15)], [Vector3(0.6, 1.2, 13), Vector3(-13.2, LOW + 7.6, _middle), Voxels.STEEL.darkened(0.3)]]:
-		_block(_arch, part[0], part[1], part[2])
+	var pattern: Array = []   # [x, z, leveys, korkeus, väri]
+	for side: int in [-1, 1]:
+		for row: Array in [[5.6, 1.5, 1.4], [7.1, 2.0, 2.4], [9.1, 3.0, 3.8], [12.1, 5.0, 5.6], [17.1, 45.0, 8.0]]:
+			for i in int(ROCK):
+				pattern.append([i + 0.5, side * (row[0] + row[1] / 2.0), row[1], row[2] + 0.25 * rng.randi_range(0, 5), rock.darkened(rng.randf_range(0.35, 0.6))])
+	var times := ceili((SPAN + 60.0) / ROCK) + 1
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.mesh = box
+	many.instance_count = pattern.size() * times
+	var left := _length / 2.0 - (SPAN + 60.0) / 2.0
+	for k in times:
+		for i in pattern.size():
+			var p: Array = pattern[i]
+			many.set_instance_transform(k * pattern.size() + i, Transform3D(Basis.from_scale(Vector3(1.0, p[3], p[2])), Vector3(left + k * ROCK + p[0], LOW + p[3] / 2.0, _middle + p[1])))
+			many.set_instance_color(k * pattern.size() + i, p[4])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
 
 
 func _block(parent: Node3D, dims: Vector3, at: Vector3, color: Color) -> void:

@@ -26,6 +26,7 @@ var lamps: Array[Dictionary] = []   # {cell, at, reach, light, flame}: rikottava
 var _dim := 1.0        # sää himmentää auringon
 var _air := Color(0, 0, 0, 0)   # sään väri taivaalla ja sumussa
 var _hour := 14.0
+var _cave := 0.0       # 1 = junatunnelin pimeys
 var _tint := Color.WHITE
 var _fires: Array[Node3D] = []
 var _fire_lights: Array[OmniLight3D] = []
@@ -117,6 +118,13 @@ func go_to(hour: float) -> void:
 	create_tween().tween_method(_show_hour, _hour, hour, 1.5)
 
 
+## Tunneli: pimeää kellosta riippumatta, ja lyhdyt syttyvät.
+func go_dark(dark: bool) -> void:
+	create_tween().tween_method(func(value: float) -> void:
+		_cave = value
+		_show_hour(_hour), _cave, 1.0 if dark else 0.0, 0.8)
+
+
 func _show_hour(hour: float) -> void:
 	_hour = hour
 	var h := fposmod(hour, 24.0)
@@ -135,6 +143,13 @@ func _show_hour(hour: float) -> void:
 	if _air.a > 0.0:
 		_env.background_color = _env.background_color.lerp(Color(_air, 1.0) * clampf(_sun.light_energy + 0.25, 0.2, 1.0), _air.a)
 	var glow := lerpf(a[8], b[8], t)
+	if _cave > 0.0:
+		var night: Array = SKY[0]
+		glow = lerpf(glow, 1.0, _cave)
+		_sun.light_energy = lerpf(_sun.light_energy, 0.0, _cave)
+		_env.ambient_light_color = _env.ambient_light_color.lerp(night[5], _cave)
+		_env.ambient_light_energy = lerpf(_env.ambient_light_energy, night[6], _cave)
+		_env.background_color = _env.background_color.lerp(Color("0c0a0c"), _cave)
 	for lamp in lamps:
 		lamp["light"].light_energy = glow * 1.8
 		lamp["light"].visible = glow > 0.02

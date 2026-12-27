@@ -31,6 +31,7 @@ func _init() -> void:
 	_save("train", _train(4.0), true)
 	_save("music", _music(), true)
 	_save("rumble", _rumble(3.4))
+	_save("cash", _cash())
 	quit()
 
 
@@ -144,6 +145,20 @@ func _bell(tone: float, seconds: float, body: float) -> PackedFloat32Array:
 		var t := float(i) / RATE
 		for part: Array in [[1.0, 1.0, 3.0], [2.0, 0.45, 5.0], [2.76, 0.4 * body, 6.0], [5.4, 0.2 * body, 9.0]]:
 			out[i] += sin(TAU * tone * part[0] * t) * part[1] * exp(-t * part[2] / seconds)
+	return out
+
+
+## Kassakone: vivun kolahdus, kellon kilahdus ja laatikon tömähdys.
+func _cash() -> PackedFloat32Array:
+	var out := _empty(1.1)
+	for hit: Array in [[0.0, 0.1, 210.0, 0.5], [0.05, 0.08, 300.0, 0.35], [0.24, 0.16, 120.0, 0.5]]:
+		var knock := _thud(hit[1], hit[2], 0.7, hit[3])
+		for i in knock.size():
+			out[int(hit[0] * RATE) + i] += knock[i]
+	var ding := _bell(1560.0, 0.95, 0.5)
+	for i in ding.size():
+		if int(0.09 * RATE) + i < out.size():
+			out[int(0.09 * RATE) + i] += ding[i] * 0.55
 	return out
 
 

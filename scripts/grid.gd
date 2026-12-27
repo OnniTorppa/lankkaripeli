@@ -21,6 +21,7 @@ var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei a
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
 var sight: Dictionary = {}   # näkyvyyden välimuisti
 var deck: Dictionary = {}    # junan lattia: Vector2i -> true. Tyhjä = maata on kaikkialla
+var capped := false          # tunneli: katolla ei liikuta eikä sinne nousta, tikkaita pääsee alas
 var _routes: Dictionary = {} # ruutu -> etäisyydet muualta
 
 
@@ -56,6 +57,7 @@ func is_free(c: Vector3i) -> bool:
 
 ## Halvimmat reitit ruudusta start. Palauttaa {cost: ruutu->hinta, from: ruutu->edellinen, jump: ruutu->kerrokset}.
 ## ignore_units: laske etäisyydet kuin muita hahmoja ei olisi.
+## Tunnelin raja koskee vain oikeita liikkeitä, ei ignore_units-laskuja.
 ## high_jumps: ota mukaan yli yhden kerroksen hypyt, jotka satuttavat. Hyppy päättää liikkeen,
 ## ja sitä käytetään vain ruutuihin, joihin ei pääse turvallisesti.
 func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := false) -> Dictionary:
@@ -69,6 +71,7 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 		climbs[ladders[foot]] = foot
 	var cost := {start: 0.0}
 	var from := {}
+	var low := capped and not ignore_units
 	# Jono on lokeroitu hinnan mukaan puolen ruudun tarkkuudella, joten pienintä ei tarvitse etsiä.
 	var buckets := {0: [start]}
 	var last := 0
@@ -80,6 +83,22 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 			if ceili(here * 2.0) != at:
 				continue  # ruutuun löytyi jo halvempi reitti
 			var found: Array = []
+			if low and cur.z > 0:
+				for foot: Vector3i in ladders:
+					var top: Vector3i = ladders[foot]
+					var away := Vector2(top.x - cur.x, top.y - cur.y).length()
+					var c := here + away + ladder
+					if top.z == cur.z and away < 1.5 and _passable(foot, false) and (top == cur or _passable(top, false)) and c <= budget and c < cost.get(foot, INF):
+						cost[foot] = c
+						if top != cur:
+							from[top] = cur
+						from[foot] = top
+						var slot := ceili(c * 2.0)
+						if not buckets.has(slot):
+							buckets[slot] = []
+						buckets[slot].append(foot)
+						last = maxi(last, slot)
+				continue
 			var open: Array[bool] = []
 			for i in 4:
 				var next := cur + DIRS[i]
@@ -98,6 +117,8 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 			for step: Array in found:
 				var next: Vector3i = step[0]
 				var c: float = step[1]
+				if low and next.z > 0:
+					continue
 				if c <= budget and c < cost.get(next, INF):
 					cost[next] = c
 					from[next] = cur
@@ -108,7 +129,7 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 					last = maxi(last, slot)
 		at += 1
 	var jump := {}
-	if high_jumps:
+	if high_jumps and not low:
 		for cur: Vector3i in cost.keys():
 			for i in 4:
 				var to := cur + DIRS[i]
