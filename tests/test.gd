@@ -1854,7 +1854,7 @@ func _test_foes() -> void:
 		for i in 300:
 			seen.append(Foes.count_for(luck, setting, skulls))
 		return [seen.min(), seen.max()]
-	_check(counts.call("normal", 1) == [0, 0] and counts.call("easy", 5) == [0, 2] and counts.call("normal", 5) == [1, 4] and counts.call("hard", 1) == [2, 2] and counts.call("hard", 5) == [2, 6], "perkkien määrät vaikeuden ja pääkallojen mukaan")
+	_check(counts.call("easy", 1) == [0, 0] and counts.call("normal", 1) == [1, 1] and counts.call("normal", 3) == [1, 3] and counts.call("normal", 4) == [1, 4] and counts.call("easy", 5) == [0, 2] and counts.call("normal", 5) == [1, 4] and counts.call("hard", 1) == [2, 2] and counts.call("hard", 5) == [2, 6], "perkkien määrät vaikeuden ja pääkallojen mukaan")
 	var boss := Unit.new()
 	boss.setup("boss", Vector3i.ZERO, {}, Color.WHITE)
 	Foes.prepare(boss, "easy", 5, luck, {})

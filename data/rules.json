@@ -173,7 +173,7 @@
   },
   "settings": {
     "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "text": "Vihollisilla on enintään 2 + 2 perkkiä." },
-    "normal": { "name": "Normaali", "perks": [1, 4], "cap": [0, 1, 2, 3, 4], "text": "Vihollisilla on enintään 4 + 4 perkkiä." },
+    "normal": { "name": "Normaali", "perks": [1, 4], "cap": [1, 2, 3, 4, 4], "text": "Vihollisilla on enintään 4 + 4 perkkiä." },
     "hard": { "name": "Vaikea", "perks": [2, 6], "cap": [2, 3, 4, 5, 6], "text": "Vihollisilla on enintään 6 + 6 perkkiä, myös helpoissa tehtävissä." }
   },
   "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },

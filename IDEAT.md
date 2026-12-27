@@ -96,8 +96,12 @@ Kehityssession ilmoituksen mukaan (26.12.2026).
 | Pääkallot | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | Helppo | 0 | 1 | 1 | 2 | 2 |
-| Normaali | 0 | 1 | 2 | 3 | 4 |
+| Normaali | 1 | 2 | 3 | 4 | 4 |
 | Vaikea | 2 | 3 | 4 | 5 | 6 |
+
+- Normaalin raja nousi 27.12.2026 (vanha 0, 1, 2, 3, 4). Testaajan kritiikki: Helppo ja Normaali olivat yhden pääkallon tehtävissä samat. Käyttäjä valitsi suunnaksi vaikeamman pelin, koska pelaajat ovat taitavia. Tarkat luvut ovat oletus.
+- Helppo ja Vaikea eivät muutu. Yhden pääkallon vihollisilla on edelleen yksi vamma.
+- Päivän haaste käyttää Normaalia ja 3 pääkalloa, joten sekin vaikeutuu.
 
 ### 11. Vihollisen tiedot oikealla napilla
 - Oikea klikkaus viholliseen avaa tiedot: HP, perkit ja aseistus. Myös vammat (oletus).
@@ -680,6 +684,50 @@ Osiot ovat käyttäjän, vaihtoehdot oletuksia:
   - Vanha tallennus saa nykyisen ulkonäön, ja sen hahmoa voi muokata kerran kokonaan kaupungissa.
   - Aseiden paikat selässä ja lonkalla siirtyvät kehon tyypin mukaan, etteivät ne leiju tai uppoa takkiin.
 
+### 75. Eliittikentät
+- Eliittikenttä on tavallinen tehtävä samoilla säännöillä, mutta sen pääkallot ovat verisiä (kartalla ja tehtävän tiedoissa).
+- Vihollisten määrä puolitetaan ja pyöristetään aina ylöspäin, esim. 9 -> 5 (käyttäjän päätös).
+- Perkkien määrä tuplataan: ensin arvonta ja pääkalloraja kuten kohdassa 10, sitten kerrotaan kahdella. Koskee XP- ja tappoperkkejä erikseen. Jos sopivat perkit loppuvat, vihollinen saa ne, jotka sopivat.
+- Eliittivihollinen hyökkää kahdesti vuorossa. Tavallisella vihollisella raja on yksi.
+- Eliittitehtävän rahapalkkio on +50 %. XP ei muutu.
+- Eliitin tappo on yksi tappo kuten muutkin. Tappolaskuri laskee sieluja (käyttäjän päätös).
+- Oletukset:
+  - Eliittivihollisella on vähintään 1 XP-perkki ja 1 tappoperkki, jotta Helpon yhden pääkallon eliitti ei jää ilman perkkejä.
+  - Yhden pääkallon eliiteillä ei ole valmista vammaa.
+  - Noin joka viides tehtävä on eliitti. Pomotaistelut, nemesistehtävä, prologi ja päivän haaste eivät ole eliittejä.
+  - Liittolaisten määrä ei puolitu faktiotaisteluissa.
+  - Vihollisten määrä näkyy tehtävän tiedoissa puolitettuna.
+
+Perustelu: ilman toista hyökkäystä eliittikenttä olisi tavallista helpompi. Näillä säännöillä se on yhtä vaikea tai hieman vaikeampi. Ideointisession yksinkertainen malli (Normaali, voitto-% ilman liikettä, sivustoja ja räjähteitä, vain vertailuun):
+
+| Hahmo | Kenttä | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Keskivaihe | tavallinen | 98 | 50 | 10 | 2 | 0 |
+| Keskivaihe | eliitti | 98 | 50 | 11 | 4 | 0 |
+| Loppuvaihe | tavallinen | 100 | 98 | 77 | 42 | 21 |
+| Loppuvaihe | eliitti | 100 | 98 | 68 | 33 | 15 |
+
+### 76. Nimetyt viholliset
+- Vähintään 3 pääkallon kentillä voi olla yksi nimetty vihollinen, joka käyttää pomon tekoälyä. Enintään yksi kentässä. Koskee tavallisia ja eliittikenttiä.
+- Sama pohja kuin nemesiksellä (kohta 42): satunnainen nimi, 100 HP, kaksi laukausta vuorossa, yksi tappoperkki yli rajan. Karkaa alle 30 % HP:lla ja voi tulla vastaan toisessa kentässä.
+- Oletukset:
+  - Todennäköisyys 3 pääkallossa 15 %, 4:ssä 25 %, 5:ssä 35 %.
+  - Hän korvaa yhden tavallisen vihollisen, joten määrä ei kasva.
+  - Eliittikentässä hänenkin perkkinsä tuplataan.
+  - Ei esiinny pomotaisteluissa eikä nemesistehtävässä, joten nimettyjä on aina enintään yksi.
+  - Karannut nimetty muistetaan perkkeineen, ja hän on seuraava, joka tulee vastaan. Muistissa on yksi kerrallaan. Nemesis tallennetaan erikseen.
+  - Kaatunut nimetty pudottaa aina aseensa.
+
+### 77. Toverien terveys
+- Palkatun toverin HP ja vammat säilyvät kentästä toiseen. Vaurio ei parane itsestään. (Koodissa jo 27.12.2026.)
+- Kun pelaaja yöpyy saluunassa, myös toverit yöpyvät ja saavat täydet HP:t. Ei lisämaksua. (Koodissa jo.)
+- **Uusi:** lääkäri parantaa toverin HP:t maksua vastaan. Päivä ei vaihdu, joten kartan tehtävät pysyvät.
+- Oletukset:
+  - Hinta on 15 $ toverilta, täydet HP:t. Tinkijä-alennus koskee sitäkin. Huone yöksi maksaa 20 $ ja parantaa kaikki, joten lääkäri ei saa olla kalliimpi.
+  - Toverien vammat hoidetaan samassa lääkärin ikkunassa (150 $ kuten pelaajalla). Nyt nappi on vain saluunan toverilistassa. Se saa jäädä sinnekin.
+  - Yö tallissa antaa toverillekin +25 HP kuten pelaajalle. Nyt toveri ei saa siitä mitään.
+  - Kaupungissa näkyy toverin HP, ja peli varoittaa ennen tehtävää, jos hänellä on alle puolet HP:sta.
+
 ## Harkinnassa
 
 Ei avoimia ideoita.
@@ -718,3 +766,4 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - Itse tehty side 40 HP: siteet ovat sama esine, 35 HP.
 - Kaikki vanhat perkit, myös Kevyen jalan säilyttäminen: käyttäjä suunnittelee omat perkkinsä.
 - Rinnan koon valinta hahmon luonnissa (kohta 74): käyttäjä poisti sen turhana 27.12.2026.
+- **Eliitin tappo kahtena tappona:** käyttäjä hylkäsi 27.12.2026. Tappolaskuri laskee sieluja, eikä eliitillä ole niitä enempää kuin muilla.
