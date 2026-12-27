@@ -6,18 +6,46 @@ const Campaign := preload("res://scripts/campaign.gd")
 
 ## Rivit: {"kind", "id", "count"}. kind: "item" = tarvike, "gear" = varuste, "knife" = puukko,
 ## "guns", "blades" tai "black" = hyllyn ase. Hyllyn aseella on myös "index".
+## Asesepän työt: "up" = tason nosto, "reroll" = arvonta (myös "mod"), "saw" = sahaus, "sell" = myynti. Niillä on "where" (campaign.gd).
+const JOBS := {"up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_gear": "Myy: %s"}
+const PLAIN := {"item": "shop", "sell_item": "shop", "gear": "gear", "sell_gear": "gear"}   # tarvikkeet ja varusteet: rules.jsonin kohta
 var lines: Array[Dictionary] = []
 
 
 static func name_of(line: Dictionary) -> String:
-	return Rules.section("shop")[line["id"]]["name"] if line["kind"] == "item" else (Rules.section("gear")[line["id"]]["name"] if line["kind"] == "gear" else Rules.weapon(line["id"])["name"])
+	return Rules.section(PLAIN[line["kind"]])[line["id"]]["name"] if PLAIN.has(line["kind"]) else Rules.weapon(line["id"])["name"]
 
 
 static func price_of(line: Dictionary) -> int:
 	match line["kind"]:
+		"up": return Campaign.upgrade_price(line["id"])
+		"reroll": return Campaign.reroll_price()
+		"saw": return 0
+		"sell": return -Campaign.sell_price(line["id"])
+		"sell_item", "sell_gear": return -Campaign.resale(PLAIN[line["kind"]], line["id"])
 		"item": return Campaign.cost(Rules.section("shop")[line["id"]]["price"])
 		"gear": return Campaign.cost(Rules.section("gear")[line["id"]]["price"])
 	return Campaign.cost(Rules.weapon(line["id"])["price"])
+
+
+## Kärryn rivin teksti: työ ja sen kohde, ostoksesta pelkkä nimi.
+static func text_of(line: Dictionary) -> String:
+	if line["kind"] == "reroll":
+		return (JOBS["reroll"] % Rules.section("mods")[line["mod"]]["name"]) + " (%s)" % Rules.title(line["id"])
+	return JOBS.get(line["kind"], "%s") % (name_of(line) if PLAIN.has(line["kind"]) else Rules.title(line["id"]))
+
+
+## Onko ase jo jollain rivillä. Sama ase voi olla kärryssä vain kerran.
+func busy(where: Array) -> bool:
+	return lines.any(func(line: Dictionary) -> bool: return line.get("where", []) == where)
+
+
+func add_job(kind: String, where: Array, mod := "") -> bool:
+	var line := {"kind": kind, "id": Campaign.gun_at(where), "index": -1, "count": 1, "where": where, "mod": mod}
+	if busy(where) or left() < price_of(line):
+		return false
+	lines.append(line)
+	return true
 
 
 func total() -> int:
@@ -35,13 +63,15 @@ func count(kind: String, id: String, index := -1) -> int:
 
 ## Kaikki kärryn puukot, myös hyllyn parannellut.
 func _knives() -> int:
-	return lines.reduce(func(sum: int, line: Dictionary) -> int: return sum + (int(line["count"]) if line["kind"] != "item" and line["kind"] != "gear" and Rules.base(line["id"]) == "knife" else 0), 0)
+	return lines.reduce(func(sum: int, line: Dictionary) -> int: return sum + (int(line["count"]) if not line["kind"] in ["item", "gear"] and not JOBS.has(line["kind"]) and Rules.base(line["id"]) == "knife" else 0), 0)
 
 
 ## Miksi tavaraa ei voi lisätä, "" = voi.
 func why_not(kind: String, id: String, index := -1) -> String:
 	var had := count(kind, id, index)
 	match kind:
+		"sell_item": return "" if had < Campaign.number(id) else "Loppu"
+		"sell_gear": return "Kärryssä" if had > 0 else ("" if id in Campaign.state["gear"] else "Loppu")
 		"item":
 			if Campaign.number(id) + had >= Campaign.max_of(id):
 				return "Täynnä"
@@ -84,16 +114,34 @@ func pay() -> bool:
 	if lines.is_empty() or price > money:
 		return false
 	var before: Dictionary = Campaign.state.duplicate(true)
-	var order := lines.duplicate()
-	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["index"] > b["index"])   # hyllyn paikat eivät siirry kesken
-	for line: Dictionary in order:
+	if lines.any(func(line: Dictionary) -> bool: return line.has("where") and not _is_there(line)):
+		return false
+	# Ensin työt, sitten myynnit ja viimeisenä ostot, jotta aseiden paikat eivät siirry kesken.
+	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw"])
+	var sales := lines.filter(func(line: Dictionary) -> bool: return line["kind"] == "sell")
+	sales.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["where"][1] > b["where"][1])
+	var shelf := lines.filter(func(line: Dictionary) -> bool: return not JOBS.has(line["kind"]))
+	sales += lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["sell_item", "sell_gear"])
+	var gone: Array = []   # hyllystä jo ostetut: aseet ostetaan valintajärjestyksessä, ja ensimmäinen täyttää tyhjän paikan
+	Campaign.state["money"] = money + 1000000   # koko kärry maksetaan lopussa, myös myynneillä
+	for line: Dictionary in order + sales + shelf:
 		for i in int(line["count"]):
 			var done: bool
 			match line["kind"]:
+				"up": done = Campaign.upgrade(line["where"])
+				"reroll": done = Campaign.reroll(line["where"], line["mod"])
+				"sell_item": done = Campaign.sell_item(line["id"])
+				"sell_gear": done = Campaign.sell_gear(line["id"])
+				"saw": done = Campaign.saw(line["where"][1])
+				"sell": done = Campaign.sell_knife(line["where"][1]) if line["where"][0] == "knives" else Campaign.sell_weapon(line["id"])
 				"item": done = Campaign.buy_item(line["id"])
 				"gear": done = Campaign.buy_gear(line["id"])
 				"knife": done = Campaign.buy_weapon("knife")
-				_: done = Campaign.state["guns"][line["kind"]].size() > line["index"] and Campaign.state["guns"][line["kind"]][line["index"]] == line["id"] and Campaign.buy_from_shelf(line["kind"], line["index"])
+				_:
+					var guns: Array = Campaign.state["guns"][line["kind"]]
+					var at: int = line["index"] - gone.filter(func(other: Dictionary) -> bool: return other["kind"] == line["kind"] and other["index"] < line["index"]).size()
+					done = guns.size() > at and guns[at] == line["id"] and Campaign.buy_from_shelf(line["kind"], at)
+					gone.append(line)
 			if not done:
 				Campaign.state = before
 				Campaign.save()
@@ -102,6 +150,12 @@ func pay() -> bool:
 	Campaign.save()
 	lines.clear()
 	return true
+
+
+## Onko työn ase yhä paikallaan.
+static func _is_there(line: Dictionary) -> bool:
+	var place: Variant = Campaign.state[line["where"][0]]
+	return (place is Dictionary or line["where"][1] < place.size()) and Campaign.gun_at(line["where"]) == line["id"]
 
 
 func _find(kind: String, id: String, index: int) -> int:

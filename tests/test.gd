@@ -12,6 +12,7 @@ const Rules := preload("res://scripts/rules.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const Cart := preload("res://scripts/cart.gd")
 const Notebook := preload("res://scripts/notebook.gd")
 const Facts := preload("res://scripts/facts.gd")
 const Sundial := preload("res://scripts/sundial.gd")
@@ -720,14 +721,30 @@ func _test_notebook(town: Node) -> void:
 	_check(not Campaign.has_sun("icon"), "ennen tasoa ei ole aurinkoa")
 	Campaign.add_xp(Campaign.xp_needed() - Campaign.number("xp") + 1)
 	town._refresh()
-	_check(town._icon.sun.visible, "uusi taso: aurinko kirjan takana")
+	_check(town._icon.sun.visible and not town._icon.dusk.visible, "uusi taso: aurinko kirjan takana")
+	Campaign._light_sun(["dusk_icon", "dusk_tree"])
+	town._refresh()
+	_check(town._icon.sun.visible and town._icon.dusk.visible, "taso ja tappopiste näkyvät yhtä aikaa")
+	await _wait(0.2)
+	await _shot("108_molemmat")
+	town._icon.sun.hide()
+	await _wait(0.2)
+	await _shot("108_tappopiste")
+	town._refresh()
 	await _wait(0.4)
 	await _shot("108_kuvake")
 	town.open("book")
 	_check(Notebook.page == "info" and not town._icon.sun.visible and not Campaign.has_sun("icon") and Campaign.has_sun("perks") and town._panel._marks.get_child(0) is Notebook.Sun, "kirja aukeaa edelliseltä sivulta, aurinko on Perkit-merkin takana")
 	await _wait(0.4)
 	await _shot("108_kirja")
+	Notebook.tree = "survival"
 	town._panel.turn_to("perks")
+	await _wait(0.3)
+	await _shot("108_puu")
+	_check(Campaign.has_sun("dusk_tree"), "punainen aurinko odottaa tappopuuta")
+	town._panel.show_tree("kill")
+	_check(not Campaign.has_sun("dusk_tree") and not Campaign.has_sun("dusk_icon"), "tappopuu sammuttaa punaisen auringon")
+	Notebook.tree = "survival"
 	_check(not Campaign.has_sun("perks") and not town._panel._marks.get_child(0) is Notebook.Sun, "Perkit-sivu sammuttaa auringon")
 	town._panel.turn_to("info")
 	town.close()
@@ -845,7 +862,37 @@ func _test_cart(town: Node) -> void:
 	town.open("store")
 	await _wait(0.4)
 	await _shot("34e_karry")
-	town._checkout("store")
+	# Kohta 109: kärry on oma ikkunansa, ja vasta hyväksyntä ostaa
+	var press := func(at: Vector2) -> void:
+		for down: bool in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = at
+			click.global_position = at
+			click.pressed = down
+			Input.parse_input_event(click)
+			await process_frame
+	var trolley: Button = town._panel.find_child("karry", true, false)
+	_check(trolley.text == "%d tavaraa, %d $" % [2 + Campaign.max_of("tnt") + 1, price], "kärryn nappi: %s" % trolley.text)
+	var spot := trolley.get_global_rect().get_center()
+	await press.call(spot)
+	await press.call(spot)
+	await _wait(0.4)
+	await _shot("109_karry")
+	_check(town._cart_of == "store" and s["money"] == 1000 and cart.total() == price, "tuplaklikkaus avaa kärryn eikä osta")
+	var named := func(text: String) -> Button: return town._panel.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == text)[0]
+	_check(not named.call("Hyväksy ostos").get_global_rect().has_point(spot), "hyväksyntä on eri kohdassa")
+	named.call("−").pressed.emit()
+	_check(town._cart_of == "store" and cart.count("item", "bandages") == 1, "miinus poistaa yhden ja kärry jää auki")
+	cart.add("item", "bandages")
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await _wait(0.2)
+	_check(town._cart_of == "" and town._panel != null and cart.total() == price, "Esc palaa kauppaan, kärry säilyy")
+	town.open("cart:store")
+	named.call("Hyväksy ostos").pressed.emit()
 	_check(s["money"] == 1000 - price and s["bandages"] == 2 and s["stock"]["bandages"] == 0 and gear in s["gear"] and cart.lines.is_empty(), "kaikki maksetaan kerralla: %d $" % price)
 	s["money"] = Campaign.cost(Rules.section("shop")["cloth"]["price"]) - 1
 	s["cloth"] = 0
@@ -855,7 +902,7 @@ func _test_cart(town: Node) -> void:
 	s["guns"]["guns"] = ["rifle~1~hit=1", "revolver", "rifle~1~hit=1"]
 	var guns: Object = town._cart("guns")
 	_check(guns.add("guns", "rifle~1~hit=1", 0) and not guns.add("guns", "rifle~1~hit=1", 0) and guns.add("guns", "rifle~1~hit=1", 2), "sama yksilö vain kerran")
-	town.open("guns")
+	town.open("cart:guns")
 	await _wait(0.4)
 	await _shot("34f_asekarry")
 	var stash: int = Campaign.owned("rifle~1~hit=1")
@@ -878,6 +925,74 @@ func _test_cart(town: Node) -> void:
 	await _wait(0.3)
 	await _shot("104_kaupassa")
 	s["arms"]["two"] = had_two
+	# Kohta 110: kauppa ostaa puoleen hintaan, takaisinosto täydellä
+	var all: Dictionary = s.duplicate(true)
+	town.close()
+	cart = town._cart("store")
+	s["money"] = 0
+	s["tnt"] = 0
+	s["cloth"] = 2
+	s["stock"]["cloth"] = 1
+	s["gear"] = ["liivi"]
+	s["bandages"] = 1
+	_check(cart.add("sell_item", "cloth") and cart.add("sell_item", "cloth") and not cart.add("sell_item", "cloth") and cart.add("sell_gear", "liivi") and not cart.add("sell_gear", "liivi") and cart.total() == -96, "myynti kärryyn: %d" % cart.total())
+	_check(cart.add("item", "tnt") and not Cart.JOBS.has("item") and s["cloth"] == 2, "myynnillä voi maksaa ostoksen")
+	town.open("store")
+	await _wait(0.3)
+	await _shot("110_kauppa")
+	town.open("cart:store")
+	await _wait(0.3)
+	await _shot("110_karry")
+	var had_tnt: int = s["tnt"]
+	town._checkout("store")
+	_check(s["cloth"] == 0 and s["stock"]["cloth"] == 3 and s["gear"].is_empty() and s["tnt"] == had_tnt + 1 and s["money"] == 96 - Campaign.cost(40), "myyty kangas menee varastoon, rahaa %d" % s["money"])
+	_check(Campaign.resale("shop", "bandages") == 12 and Campaign.resale("shop", "iron") == 7 and Campaign.resale("gear", "saappaat") == 110, "puolikkaat pyöristetään alas")
+	town.close()
+	s.clear()
+	s.merge(all)
+	guns = town._cart("guns")
+	# Asesepän työt ja myynti samassa kärryssä: mitään ei tapahdu ennen hyväksyntää
+	var held: Dictionary = s.duplicate(true)
+	town.close()
+	guns = town._cart("guns")
+	s["perks"] = Rules.section("perks").keys().filter(func(id: String) -> bool: return Rules.section("perks")[id]["effects"].has("smith"))
+	s["arms"]["one"] = "revolver"
+	s["arms"]["two"] = ""
+	s["stash"] = ["shotgun", "rifle~1~hit=1", "sawnoff"]
+	s["guns"]["guns"] = ["bow"]
+	s["money"] = Campaign.upgrade_price("revolver") + Campaign.reroll_price()
+	_check(guns.add_job("up", ["arms", "one"]) and not guns.add_job("reroll", ["arms", "one"], "hit") and guns.add_job("reroll", ["stash", 1], "hit") and guns.left() == 0, "sama ase vain yhdellä rivillä")
+	_check(not guns.add("guns", "bow", 0), "rahat eivät riitä jouseen")
+	_check(guns.add_job("sell", ["stash", 0]) and guns.add_job("sell", ["stash", 2]) and guns.left() == Campaign.sell_price("shotgun") + Campaign.sell_price("sawnoff"), "myynti vähentää yhteishintaa")
+	s["money"] += Campaign.cost(Rules.weapon("bow")["price"])
+	_check(guns.add("guns", "bow", 0) and s["stash"].size() == 3 and s["arms"]["one"] == "revolver", "aseet odottavat hyväksyntää")
+	town.open("smith")
+	await _wait(0.3)
+	await _shot("109_seppa")
+	town.open("cart:guns")
+	await _wait(0.3)
+	await _shot("109_asekarry")
+	var rest: int = guns.left()
+	town._checkout("guns")
+	_check(s["money"] == rest and Rules.tier(s["arms"]["one"]) == 1 and s["arms"]["two"] == "bow" and s["stash"].size() == 1 and Rules.base(s["stash"][0]) == "rifle" and guns.lines.is_empty(), "työt, myynnit ja osto kerralla: %s %s" % [s["arms"], s["stash"]])
+	_check(town._pages["guns"] == "smith" and town._panel != null, "hyväksynnän jälkeen palataan asesepälle")
+	town.close()
+	s.clear()
+	s.merge(held)
+	guns = town._cart("guns")
+	# Kaksi asetta samaan tyhjään paikkaan: ensin valittu tulee käyttöön
+	for picks: Array in [[0, 2], [2, 0]]:
+		s["money"] = 5000
+		s["arms"]["two"] = ""
+		s["stash"] = []
+		s["guns"]["guns"] = ["rifle", "revolver", "shotgun"]
+		for i: int in picks:
+			guns.add("guns", s["guns"]["guns"][i], i)
+		var first: String = s["guns"]["guns"][picks[0]]
+		var second: String = s["guns"]["guns"][picks[1]]
+		_check(guns.pay() and s["arms"]["two"] == first and s["stash"] == [second] and s["guns"]["guns"] == ["revolver"], "ensin valittu ase käyttöön: %s, %s" % [s["arms"], s["stash"]])
+	s.clear()
+	s.merge(held.duplicate(true))
 	# Vanhentunut kärry ei osta mitään
 	s["knives"] = [Campaign.new_knife()]
 	guns.add("guns", "revolver", 0)
@@ -1884,7 +1999,7 @@ func _test_buying() -> void:
 	_check(s["arms"]["two"] == "rifle~1~hit=1" and s["arms"]["one2"] == "sawnoff" and s["stash"].is_empty(), "löydetyt aseet tulevat käyttöön: %s" % [s["arms"]])
 	s.clear()
 	s.merge(before_empty)
-	_check(Campaign.sell_weapon("shotgun") and Campaign.number("money") == 490 and not Campaign.sell_weapon("rifle"), "haulikosta saa 50 $, mukana olevaa ei voi myydä")
+	_check(Campaign.sell_weapon("shotgun") and Campaign.number("money") == 515 and s["guns"]["guns"][-1] == "shotgun" and not Campaign.sell_weapon("rifle"), "haulikosta saa puolet eli 75 $, ja se jää hyllyyn; mukana olevaa ei voi myydä")
 	_check(Campaign.buy_weapon("knife") and Campaign.buy_weapon("knife") and not Campaign.buy_weapon("knife"), "puukkoja mahtuu 3")
 	_check(Campaign.buy_weapon("revolver") and not Campaign.carry("revolver", "one2"), "toinen revolveri vaatii perkin")
 	s["perks"] = []

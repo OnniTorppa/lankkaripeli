@@ -57,6 +57,8 @@ var _intro := 0.0                # ensikäynnillä kaikki nimet näkyvät hetken
 var _panel: Control
 var _sounds: Sounds
 var _carts: Dictionary = {}      # kaupan tunnus -> kärry, tyhjenee kun ikkuna suljetaan
+var _pages := {}             # kärry -> sivu, jolta se avattiin (asekauppa tai aseseppä)
+var _cart_of := ""           # kauppa, jonka kärry on auki
 var _going := ""             # paikka, johon kävellään klikkauksesta
 var _draft: Array = []      # koulutettavan toverin uudet perkit
 var _icon := Notebook.Icon.new()
@@ -269,6 +271,9 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _panel != null:
+		if _cart_of != "" and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			open(_pages.get(_cart_of, _cart_of))
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id := _place_at(event.position)
@@ -356,6 +361,7 @@ func _refresh() -> void:
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages")]
 	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0
 	_icon.sun.visible = Campaign.has_sun("icon")
+	_icon.dusk.visible = Campaign.has_sun("dusk_icon")
 	for pal: Dictionary in s["pals"]:
 		_status.text += "\n%s: HP %d / %d" % [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)]
 
@@ -397,6 +403,7 @@ func close() -> void:
 
 
 func _shut() -> void:
+	_cart_of = ""
 	if _panel != null:
 		_panel.queue_free()
 		_panel = null
@@ -407,6 +414,9 @@ func open(id: String) -> void:
 	_going = ""
 	_stroll.stop()
 	_shut()
+	if id.begins_with("cart:"):
+		_cart_window(id.trim_prefix("cart:"))
+		return
 	match id:
 		"map":
 			var map := TravelMap.new(Campaign.state["missions"])
@@ -452,7 +462,9 @@ func _from_book(what: String) -> void:
 
 func _book(at: String) -> void:
 	Campaign.clear_sun("icon")
+	Campaign.clear_sun("dusk_icon")
 	_icon.sun.hide()
+	_icon.dusk.hide()
 	var book := Notebook.new(false, at, "Kotifarmi" if _at_farm else "Pölylaakso")
 	book.sounds = _sounds
 	book.closed.connect(close)
@@ -507,42 +519,60 @@ func _cart(shop: String) -> Cart:
 	return _carts[shop]
 
 
-## Kaupan ikkuna: tavarat vasemmalla, kärry oikealla. Palauttaa tavaroiden laatikon.
-func _shop_window(shop: String, title: String, width: float) -> VBoxContainer:
-	var box := _begin(title, width + 390.0)
-	var goods := VBoxContainer.new()
+## Kaupan ikkuna: rahat ja kärryn nappi ylhäällä, tavarat alla. Palauttaa tavaroiden laatikon.
+func _shop_window(shop: String, title: String, width: float, page := "") -> VBoxContainer:
+	_pages[shop] = page if page != "" else shop
+	var goods := _begin(title, width)
 	goods.add_theme_constant_override("separation", 5)
-	goods.custom_minimum_size.x = width
-	var side := PanelContainer.new()
-	side.custom_minimum_size.x = 360
-	side.add_theme_stylebox_override("panel", Ui.box(Color(0.1, 0.06, 0.03, 0.8), Color("6e4d2a"), 2, 14))
-	var column := VBoxContainer.new()
-	side.add_child(column)
-	box.add_child(Ui.row([goods, side], 24))
-	goods.add_child(_money())
 	var cart := _cart(shop)
-	column.add_child(Ui.label("Kärry", 24, Ui.GOLD))
+	var amount := cart.lines.reduce(func(sum: int, line: Dictionary) -> int: return sum + int(line["count"]), 0) as int
+	var money := _money()
+	money.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var button := Ui.button("%d %s, %s" % [amount, "tavara" if amount == 1 else "tavaraa", _dollars(cart.total())], open.bind("cart:" + shop), amount > 0)
+	button.name = "karry"
+	goods.add_child(Ui.row([money, Ui.Trolley.new(), button], 10))
+	return goods
+
+
+## Ostoskärry omana ikkunanaan. Mitään ei osteta ennen hyväksymistä, joka on alhaalla vasemmalla, kaukana kärryn napista.
+func _cart_window(shop: String) -> void:
+	var made := Ui.panel(_root, "Ostoskärry", 860, open.bind(_pages.get(shop, shop)))
+	_panel = made[0]
+	_cart_of = shop
+	var box: VBoxContainer = made[1]
+	var cart := _cart(shop)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in cart.lines.size():
 		var line: Dictionary = cart.lines[i]
-		var words := Ui.label("%s%s" % [Cart.name_of(line), " x %d" % line["count"] if line["count"] > 1 else ""], 16, Ui.PAPER, 130)
+		var armed: bool = Rules.section("weapons").has(Rules.base(line["id"])) and not Cart.PLAIN.has(line["kind"])
+		var job: bool = Cart.JOBS.has(line["kind"]) and line["kind"] != "sell_item"
+		var price := Cart.price_of(line)
+		var name_label := Ui.label(("Osta: " if shop == "guns" and not job else "") + Cart.text_of(line), 19)
+		var words := VBoxContainer.new()
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var parts: Array = [Pictures.of(line["id"], 26.0), words, Ui.label("%d $" % (Cart.price_of(line) * line["count"]), 16), Ui.button("−", _uncart.bind(shop, i), true, 15)]
-		list.add_child(Ui.row(parts, 6))
-		if Rules.section("weapons").has(Rules.base(line["id"])) and Rules.tier(line["id"]) > 0:
-			list.add_child(Ui.label(Rules.mod_text(line["id"]), 14, Ui.FADED.lightened(0.25), 300))
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		words.add_child(name_label)
+		if armed and Rules.tier(line["id"]) > 0:
+			words.add_child(Ui.label(Rules.mod_text(line["id"]), 14, Ui.FADED.lightened(0.25)))
+		list.add_child(Ui.row([Pictures.of(line["id"], 34.0), words, Ui.label("" if job else "%d kpl" % line["count"], 18, Ui.PAPER, 70), Ui.label(_dollars(price) + ("" if job else " / kpl"), 18, PerkTree.LEARNED if price < 0 else Ui.GOLD, 130), Ui.button("−", _uncart.bind(shop, i), true, 18)], 12))
+	if cart.lines.is_empty():
+		list.add_child(Ui.label("Kärry on tyhjä.", 19))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = 260
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 330
 	scroll.add_child(list)
-	column.add_child(scroll)
-	column.add_child(Ui.label("Yhteensä %d $" % cart.total(), 20))
-	column.add_child(Ui.label("Rahaa jää %d $" % cart.left(), 18, Ui.PAPER if cart.left() >= 0 else Color("ff9a70")))
-	column.add_child(Ui.row([Ui.button("Maksa", _checkout.bind(shop), not cart.lines.is_empty() and cart.left() >= 0), Ui.button("Tyhjennä", _empty_cart.bind(shop), not cart.lines.is_empty())]))
-	return goods
+	box.add_child(scroll)
+	for sum: Array in [["Yhteensä", cart.total(), PerkTree.LEARNED if cart.total() < 0 else Ui.GOLD], ["Omat rahat", Campaign.number("money"), Ui.PAPER], ["Jää ostosten jälkeen", cart.left(), Ui.PAPER if cart.left() >= 0 else Ui.SHORT]]:
+		var what := Ui.label(sum[0], 20)
+		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(Ui.row([what, Ui.label(_dollars(sum[1]) if sum[0] == "Yhteensä" else "%d $" % sum[1], 20, sum[2])]))
+	box.add_child(Ui.row([Ui.button("Hyväksy ostos", _checkout.bind(shop), not cart.lines.is_empty() and cart.left() >= 0), Ui.button("Jatka ostoksia", open.bind(_pages.get(shop, shop)))]))
 
+
+## Myynti on miinusta kärryn hinnassa, mutta pelaajalle plussaa.
+static func _dollars(price: int) -> String:
+	return "+%d $" % -price if price < 0 else "%d $" % price
 
 ## Nappi, joka lisää tavaran kärryyn tai kertoo, miksi ei voi.
 func _add_button(shop: String, kind: String, id: String, index := -1, size := 20) -> Control:
@@ -552,29 +582,46 @@ func _add_button(shop: String, kind: String, id: String, index := -1, size := 20
 		open(shop), "" if why == "Ei varaa" else why, size)
 
 
+## Myyntinappi puoleen hintaan. Harmaa, kun myytävää ei ole.
+func _sell_button(shop: String, kind: String, id: String) -> Button:
+	var why := _cart(shop).why_not(kind, id)
+	var out := Ui.button("Myy %d $" % Campaign.resale(Cart.PLAIN[kind], id), func() -> void:
+		_cart(shop).add(kind, id)
+		open(shop), why == "", 16)
+	out.custom_minimum_size.x = 110
+	return out
+
+
 func _uncart(shop: String, at: int) -> void:
 	_cart(shop).remove(at)
-	open(shop)
-
-
-func _empty_cart(shop: String) -> void:
-	_carts.erase(shop)
-	open(shop)
+	open("cart:" + shop)
 
 
 func _checkout(shop: String) -> void:
-	var names: Array = _cart(shop).lines.map(func(line: Dictionary) -> String: return Cart.name_of(line) + (" x %d" % line["count"] if line["count"] > 1 else ""))
+	var bought: Array = []
+	var sold: Array = []
+	var worked := false
+	for line: Dictionary in _cart(shop).lines:
+		var words := Cart.name_of(line) + (" x %d" % line["count"] if line["count"] > 1 else "")
+		if line["kind"].begins_with("sell"):
+			sold.append(words)
+		elif Cart.JOBS.has(line["kind"]):
+			worked = true
+		else:
+			bought.append(words)
 	var before: Dictionary = Campaign.state["arms"].duplicate()
 	var paid: bool = _cart(shop).pay()
 	var now: Dictionary = Campaign.state["arms"]
-	var said := "Ostit: %s" % ", ".join(names)
-	var taken: Array = now.keys().filter(func(slot: String) -> bool: return now[slot] != before[slot]).map(func(slot: String) -> String: return Rules.weapon(now[slot])["name"])
-	if not taken.is_empty():
-		said += ". Otit käyttöön: %s" % ", ".join(taken)
-	_do(shop, func() -> bool: return paid, said)
+	var taken: Array = now.keys().filter(func(slot: String) -> bool: return before[slot] == "" and now[slot] != "").map(func(slot: String) -> String: return Rules.weapon(now[slot])["name"])
+	var said: Array[String] = []
+	for part: Array in [["Ostit", bought], ["Myit", sold], ["Otit käyttöön", taken]]:
+		if not part[1].is_empty():
+			said.append("%s: %s" % [part[0], ", ".join(part[1])])
+	if worked:
+		said.append("Asesepän työt ovat valmiit")
+	_do(_pages.get(shop, shop), func() -> bool: return paid, ". ".join(said))
 	if paid:
 		_sounds.play("cash", _camera.global_position + _camera.global_basis * Vector3(0, -2, -8))
-
 
 func _money() -> Label:
 	return Ui.label("Rahaa %d $" % Campaign.number("money"), 22, Ui.GOLD)
@@ -695,7 +742,7 @@ func _black_market() -> void:
 
 func _gear_row(box: Control, id: String, place: String) -> void:
 	var item: Dictionary = Rules.section("gear")[id]
-	box.add_child(Ui.offer(item["name"], item["text"], _add_button(place, "gear", id), Pictures.of(id)))
+	box.add_child(Ui.offer(item["name"], item["text"], Ui.row([_sell_button(place, "sell_gear", id), _add_button(place, "gear", id)], 10), Pictures.of(id)))
 
 
 func _store() -> void:
@@ -704,7 +751,7 @@ func _store() -> void:
 		var item: Dictionary = Rules.section("shop")[id]
 		var stock := Campaign.in_stock(id)
 		box.add_child(Ui.offer("%s   %d / %d" % [item["name"], Campaign.number(id), Campaign.max_of(id)], item["text"] + ("" if stock < 0 else " Varastossa %d." % stock),
-				_add_button("store", "item", id), Pictures.of(id)))
+				Ui.row([_sell_button("store", "sell_item", id), _add_button("store", "item", id)], 10), Pictures.of(id)))
 	box.add_child(Ui.label("Varasto vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
 	for id: String in Rules.section("gear"):
 		if not Rules.section("gear")[id].get("rare", false):
@@ -755,23 +802,31 @@ func _gun_row(id: String, buttons: Array) -> HBoxContainer:
 ## Asekaupan arvottu hylly.
 func _gun_shelf() -> void:
 	var box := _shop_window("guns", "Asekauppa", 1100)
+	var goods := VBoxContainer.new()
+	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for part: Array in [["Ampuma-aseet", "guns"], ["Lähitaistelu", "blades"]]:
-		box.add_child(Ui.label(part[0], 18, Ui.GOLD))
+		goods.add_child(Ui.label(part[0], 18, Ui.GOLD))
 		var shelf: Array = Campaign.state["guns"][part[1]]
 		for i in shelf.size():
-			box.add_child(_gun_row(shelf[i], [_add_button("guns", part[1], shelf[i], i, 15)]))
+			goods.add_child(_gun_row(shelf[i], [_add_button("guns", part[1], shelf[i], i, 15)]))
 		if shelf.is_empty():
-			box.add_child(Ui.label("Loppuunmyyty", 16, Ui.FADED))
-	box.add_child(_gun_row("knife", [_add_button("guns", "knife", "knife", -1, 15)]))
+			goods.add_child(Ui.label("Loppuunmyyty", 16, Ui.FADED))
+	goods.add_child(_gun_row("knife", [_add_button("guns", "knife", "knife", -1, 15)]))
+	if goods.get_child_count() > 10:   # myydyt aseet pidentävät hyllyä
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size.y = 500
+		scroll.add_child(goods)
+		box.add_child(scroll)
+	else:
+		box.add_child(goods)
 	box.add_child(Ui.label("Hylly vaihtuu joka vuorokausi.", 16, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.button("Omat aseet: myy ja paranna", open.bind("smith")))
 
 
 ## Omat aseet: myynti, tierin nosto, parannuksen arpominen uudelleen ja haulikon sahaaminen.
 func _smith() -> void:
-	var box := _begin("Aseseppä", 1180)
-	box.add_theme_constant_override("separation", 6)
-	box.add_child(_money())
+	var box := _shop_window("guns", "Aseseppä", 1180, "smith")
 	var smith := int(Campaign.effects().get("smith", 0))
 	box.add_child(Ui.label(["Perkillä Asemuutokset aseen voi nostaa tasolle I ja perkillä Mestariase tasolle II.", "Voit nostaa aseen tasolle I.", "Voit nostaa aseen tasolle II."][mini(2, smith)]
 			+ " Yhden parannuksen arpominen uudelleen maksaa %d $." % Campaign.reroll_price(), 16, Ui.FADED.lightened(0.25)))
@@ -795,16 +850,16 @@ func _smith() -> void:
 
 func _smith_row(list: Control, where: Array) -> void:
 	var id := Campaign.gun_at(where)
-	var money := Campaign.number("money")
+	var cart := _cart("guns")
+	var money := cart.left()
+	var why := "Kärryssä" if cart.busy(where) else ""
 	var buttons: Array = []
 	if Campaign.can_upgrade(id):
-		buttons.append(Ui.deal(Campaign.upgrade_price(id), money, "Nosta tasoa", _do.bind("smith", Campaign.upgrade.bind(where), "Ase parani"), "", 15))
-	if where[0] == "stash":
-		if Rules.base(id) == "shotgun" and Campaign.effects().has("smith"):
-			buttons.append(Ui.button("Sahaa", _do.bind("smith", Campaign.saw.bind(where[1]), "Haulikko on nyt sahattu"), true, 15))
-		buttons.append(Ui.button("Myy %d $" % Campaign.sell_price(id), _do.bind("smith", Campaign.sell_weapon.bind(id), "Myit: %s" % Rules.weapon(id)["name"]), true, 15))
-	elif where[0] == "knives" and Rules.tier(id) > 0:
-		buttons.append(Ui.button("Myy %d $" % Campaign.sell_price(id), _do.bind("smith", Campaign.sell_knife.bind(where[1]), "Myit puukon"), true, 15))
+		buttons.append(Ui.deal(Campaign.upgrade_price(id), money, "Nosta tasoa", _add_job.bind("up", where), why, 15))
+	if where[0] == "stash" and Rules.base(id) == "shotgun" and Campaign.effects().has("smith"):
+		buttons.append(Ui.button("Sahaa", _add_job.bind("saw", where), why == "", 15))
+	if where[0] == "stash" or (where[0] == "knives" and Rules.tier(id) > 0):
+		buttons.append(Ui.button("Myy %d $" % Campaign.sell_price(id) if why == "" else why, _add_job.bind("sell", where), why == "", 15))
 	elif where[0] == "arms":
 		buttons.append(Ui.label("mukana", 16, PerkTree.LEARNED))
 	list.add_child(_gun_row(id, buttons))
@@ -812,9 +867,13 @@ func _smith_row(list: Control, where: Array) -> void:
 	if not mods.is_empty():
 		var row: Array = [Ui.label("Arvo uudelleen:", 15, Ui.FADED.lightened(0.25), 140), Ui.label("%d $" % Campaign.reroll_price(), 15, Ui.GOLD if money >= Campaign.reroll_price() else Ui.SHORT, 60)]
 		for mod: String in mods:
-			row.append(Ui.button(Rules.section("mods")[mod]["name"], _do.bind("smith", Campaign.reroll.bind(where, mod), "Uusi parannus arvottiin"), money >= Campaign.reroll_price(), 14))
+			row.append(Ui.button(Rules.section("mods")[mod]["name"], _add_job.bind("reroll", where, mod), why == "" and money >= Campaign.reroll_price(), 14))
 		list.add_child(Ui.row(row, 8))
 
+
+func _add_job(kind: String, where: Array, mod := "") -> void:
+	_cart("guns").add_job(kind, where, mod)
+	open("smith")
 
 ## Farmin huone: raunion voi rakentaa uudelleen, ja omassa sängyssä voi nukkua.
 func _room(id: String) -> void:

@@ -200,8 +200,12 @@ static func add_xp(amount: int) -> int:
 		state["xp"] = number("xp") - xp_needed()
 		state["level"] = number("level") + 1
 		state["points"] = number("points") + 1
-		state["sun"] = ["icon", "perks"]   # hehku kirjan kuvakkeessa ja Perkit-merkissä, kunnes ne avataan
+		_light_sun(["icon", "perks"])   # hehku kirjan kuvakkeessa ja Perkit-merkissä, kunnes ne avataan
 	return gained
+
+
+static func _light_sun(places: Array) -> void:
+	state["sun"] = state.get("sun", []) + places.filter(func(place: String) -> bool: return not has_sun(place))
 
 
 static func has_sun(where: String) -> bool:
@@ -531,23 +535,57 @@ static func buy_weapon(id: String) -> bool:
 
 
 static func sell_price(id: String) -> int:
-	return roundi(float(Rules.weapon(id)["price"]) * float(Rules.section("melee")["sell_part"]))
+	return floori(float(Rules.weapon(id)["price"]) * float(Rules.section("melee")["sell_part"]))
+
+
+## Kaupan maksama hinta tarvikkeesta ("shop") tai varusteesta ("gear"). Alennukset eivät vaikuta.
+static func resale(section: String, id: String) -> int:
+	return floori(float(Rules.section(section)[id]["price"]) * float(Rules.section("melee")["sell_part"]))
+
+
+## Myyty tarvike lisätään kaupan varastoon.
+static func sell_item(id: String) -> bool:
+	if number(id) <= 0 or not Rules.section("shop").has(id):
+		return false
+	state[id] = number(id) - 1
+	if in_stock(id) >= 0:
+		state["stock"][id] = in_stock(id) + 1
+	state["money"] = number("money") + resale("shop", id)
+	save()
+	return true
+
+
+static func sell_gear(id: String) -> bool:
+	if not id in state["gear"]:
+		return false
+	state["gear"].erase(id)
+	state["money"] = number("money") + resale("gear", id)
+	save()
+	return true
 
 
 static func sell_weapon(id: String) -> bool:
 	if not id in state["stash"]:
 		return false
 	state["stash"].erase(id)
+	_to_shelf(id)
 	state["money"] = number("money") + sell_price(id)
 	save()
 	return true
+
+
+## Myyty ase jää hyllyyn samana yksilönä, kunnes hylly vaihtuu.
+static func _to_shelf(id: String) -> void:
+	state["guns"]["blades" if Rules.has_tag(id, "melee") else "guns"].append(id)
 
 
 ## Tavallista puukkoa ei voi myydä.
 static func sell_knife(index: int) -> bool:
 	if index >= state["knives"].size() or int(state["knives"][index].get("tier", 0)) < 1:
 		return false
-	state["money"] = number("money") + sell_price(Rules.knife_id(state["knives"][index]))
+	var id := Rules.knife_id(state["knives"][index])
+	_to_shelf(id)
+	state["money"] = number("money") + sell_price(id)
 	state["knives"].remove_at(index)
 	save()
 	return true
@@ -1037,6 +1075,8 @@ static func finish(result: Dictionary) -> Dictionary:
 	var per_point := int(rules["kills_per_point"])
 	out["kill_points"] = (number("kills") + int(result["kills"])) / per_point - number("kills") / per_point
 	state["kill_points"] = number("kill_points") + int(out["kill_points"])
+	if int(out["kill_points"]) > 0:
+		_light_sun(["dusk_icon", "dusk_tree"])
 	state["kills"] = number("kills") + int(result["kills"])
 	out["xp"] = add_xp(xp)
 	out["levels"] = number("level") - level

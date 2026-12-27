@@ -73,6 +73,23 @@ class Cross extends Button:
 							draw_rect(at, Color("ff6a5a") if is_hovered() else (Color("d8342c") if y < 5 else Color("b0241f")))
 
 
+## Ostoskärryn pikselikuva.
+class Trolley extends Control:
+	const SHAPE: Array[String] = ["##..........", ".##.........", "..#########.", "..#w#w#w#w#.", "..#########.", "..#w#w#w#w#.", "...#######..", "...#........", "...########.", "............", "....##..##..", "....##..##.."]
+	const DOT := 3.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(12, 12) * DOT
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		for y in SHAPE.size():
+			for x in SHAPE[y].length():
+				if SHAPE[y][x] != ".":
+					draw_rect(Rect2(Vector2(x, y) * DOT, Vector2.ONE * DOT), GOLD if SHAPE[y][x] == "#" else Color("6e4d2a"))
+
+
 ## Keskellä oleva puupaneeli. Palauttaa [paneeli, sisältölaatikko]. shut = mitä kulman raksi tekee, ilman sitä raksia ei ole.
 static func panel(root: Control, title: String, width: float, shut := Callable()) -> Array:
 	var center := CenterContainer.new()

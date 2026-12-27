@@ -169,7 +169,7 @@
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
     "by_hp": [[25, -5], [45, -2], [70, 2], [100, 5], [125, 7]], "above": 10, "noise": 3, "kick_push": 2, "max_knives": 3,
-    "parry_damage": 10, "bleed": 5, "bleed_turns": 3, "sell_part": 0.3333
+    "parry_damage": 10, "bleed": 5, "bleed_turns": 3, "sell_part": 0.5
   },
   "techniques": {
     "dual": -4, "fan": [0, -2, -4], "overwatch": -2, "overwatch_deg": 60, "push_range": 2, "pierce": 0.5, "shrapnel": 0.5, "silent_kill": 2

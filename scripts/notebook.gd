@@ -127,6 +127,8 @@ func _fill() -> void:
 	var right := _area(1).end.x + 14.0
 	if not _read_only and page == "perks":
 		Campaign.clear_sun("perks")
+		if tree == "kill":
+			Campaign.clear_sun("dusk_tree")
 	if not _read_only and Campaign.has_sun("perks"):
 		var sun := Sun.new(56.0, 118.0)
 		sun.position = Vector2(right + 56.0, 46.0 + 62.0 + 25.0)
@@ -240,6 +242,11 @@ func _perks() -> void:
 	var tabs: Array = []
 	for one: String in TREES:
 		tabs.append(Ui.button("%s (%d)" % [TREES[one], Campaign.number("kill_points" if one == "kill" else "points")], show_tree.bind(one), tree != one, 17))
+	if not _read_only and tree != "kill" and Campaign.has_sun("dusk_tree"):
+		var dusk := Sun.new(20.0, 44.0, true)
+		dusk.show_behind_parent = true
+		tabs[-1].add_child(dusk)   # tappopuun välilehden yläreunasta nouseva puolikas
+		dusk.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	tabs.append(Ui.label("Pisteitä %d. Yksi piste %d taposta, nyt %d / %d." % [Campaign.number("kill_points"), per_point, Campaign.number("kills") % per_point, per_point] if kill
 			else "Pisteitä %d, yksi jokaisesta tasosta." % Campaign.number("points"), 19, Ui.GOLD))
 	box.add_child(Ui.row(tabs))
@@ -437,6 +444,7 @@ class Meter extends Control:
 
 ## Pieni suljettu kirja ruudun kulmassa. Nauha pilkottaa, kun perkin voi valita.
 ## Uuden tason aurinko: 12 pikselisädettä kiertää hitaasti ja sykkii kevyesti.
+## dusk = tappopisteen laskeva aurinko: tummanpunainen yläpuolikas, joka ei kierrä.
 class Sun extends Control:
 	const DOT := 5.0
 	const ROUND := 20.0   # sekuntia kierrokselle
@@ -445,7 +453,10 @@ class Sun extends Control:
 	var _time := 0.0
 	var _wait := 0.0
 
-	func _init(inner: float, outer: float) -> void:
+	var _dusk: bool
+
+	func _init(inner: float, outer: float, dusk := false) -> void:
+		_dusk = dusk
 		_inner = inner
 		_outer = outer
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -458,10 +469,10 @@ class Sun extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var beat := 0.5 + 0.5 * sin(_time * 1.6)
+		var beat := 0.5 + 0.5 * sin(_time * (0.9 if _dusk else 1.6))
 		var dots := {}
 		for i in 12:
-			var way := Vector2.from_angle(TAU * (i / 12.0 + _time / ROUND))
+			var way := Vector2.from_angle(TAU * (i / 12.0 + (1.0 / 24.0 if _dusk else _time / ROUND)))
 			var reach := (_outer if i % 2 == 0 else lerpf(_inner, _outer, 0.72)) + beat * DOT
 			var r := 0.0
 			while r < reach:
@@ -476,7 +487,9 @@ class Sun extends Control:
 				if Vector2(x, y).length() * DOT <= _inner:
 					dots[Vector2i(x, y)] = 0.0
 		for dot: Vector2i in dots:
-			var color := Color("f6cf5a").lerp(Color("d99a2c"), dots[dot])
+			if _dusk and dot.y > 0:
+				continue
+			var color := Color("a8281c").lerp(Color("6e1410"), dots[dot]) if _dusk else Color("f6cf5a").lerp(Color("d99a2c"), dots[dot])
 			color.a = lerpf(0.8, 0.45, dots[dot]) + 0.12 * beat
 			draw_rect(Rect2((Vector2(dot) - Vector2(0.5, 0.5)) * DOT, Vector2(DOT, DOT)), color)
 
@@ -489,6 +502,7 @@ class Icon extends Control:
 			ribbon = value
 			queue_redraw()
 	var sun := Sun.new(44.0, 84.0)
+	var dusk := Sun.new(52.0, 92.0, true)
 	var _over := false
 
 	func _init() -> void:
@@ -496,6 +510,10 @@ class Icon extends Control:
 		sun.position = Vector2(6.5, 7.5) * DOT
 		sun.hide()
 		add_child(sun)
+		dusk.show_behind_parent = true
+		dusk.position = Vector2(6.5, 14.0) * DOT
+		dusk.hide()
+		add_child(dusk)
 		custom_minimum_size = Vector2(13, 16) * DOT
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		mouse_entered.connect(func() -> void:
