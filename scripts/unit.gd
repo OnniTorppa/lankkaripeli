@@ -107,6 +107,10 @@ var route: Array = []          # vartijan kiertämä lenkki
 var route_at := 0
 var knocked := false            # kaatui, nousee seuraavan vuoronsa alussa
 var march := false             # väijytykseen kävelevä kulkee tuplavauhtia
+var known: Dictionary = {}     # vihollisen muisti: vastustaja -> {"cell", "news"}, viimeksi nähty tai kuultu paikka
+var informed := false          # onko muistissa ollut mitään. Heti alussa herätetty tietää lähtöpaikat.
+var hunt := 0                  # vuoroja, jotka on etsinyt kadonnutta
+var hunt_goal: Vector3i
 var search := 0                # vuoroja, jotka etsii ruumiin löydyttyä
 var search_at: Vector3i
 
@@ -773,6 +777,15 @@ func face(target: Vector3i) -> void:
 # --- Liikkuminen ---
 
 ## ladders: tikkaiden alapää -> yläpää. hung: alapää -> ruutu, jossa tikkaat riippuvat.
+## Näkymättömissä kuljettu matka kerralla, ilman odotusta.
+func warp(path: Array[Vector3i]) -> void:
+	moved = true
+	stepped.emit()
+	face(path[-1])
+	cell = path[-1]
+	position = cell_to_world(cell)
+
+
 func walk(path: Array[Vector3i], ladders: Dictionary = {}, hung: Dictionary = {}) -> void:
 	moved = true
 	for next in path:

@@ -56,7 +56,7 @@ func _run() -> void:
 	if part != "elite":   # muut osat tarvitsevat tavalliset kentät, stress arpoo eliitit itse
 		Rules.section("elite")["chance"] = 0.0
 		Rules.section("named")["chance"] = {}
-	Battle.map_kind = {"battle": "test", "arms": "test", "foes": "test", "craft": "test", "camp": "bandit_camp"}.get(part, "")
+	Battle.map_kind = {"battle": "test", "arms": "test", "foes": "test", "smart": "test", "craft": "test", "camp": "bandit_camp"}.get(part, "")
 	match part:
 		"grid":
 			_test_grid()
@@ -70,6 +70,7 @@ func _run() -> void:
 		"arms": await _test_arms()
 		"graves": await _test_graves()
 		"foes": await _test_foes()
+		"smart": await _test_smart()
 		"craft": await _test_craft()
 		"boss": await _test_goals()
 		"boss2": await _test_boss()
@@ -323,6 +324,7 @@ func _test_maps(first_seed: int) -> void:
 			print("%s %s: ei kelpaa, yrityksiä %s" % [kind, goal, map.get("attempts", "?")])
 	# Kohta 100: enimmäismäärä mahtuu myös ahtaimpiin kenttiin, savurotkoon (70041 ei aiemmin onnistunut) ja junaan
 	var usual: Array = Rules.section("difficulty")["5"]["enemies"]
+	var kinds112: Array = ["ranch", "bandit_camp", "train", "smoke_gorge", "treetops"]
 	Rules.section("difficulty")["5"]["enemies"] = [12, 12]
 	for tight: Array in [["smoke_gorge", 70041], ["smoke_gorge", first_seed + 1], ["smoke_gorge", first_seed + 2], ["train", first_seed], ["train", first_seed + 1], ["train", first_seed + 2]]:
 		var packed := Maps.create(tight[0], tight[1], {"difficulty": 5, "objective": "train" if tight[0] == "train" else "boss"})
@@ -332,6 +334,29 @@ func _test_maps(first_seed: int) -> void:
 			bad += 1
 			print("%s %d: 12 vihollista ei mahdu, saatiin %d" % [tight[0], tight[1], gang.size()])
 	Rules.section("difficulty")["5"]["enemies"] = usual
+	# Kohta 112: Vaikealla sama kenttä ja lisää vihollisia
+	var missing := 0
+	for i in 20:
+		var kind: String = kinds112[i % kinds112.size()]
+		var goal := "train" if kind == "train" else "boss" if Maps.BOSS_KINDS.has(kind) else "kill"
+		var skulls := 5 if goal == "boss" else 1 + i % 5
+		var with := {"difficulty": skulls, "objective": goal, "gang": ["", "tex"][i % 2], "elite": i % 7 == 6}
+		var plain := Maps.create(kind, first_seed + 300 + i, with)
+		var t := Time.get_ticks_msec()
+		var more := Maps.create(kind, first_seed + 300 + i, with.merged({"extra": skulls}))
+		slowest = maxi(slowest, Time.get_ticks_msec() - t)
+		var yard := Grid.new()
+		var foes := func(map: Dictionary, into: Grid) -> Array: return Maps.fill(map, into).filter(func(who: Array) -> bool: return who[0] != "P").map(func(who: Array) -> Vector3i: return who[1])
+		var few: Array = foes.call(plain, Grid.new())
+		var many: Array = foes.call(more, yard)
+		var hoped: int = skulls if not with["elite"] else Rules.elite_count(int(more["drawn"]) + skulls) - Rules.elite_count(int(more["drawn"]))
+		missing += hoped - (many.size() - few.size())
+		var ways := yard.routes_to(more["start"])
+		if more["start"] != plain["start"] or many.size() > few.size() + hoped or many.size() < few.size() or not few.all(func(c: Vector3i) -> bool: return c in many) or not _groups_ok(many) \
+				or not many.all(func(c: Vector3i) -> bool: return ways.has(c) and Combat.distance(c, more["start"]) >= Maps.START_DISTANCE):
+			bad += 1
+			print("%s %d: Vaikean lisäys ei kelpaa, %d -> %d" % [kind, first_seed + 300 + i, few.size(), many.size()])
+	print("Vaikean lisävihollisista jäi pois %d" % missing)
 	# Vika 27: jokaiselle katolle, jonka vieressä on tikkaat, pääsee maasta (yksittäistä lattianpalaa ei lasketa)
 	for at: Array in [[52613, "nemesis", [1]], [first_seed + 200, "kill", [3, 5]], [first_seed + 201, "loot", [3, 5]]]:
 		for skulls: int in at[2]:
@@ -980,6 +1005,15 @@ func _test_cart(town: Node) -> void:
 	s.clear()
 	s.merge(held)
 	guns = town._cart("guns")
+	# Vika 37: myynti onnistuu, vaikka kärry on miinuksella
+	s["money"] = 0
+	s["arms"]["one"] = "revolver"
+	s["stash"] = ["rifle", "shotgun"]
+	s["guns"]["guns"] = ["bow"]
+	_check(guns.add_job("sell", ["stash", 0]) and guns.add("guns", "bow", 0), "ostos maksetaan myynnillä")
+	guns.lines.remove_at(0)
+	_check(guns.left() < -Campaign.sell_price("shotgun") and guns.add_job("sell", ["stash", 1]) and not guns.add_job("up", ["arms", "one"]) and not guns.pay(), "miinuskärryyn voi lisätä vain myynnin: jää %d" % guns.left())
+	guns.lines.clear()
 	# Kaksi asetta samaan tyhjään paikkaan: ensin valittu tulee käyttöön
 	for picks: Array in [[0, 2], [2, 0]]:
 		s["money"] = 5000
@@ -2622,6 +2656,170 @@ func _test_foes() -> void:
 	_check(b._ai_treat(a, 0.0) and a.hp == 335 and a.bandages == 0, "haavoittunut rosvo sitoo haavansa")
 	b.show_info(a)
 	await _shot("74_tiedot")
+
+
+## Kohta 111: vihollisten opitut käytökset, jokainen kytkimen kanssa ja ilman.
+func _test_smart() -> void:
+	Engine.time_scale = 8.0
+	Battle.mission = {}
+	change_scene_to_file("res://battle.tscn")
+	await _wait(0.5)
+	var b: Node = current_scene
+	b.rng.seed = 9
+	EnemyAI.view = 12
+	var p: Unit = b.player
+	var a: Unit = b.enemies[0]
+	var g: Grid = b.grid
+	var ai: Dictionary = Rules.section("ai")
+	var smart: Dictionary = ai["smart"].duplicate()
+	while b.enemies.size() > 1:
+		var extra: Unit = b.enemies.pop_back()
+		g.units.erase(extra.cell)
+		extra.queue_free()
+	g.floors.clear()
+	g.ladders.clear()
+	var walls := func(cells: Array) -> void:
+		g.props.clear()
+		for c: Vector3i in cells:
+			g.props[c] = Prop.new("W", c)
+		g.sight.clear()
+		g._routes.clear()
+	var setup := func(id: String, at: Vector3i, mine: Vector3i, setting: String, only: Array) -> void:
+		b.practice = {"setting": setting}
+		for what: String in smart:
+			ai["smart"][what] = smart[what] if what in only else 9
+		b.state = b.State.PLAYER
+		p.max_hp = 100000
+		p.hp = 100000
+		a.data = Rules.unit(id)
+		a.arm(a.data["weapons"].duplicate(), "", [], Voxels.guns())
+		a.equip({}, [])
+		a.max_hp = 100
+		a.hp = 100
+		a.tnt = 0
+		a.bandages = 0
+		a.idle_turns = 0
+		a.watch = {}
+		a.aiming = null
+		a.retreat_shown = true
+		a.alert = true
+		a.known = {}
+		a.informed = false
+		a.hunt = 0
+		_place(b, p, mine)
+		_place(b, a, at)
+	var row := func(y: int, from: int, to: int) -> Array: return range(from, to + 1).map(func(x: int) -> Vector3i: return Vector3i(x, y, 0))
+	# Tasot
+	setup.call("bandit", Vector3i(8, 14, 0), Vector3i(8, 6, 0), "easy", smart.keys())
+	var known := func() -> Array: return smart.keys().filter(func(what: String) -> bool: return b._smart(a, what))
+	_check(known.call() == ["memory", "retreat"], "Helppo: muisti ja perääntyminen: %s" % [known.call()])
+	b.practice = {"setting": "normal"}
+	_check(known.call().size() == 7, "Normaali: kaikki seitsemän")
+	b.practice = {"setting": "hard"}
+	_check(known.call().size() == 7, "Vaikea: kaikki seitsemän")
+
+	# 1. Muisti: pelaaja siirtyy seinän taakse, vihollinen menee viimeksi nähtyyn paikkaan
+	walls.call(row.call(9, 1, 11))
+	setup.call("bandit", Vector3i(8, 14, 0), Vector3i(13, 7, 0), "easy", ["memory"])
+	b._look(a)
+	_check(a.known[p]["cell"] == p.cell, "hälytetty tietää aluksi lähtöpaikan")
+	a.known[p]["cell"] = Vector3i(13, 11, 0)
+	_place(b, p, Vector3i(3, 6, 0))
+	_check(b._aim_at(a, p) == Vector3i(13, 11, 0) and not b._spies(a, p.cell), "seinän takana olevan paikkaa ei tiedä")
+	b._look(a)
+	_check(a.known.is_empty() and a.search_at == Vector3i(13, 11, 0), "tyhjäksi nähty paikka unohtuu")
+	_check(b._pick_target(a) == null, "ilman tietoa ei ole kohdetta")
+	var before := a.cell
+	await b._run_unit(a)
+	_check(a.cell != before and p.hp == 100000, "kadottanut lähtee etsimään")
+	var turns := 0
+	while a.known.is_empty() and turns < 60:
+		turns += 1
+		await b._run_unit(a)
+	_check(not a.known.is_empty() and a.known[p]["cell"] == p.cell, "etsintä laajenee ja löytää paikallaan olevan pelaajan, %d vuoroa" % turns)
+	# Liike näkyvissä ja ääni
+	setup.call("bandit", Vector3i(8, 14, 0), Vector3i(3, 6, 0), "easy", ["memory"])
+	a.informed = true
+	a.known = {}
+	b._noise(p.cell, 14, p)
+	_check(a.known[p]["cell"] == Vector3i(3, 6, 0), "laukauksen ääni kertoo paikan")
+	var walk: Array[Vector3i] = [Vector3i(13, 10, 0), Vector3i(13, 8, 0), Vector3i(10, 6, 0)]
+	b._track(p, walk)
+	_check(a.known[p]["cell"] in walk.slice(0, 2), "viimeinen näkyvä askel jää muistiin: %s" % a.known[p]["cell"])
+	setup.call("bandit", Vector3i(8, 14, 0), Vector3i(3, 6, 0), "easy", [])
+	_check(b._pick_target(a) == p and b._aim_at(a, p) == p.cell, "kytkin pois: vanha käytös")
+
+	# 2. Perääntyminen: avoimella ei juosta, suojaan mennään
+	walls.call([])
+	setup.call("bandit", Vector3i(8, 12, 0), Vector3i(8, 6, 0), "easy", ["retreat"])
+	a.hp = 30
+	a.start_turn()
+	_check(EnemyAI.is_retreating(a) and not EnemyAI.can_hide(g, a, [p.cell], {}), "avoimella ei ole piiloa")
+	before = a.cell
+	await b._run_unit(a)
+	_check(a.cell == before and a.shots_left == 0, "haavoittunut ampuu eikä juokse avoimelle")
+	walls.call(row.call(13, 7, 9))
+	setup.call("bandit", Vector3i(8, 12, 0), Vector3i(8, 6, 0), "easy", ["retreat"])
+	a.hp = 30
+	await b._run_unit(a)
+	_check(EnemyAI.hidden(g, a.cell, [p.cell]) and a.cell != Vector3i(8, 12, 0), "haavoittunut pääsee piiloon: %s" % a.cell)
+
+	# 3. Suojasta suojaan
+	walls.call(row.call(9, 4, 12) + [Vector3i(8, 13, 0)])
+	setup.call("bandit", Vector3i(8, 17, 0), Vector3i(8, 6, 0), "normal", ["careful"])
+	var bold := EnemyAI.best_path(g, a, p.cell, {})
+	var shy := EnemyAI.best_path(g, a, p.cell, {}, {"careful": true})
+	_check(not shy.is_empty() and Combat.cover_for(g, shy[-1], p.cell) != null, "varovainen pysähtyy suojaan: %s, rohkea %s" % [shy, bold])
+
+	# 4. Lataus
+	setup.call("bandit", Vector3i(8, 17, 0), Vector3i(8, 6, 0), "normal", ["reload"])
+	var gun: String = a.weapons[0]
+	a.ammo[gun] = 1
+	await b._run_unit(a)
+	_check(a.ammo[gun] == a.capacity(gun), "vajaa ase ladataan piilossa")
+	walls.call([Vector3i(8, 12, 0)])
+	setup.call("bandit", Vector3i(9, 13, 0), Vector3i(8, 6, 0), "normal", ["reload"])
+	a.ammo[gun] = 0
+	await b._run_unit(a)
+	_check(a.ammo[gun] > 0 and EnemyAI.threat(g, a.cell, p.cell) < EnemyAI.threat(g, Vector3i(9, 13, 0), p.cell), "tyhjä ase ladataan suojassa: %s" % a.cell)
+
+	# 5. Viimeistely
+	walls.call([])
+	var pal: Unit = b._add_friend("farmer", Vector3i(11, 7, 0))
+	setup.call("bandit", Vector3i(8, 12, 0), Vector3i(8, 6, 0), "normal", ["finish"])
+	_place(b, pal, Vector3i(11, 6, 0))
+	pal.hp = 5
+	var pick: Unit = b._pick_target(a)
+	ai["smart"]["finish"] = 9
+	_check(pick == pal and b._pick_target(a) == p, "heikko toveri houkuttelee vain viimeistelijää")
+	_check(EnemyAI.kill_chance(gun, pal) == 1.0 and EnemyAI.kill_chance(gun, p) == 0.0, "tappomahdollisuus lasketaan HP:stä")
+
+	# 7. Koko vaara
+	setup.call("bandit", Vector3i(8, 12, 0), Vector3i(8, 6, 0), "hard", ["danger"])
+	pal.hp = 100
+	_check(b._eyes(a, p.cell).size() == 2, "näkee vaaran molemmista")
+	p.watch = {"weapon": p.weapons[0], "aim": a.cell, "seen": {}}
+	_check(b._watched_by(a).size() > 5, "varoo overwatchia")
+	p.watch = {}
+	b.practice = {"setting": "easy"}
+	_check(b._eyes(a, p.cell) == [p.cell], "Helpolla vain kohde")
+	b.friends.erase(pal)
+	g.units.erase(pal.cell)
+	pal.queue_free()
+
+	# 6. Ammu ja siirry
+	walls.call([Vector3i(9, 12, 0)])
+	for only: Array in [["step"], []]:
+		setup.call("bandit", Vector3i(8, 11, 0), Vector3i(8, 6, 0), "hard", only)
+		a.effects = {"hit": 10}
+		var full: int = a.ammo[a.weapons[0]]
+		await b._run_unit(a)
+		var hid := EnemyAI.threat(g, a.cell, p.cell) < 0.5 * EnemyAI.threat(g, Vector3i(8, 11, 0), p.cell)
+		_check(full - a.ammo[a.weapons[0]] == 1, "yksi laukaus vuorossa: %s" % [only])
+		if not only.is_empty():
+			_check(hid and a.actions == 0, "laukauksen jälkeen suojaan: %s" % a.cell)
+	ai["smart"].merge(smart, true)
+	b.practice = {}
 
 
 func _test_graves() -> void:
@@ -4274,6 +4472,12 @@ func _test_elite() -> void:
 	_check(absi(seen["elite"] - 200) < 45 and seen[2] == 0 and absi(seen[3] - 150) < 45 and absi(seen[4] - 250) < 50 and absi(seen[5] - 350) < 55, "todennäköisyydet: %s" % [seen])
 	_check(Campaign.enemy_text({"objective": "kill", "difficulty": 1.0, "elite": true}) == "Vihollisia 1" and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": true}) == "Vihollisia 4-6"
 			and Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": false}) == "Vihollisia 7-12", "vihollisten määrä tehtävän tiedoissa")
+
+	Campaign.state["setting"] = "hard"
+	var texts: Array = [1, 2, 3, 4, 5].map(func(skulls: int) -> String: return Campaign.enemy_text({"objective": "kill", "difficulty": skulls, "elite": false}))
+	_check(texts == ["Vihollisia 2-3", "Vihollisia 4-6", "Vihollisia 8-11", "Vihollisia 10-14", "Vihollisia 12-17"], "Vaikean määrät: %s" % [texts])
+	_check(Campaign.enemy_text({"objective": "kill", "difficulty": 5, "elite": true}) == "Vihollisia 6-9" and Campaign.extra_foes({"objective": "prologue", "difficulty": 1}) == 0, "eliitti puolitetaan lisäyksen jälkeen, prologi ei muutu")
+	Campaign.state["setting"] = "normal"
 
 	# Kentät: määrä puolittuu, nimettyjä on tasan yksi
 	var count := func(kind: String, objective: String, skulls: int, number: int, elite: bool, named: bool) -> Array:

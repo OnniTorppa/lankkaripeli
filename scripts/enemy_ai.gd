@@ -85,10 +85,65 @@ static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i) ->
 static func threat(grid: Grid, c: Vector3i, player: Vector3i) -> float:
 	if not Combat.can_see(grid, player, c):
 		return 0.0
+	# Riippuu vain esteistä, joten tulos pysyy muistissa näkyvyyden kanssa. Negatiivinen avain = vaara.
+	var key := -1 - ((player.x + player.y * 64 + player.z * 4096) * 65536 + c.x + c.y * 64 + c.z * 4096)
+	if grid.sight.has(key):
+		return grid.sight[key]
 	var danger: float = Combat.hit_info(grid, player, c, false)["chance"]
 	if Combat.distance(player, c) <= Combat.shotgun_range(player):
 		danger = maxf(danger, 1.5 * Combat.shotgun_share(grid, player, c, c))
+	grid.sight[key] = danger
 	return danger
+
+
+## Vaara kaikkien annettujen katsojien suhteen yhteensä.
+static func exposure(grid: Grid, c: Vector3i, eyes: Array) -> float:
+	var out := 0.0
+	for eye: Vector3i in eyes:
+		out += threat(grid, c, eye)
+	return out
+
+
+## Onko ruutu suojassa tai poissa näkyvistä kaikilta katsojilta.
+static func hidden(grid: Grid, c: Vector3i, eyes: Array) -> bool:
+	return eyes.all(func(eye: Vector3i) -> bool: return not Combat.can_see(grid, eye, c) or Combat.cover_for(grid, c, eye) != null)
+
+
+## Pääseekö tällä vuorolla suojaan tai pois näkyvistä.
+static func can_hide(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary) -> bool:
+	return grid.flood(unit.cell, unit.move_range * maxi(1, unit.actions))["cost"].keys().any(func(c: Vector3i) -> bool: return not danger.has(c) and hidden(grid, c, eyes))
+
+
+## Yhden toiminnon reitti selvästi turvallisempaan ruutuun. Tyhjä = parempaa ei ole.
+static func hide_path(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary) -> Array[Vector3i]:
+	var reach := grid.flood(unit.cell, unit.move_range)
+	var now := exposure(grid, unit.cell, eyes) + (10.0 if danger.has(unit.cell) else 0.0)
+	var best := unit.cell
+	var best_score := now - float(Rules.section("ai")["step_gain"])
+	for c: Vector3i in reach["cost"]:
+		if c == unit.cell or danger.has(c):
+			continue
+		var score: float = exposure(grid, c, eyes) + 0.005 * reach["cost"][c]
+		if score < best_score:
+			best = c
+			best_score = score
+	return Grid.path_to(reach, best)
+
+
+## Todennäköisyys, että osuma tappaa. share = kuinka suuri osa vauriosta osuu (haulikko).
+static func kill_chance(gun: String, target: Unit, share := 1.0) -> float:
+	var damage: Array = Rules.weapon(gun)["damage"]
+	var low := float(damage[0]) * share
+	var high := float(damage[1]) * share
+	return clampf((high - target.hp + 1.0) / (high - low + 1.0), 0.0, 1.0)
+
+
+## Laukauksen arvo kohteen kunnon mukaan: tappo ja haavoittunut houkuttelevat.
+static func worth(unit: Unit, target: Unit, value: float) -> float:
+	var ai := Rules.section("ai")
+	var gun: String = unit.weapons[0]
+	return value * (1.0 + float(ai["finish_kill"]) * kill_chance(gun, target, value if Rules.weapon(gun).has("cone_deg") else 1.0)
+			+ float(ai["finish_hurt"]) * (1.0 - float(target.hp) / target.max_hp))
 
 
 ## Tarkka-ampujan uusi paikka laukauksen jälkeen: toinen tasanne, mieluiten piilossa kohteelta.
@@ -108,20 +163,26 @@ static func new_perch(grid: Grid, unit: Unit, player: Vector3i, danger: Dictiona
 
 
 ## Reitti parhaaseen ruutuun yhdellä toiminnolla. Tyhjä = nykyinen paikka on paras.
-static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictionary) -> Array[Vector3i]:
+## mind = opitut käytökset (kohta 111): "flee" = perääntyykö, "hide" = vain suojaan tai piiloon ja koko vuoron matka,
+## "careful" = suojasta suojaan, "eyes" = kaikkien nähtyjen vastustajien ruudut, "watched" = heidän vartioimansa ruudut.
+static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictionary, mind := {}) -> Array[Vector3i]:
 	var ai := Rules.section("ai")
 	var to_player: Dictionary = grid.routes_to(player)
 	var bonus := float(Rules.section("abilities")["dash_bonus"]) if unit.stat("dash") > 0.0 and sheltered(grid, unit.cell) else 0.0
-	var reach := grid.flood(unit.cell, unit.move_range + bonus)
+	var hide: bool = mind.get("hide", false)
+	var eyes: Array = mind.get("eyes", [player])
+	var watched: Dictionary = mind.get("watched", {})
+	var reach := grid.flood(unit.cell, unit.move_range * (maxi(1, unit.actions) if hide else 1) + bonus)
 	for c: Vector3i in reach["cost"].keys() if bonus > 0.0 else []:
 		if reach["cost"][c] > unit.move_range + 0.001 and not sheltered(grid, c):
 			reach["cost"].erase(c)
 	var scared := fear(unit)
-	var retreating := is_retreating(unit)
+	var retreating: bool = mind.get("flee", is_retreating(unit))
 	var rush: bool = unit.data.get("rush", false) and not retreating
 	var keep_distance := float(unit.data.get("keep_distance", 4))
 	# Odottelu tekee terveestä vihollisesta vähitellen rohkeamman.
 	var eagerness := float(ai["approach"]) * (1.0 + 0.5 * unit.idle_turns)
+	var careful: bool = mind.get("careful", false) and not rush and not retreating
 	var best := unit.cell
 	var best_score := -INF
 	for c: Vector3i in reach["cost"]:
@@ -134,11 +195,15 @@ static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictiona
 				score += float(ai["high_ground"])
 		elif not retreating:
 			score -= eagerness * minf(to_player.get(c, 100.0), 100.0)
-		score -= float(ai["threat"]) * scared * threat(grid, c, player)
+		score -= float(ai["threat"]) * scared * exposure(grid, c, eyes)
+		if watched.has(c) and c != unit.cell:
+			score -= float(ai["threat"]) * scared * float(ai["watch_fear"])
+		if hide and not hidden(grid, c, eyes):
+			score -= float(ai["hide"])
 		var cover := Combat.cover_for(grid, c, player)
 		if cover != null:
 			score += float(ai["full_cover"] if cover.level == Prop.Level.FULL else ai["half_cover"]) \
-					* (scared if shot > 0.0 or retreating else 0.2)
+					* (scared if shot > 0.0 or retreating else float(ai["careful_cover"]) if careful and to_player.get(c, 100.0) < to_player.get(unit.cell, 100.0) - 0.5 else 0.2)
 		if distance < keep_distance and not rush:
 			score -= float(ai["too_close"]) * (0.5 + scared) * (keep_distance - distance)
 		if rush:

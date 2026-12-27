@@ -57,6 +57,11 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill"), options.get("elite", false), options.get("named", false)) and _place_player(builder.map, rng):
 			builder.map["name"] = "%s, %s, kenttä %d" % [NAMES[kind], Biomes.of(biome)["name"].to_lower(), map_seed]
 			builder.map["attempts"] = attempt + 1
+			var extra := int(options.get("extra", 0))
+			if options.get("elite", false):
+				extra = Rules.elite_count(builder.map["drawn"] + extra) - Rules.elite_count(builder.map["drawn"])
+			if extra > 0:
+				_add_foes(builder.map, extra, int(options.get("difficulty", 1)))
 			return builder.map
 	push_error("Kenttää %s %d ei saatu tehtyä" % [kind, map_seed])
 	return _from_file(TEST_PATH, "Testikenttä")
@@ -399,6 +404,59 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 		map["start"] = c
 		return true
 	return false
+
+
+## Vaikean lisäviholliset valmiiseen kenttään: ensin vajaisiin ryhmiin, sitten uusiin. Jos tila loppuu, loput jäävät pois.
+## Omat nopat, joten kenttä on muuten sama kuin muilla vaikeuksilla.
+static func _add_foes(map: Dictionary, count: int, difficulty: int) -> void:
+	var grid := Grid.new()
+	var spawns := fill(map, grid)
+	var start: Vector3i = map["start"]
+	var cost := grid.routes_to(start)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([start, spawns.size(), "vaikea"])
+	var gap := int(Rules.section("campaign")["group_gap"])
+	var ambush: bool = Rules.section("objectives")[map["objective"]]["group"] == "ambush"
+	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
+	var taken: Array = [map.get("target"), map.get("ambush")] + map.get("supplies", [])
+	var fits := func(c: Vector3i) -> bool:
+		if c.z != 0 or not cost.has(c) or not grid.is_free(c) or c in taken or c.x < 1 or c.y < 1 or c.x > grid.size.x - 2 or c.y > grid.size.y - 2:
+			return false
+		var away := Combat.distance(c, start)
+		return ambush or (away >= START_DISTANCE and (away > far or not Combat.can_see(grid, c, start)))
+	# Ryhmä = ketju, jossa hälytys leviää
+	var groups: Array = []
+	var left: Array = spawns.filter(func(s: Array) -> bool: return s[0] != "P").map(func(s: Array) -> Vector3i: return s[1])
+	while not left.is_empty():
+		var chain: Array = [left.pop_back()]
+		for c: Vector3i in chain:
+			for other: Vector3i in left.duplicate():
+				if Combat.distance(c, other) <= gap:
+					left.erase(other)
+					chain.append(other)
+		groups.append(chain)
+	var room: Array = cost.keys().filter(fits)
+	for i in count:
+		var best := Vector3i(-1, -1, 0)
+		var home: Array = []
+		for group: Array in groups + [[]]:
+			if group.size() >= 3:
+				continue
+			var spots: Array = room.filter(func(c: Vector3i) -> bool: return (group.is_empty() or Combat.plan(c - group[0]).length() <= 4.0) \
+					and groups.all(func(g: Array) -> bool: return g.all(func(o: Vector3i) -> bool: return Combat.plan(c - o).length() >= 1.5 if is_same(g, group) else Combat.distance(c, o) > gap)))
+			if not spots.is_empty():
+				best = spots[dice.randi_range(0, spots.size() - 1)]
+				home = group
+				break
+		if best.x < 0:
+			return
+		if home.is_empty():
+			groups.append(home)
+		home.append(best)
+		var id := "shotgun_bandit" if dice.randf() < float(Rules.section("difficulty")[str(clampi(difficulty, 1, 5))]["shotguns"]) else "bandit"
+		if map.get("gang", "") != "" and dice.randf() < 0.5:
+			id = "gang_" + map["gang"]
+		map["layers"][0][best.y][best.x] = ENEMIES.find_key(id)
 
 
 ## Väijytys: rosvojen kohde (map["ambush"]) kentän keskelle, suojapaikkojen lähelle.
@@ -1204,6 +1262,7 @@ class Builder:
 		dice.seed = hash([rng.seed, "puoskari ja jengi"])
 		var gang: String = map.get("gang", "")
 		var wanted := rng.randi_range(int(level["enemies"][0]), int(level["enemies"][1]))
+		map["drawn"] = wanted
 		if elite:
 			wanted = Rules.elite_count(wanted)
 		for i in mini(rng.randi_range(0, int(level["snipers"])), wanted - ids.size()):

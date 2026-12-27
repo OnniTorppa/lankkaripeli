@@ -184,7 +184,9 @@
     "full_cover": 45,
     "too_close": 9,
     "adjacent": 45,
-    "flee": 5, "throw_if_worse": 0.4, "throw_chance": 0.35, "foe_fuse": [2, 4], "heal_below": 0.6, "prone_turns": 2, "watch_chance": 0.6
+    "flee": 5, "throw_if_worse": 0.4, "throw_chance": 0.35, "foe_fuse": [2, 4], "heal_below": 0.6, "prone_turns": 2, "watch_chance": 0.6,
+    "smart": { "memory": 0, "retreat": 0, "careful": 1, "reload": 1, "finish": 1, "step": 1, "danger": 1 },
+    "hide": 60, "careful_cover": 0.6, "finish_kill": 1.0, "finish_hurt": 0.3, "step_min": 0.4, "step_gain": 0.15, "watch_fear": 0.5, "hunt_widen": 2
   },
   "difficulty": {
     "1": { "enemies": [1, 2], "snipers": 0, "shotguns": 0.35, "dynamite": [0, 0], "medic": [0, 0], "elephant": 0, "tier1": 0, "injured": true },
@@ -196,7 +198,7 @@
   "settings": {
     "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "text": "Vihollisilla on enintään 2 + 2 perkkiä." },
     "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 5 + 5 perkkiä." },
-    "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "text": "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." }
+    "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." }
   },
   "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {

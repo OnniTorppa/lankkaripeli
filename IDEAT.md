@@ -1188,6 +1188,42 @@ Käyttäjän päätös 27.12.2026.
 - Tarkistettu laskemalla: osto ja myynti samalla tavaralla tuottaa aina tappiota (Tinkijälläkin osto 80 %, myynti 50 %). Aseen tason nosto ja myynti samoin. Kotitekoinen TNT: osat vähintään 21 $, myynti 20 $.
 - Pieni poikkeus: Taitavat kädet -perkillä side syntyy yhdestä kankaasta (6 $, Tinkijällä 5 $) ja myydään 12 dollarilla. Varasto rajaa voiton noin 24 dollariin, Tinkijällä ja Kanta-asiakkaalla noin 56 dollariin vuorokaudessa. Sallitaan, koska se vaatii monta perkkiä.
 
+### 111. Viholliset oppivat testaajan botilta
+- Testaajan hyvän botin (`testaaja/pelaaja300.gd`) toimivat käytökset otetaan vihollisten tekoälyyn sopivin osin (käyttäjän päätös 27.12.2026). Käytösten valinta on oletus. **Jako on käyttäjän päätös 27.12.2026:** Normaalilla ja Vaikealla kaikki viholliset saavat kaikki seitsemän käytöstä, Helpolla vain käytökset 1 ja 2.
+- Kaikilla tasoilla:
+  1. **Muisti.** Vihollinen toimii viimeksi nähdyn tai kuullun paikan mukaan. Nyt hälytetty vihollinen tietää pelaajan tarkan paikan seinienkin läpi. Toisen vihollisen havainto leviää samalla matkalla kuin hälytys. Tyhjään paikkaan tultuaan hän etsii lähiseudulta kuten ruumiin löytänyt.
+  2. **Järkevä perääntyminen.** Haavoittunut perääntyy vain, jos pääsee tällä vuorolla suojaan tai pois näkyvistä. Muuten hän sitoo haavansa, menee maihin tai ampuu. Valkoisen liinan pakenijat (kohta 95) toimivat kuten ennen.
+- Normaalilla ja Vaikealla lisäksi, kaikilla vihollisilla:
+  3. **Varovainen eteneminen.** Kun pelaajaa ei näy, vihollinen etenee suojasta suojaan ja päättää liikkeensä suojaan, jos sellainen on matkalla. Ei koske päälle ryntääviä (`rush`).
+  4. **Lataus ajoissa.** Lataa vajaan aseen, kun ketään ei näy, ja menee tyhjän aseen kanssa ensin suojaan, jos sinne pääsee yhdellä toiminnolla.
+  5. **Viimeistely.** Valitsee kohteen ja aseen odotetun vaurion ja tappomahdollisuuden mukaan, ei pelkän osumaprosentin. Haavoittunut pelaaja tai toveri on siis houkuttelevampi kohde.
+  6. **Ammu ja siirry.** Voi ampua ensin ja siirtyä toisella toiminnolla suojaan. Nyt laukaus päättää vuoron kaikilla paitsi tarkka-ampujilla. Laukausten määrä ei muutu.
+  7. **Koko vaara.** Arvioi ruudun vaaran kaikkien näkemiensä vastustajien mukaan, myös toverien ja heidän overwatchinsa. Nyt vain kohteen mukaan.
+- Ei oteta: hevosen vihellys, tehtävien valinta, ostokset ja muu, mikä koskee vain pelaajaa.
+- Viholliset eivät saa tietoa, jota ne eivät näe tai kuule, eivätkä parempia lukuja. Tovereilla on kaikki seitsemän käytöstä joka tasolla (oletus).
+- **Vaikean tasapaino:** Vaikea on tarkoituksella "hellscape" vain rohkeimmille, joten sen tasapainoa ei tarvitse varoa (käyttäjä 27.12.2026). Tasapaino säädetään Normaalin mukaan.
+- Luvut ja käytösten jako tiedostoon `rules.json` kohtaan "ai", jotta jokaisen voi kytkeä pois erikseen.
+- Järjestys: testaajan 300 pelin vaikeustasovertailu ajetaan vasta versiolla, jossa ovat kohdat 111 ja 112, ei vanhalla versiolla (käyttäjän päätös 27.12.2026).
+
+### 112. Vaikealla enemmän vihollisia
+- Vaikealla tehtävissä on enemmän vihollisia kuin Normaalilla (käyttäjän päätös 27.12.2026). Helppo ja Normaali pysyvät kohdan 100 määrissä.
+- Oletus: jokainen pääkallo tuo yhden vihollisen lisää.
+
+| Pääkalloja | Normaali | Vaikea |
+|---|---|---|
+| 1 | 1-2 | 2-3 |
+| 2 | 2-4 | 4-6 |
+| 3 | 5-8 | 8-11 |
+| 4 | 6-10 | 10-14 |
+| 5 | 7-12 | 12-17 |
+
+- Oletuksia:
+  - Luvut tiedostoon `rules.json`, esim. `settings.hard.extra_foes` [1,2,3,4,5], joka lisätään sekä ala- että ylärajaan.
+  - Eliittikentässä määrä puolitetaan lisäyksen jälkeen ja pyöristetään ylöspäin.
+  - Koskee myös pomotaisteluja ja junaa. Jos kenttään ei mahdu, loput jätetään pois. Ei koske prologia, päivän haastetta eikä harjoitusta.
+  - Palkkio ei muutu. Lisävihollisista saa tappoja ja loottia kuten muistakin.
+  - Vihollisten vuoron kesto ja ruudunpäivitys mitataan 17 vihollisella. Vihollisen vuoro, jota pelaaja ei näe, kulkee ilman taukoja.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

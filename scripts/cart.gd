@@ -42,7 +42,7 @@ func busy(where: Array) -> bool:
 
 func add_job(kind: String, where: Array, mod := "") -> bool:
 	var line := {"kind": kind, "id": Campaign.gun_at(where), "index": -1, "count": 1, "where": where, "mod": mod}
-	if busy(where) or left() < price_of(line):
+	if busy(where) or (price_of(line) > 0 and left() < price_of(line)):   # myydä voi aina, myös kärryn ollessa miinuksella
 		return false
 	lines.append(line)
 	return true

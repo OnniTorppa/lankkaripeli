@@ -913,9 +913,18 @@ static func _seeded(mission: Dictionary, what: String) -> float:
 	return dice.randf()
 
 
+## Montako vihollista vaikeus tuo tehtävään lisää (Vaikea: yksi jokaista pääkalloa kohti).
+static func extra_foes(mission: Dictionary) -> int:
+	var extra: Array = Rules.section("settings")[state.get("setting", "normal")].get("extra_foes", [])
+	if extra.is_empty() or Rules.section("objectives")[mission["objective"]]["group"] == "prologue":
+		return 0
+	return int(extra[clampi(int(mission["difficulty"]), 1, extra.size()) - 1])
+
+
 ## "Vihollisia 2-4", eliittikentässä puolet.
 static func enemy_text(mission: Dictionary) -> String:
-	var counts: Array = Rules.section("difficulty")[str(int(mission["difficulty"]))]["enemies"].map(func(n: float) -> int: return Rules.elite_count(int(n)) if elite_of(mission) else int(n))
+	var more := extra_foes(mission)
+	var counts: Array = Rules.section("difficulty")[str(int(mission["difficulty"]))]["enemies"].map(func(n: float) -> int: return Rules.elite_count(int(n) + more) if elite_of(mission) else int(n) + more)
 	return "Vihollisia %d" % counts[0] if counts[0] == counts[1] else "Vihollisia %d-%d" % counts
 
 
