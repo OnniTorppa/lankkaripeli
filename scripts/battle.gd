@@ -3483,7 +3483,7 @@ func _parry(attacker: Unit, target: Unit, id: String, how: String, extra: int) -
 func _strike_prop(attacker: Unit, c: Vector3i, id: String) -> void:
 	await _wind_up(attacker, id, c)
 	_blame(attacker, id)
-	var prop: Prop = grid.props[c]
+	var prop := _thing(c)   # myös riippusillan lankku
 	_damage_prop(prop, roundi(Combat.roll(rng, _limits(id, attacker.stats(id))) * _prop_factor(id, prop)), attacker.cell)
 	_settle()
 	await _pause(0.5)

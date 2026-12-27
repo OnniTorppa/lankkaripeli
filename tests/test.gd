@@ -3310,6 +3310,20 @@ func _test_plots() -> void:
 	await _wait(0.4)
 	await _shot("122_romahti")
 
+	# Riippusillan lankkuihin voi lyödä samoin kuin ampua
+	b = await _open_battle("treetops", "kill", 55)
+	var planks: Array = b.grid.floors.keys().filter(func(c: Vector3i) -> bool:
+		var next := c + Vector3i(1, 0, 0)
+		return b.grid.floors.has(next) and b.grid.floors[c].kind == "-" and b.grid.floors[next].kind == "-" and b.grid.is_free(c) and b.grid.is_free(next))
+	_check(not planks.is_empty(), "kentällä on riippusilta")
+	_place(b, b.player, planks[0])
+	b._start_player_turn()
+	var plank: Vector3i = planks[0] + Vector3i(1, 0, 0)
+	b.weapon = "knife"
+	_check(b._aim_info(plank)["ok"], "lankkuun voi tähdätä puukolla")
+	var whole: float = b.grid.floors[plank].hp
+	await b.try_attack(plank)
+	_check(not b.grid.floors.has(plank) or b.grid.floors[plank].hp < whole, "puukko vaurioittaa lankkua")
 	# Väijytys
 	b = await _open_battle("ranch", "ambush", 53, {"tnt": 0})
 	_check(b.enemies.is_empty() and b.player.tnt == 2 and b.state == b.State.PLAYER, "väijytys alkaa tyhjältä kentältä, ansalankoja 2")
