@@ -93,7 +93,7 @@ static var practice: Dictionary = {}   # harjoituksen varusteet: {"weapons", "me
 static var map_kind := ""              # "" = arvotaan, "test" = testikenttä
 static var map_seed := 0               # 0 = arvotaan
 
-const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail"]
+const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail", "trap"]
 const CARRIED: Array[String] = ["tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug"]
 const BURNS: Array[String] = ["lankku", "tukki", "kangas", "heina", "lehdet", "ruuti"]
 
@@ -202,6 +202,7 @@ var _last_kill: Variant = null         # paikka, jossa kentän viimeinen viholli
 var _filming := false
 var _film_cell := NO_CELL
 var _film_speed := 1.0
+var _traps := 0                        # väijytykseen lainatut ansalangat alussa
 var _loan := 0                         # tehtävää varten lainattu TNT
 var _duel_until := 0             # vuoro, jonka alussa kaksintaistelu loppuu
 var _lost_pals: Array = []
@@ -309,7 +310,7 @@ func _ready() -> void:
 	_rig.bounds = grid.size
 	_rig.focus(player.position, true)
 	_hud.command.connect(_on_command)
-	_hud.set_slots(_arsenal(), Voxels.guns())
+	_hud.set_slots(_arsenal(), Voxels.guns().merged({"trap": Voxels.trap()}))
 	_hud.add_log(map["name"] if mission.is_empty() else mission["place"])
 	if _elite:
 		_hud.show_elite(options["difficulty"])
@@ -598,6 +599,9 @@ func _prepare_goal(map: Dictionary) -> void:
 	_loan = int(goal.get("tnt", 0))
 	player.tnt += _loan
 	player.show_tnt()
+	if goal.has("traps"):
+		_traps = Campaign.traps(int(mission.get("difficulty", practice.get("difficulty", 1))))
+		player.items["trap"] = _traps
 	if goal.has("deadline"):
 		var gallows := Voxels.build(VoxelProps.thing("gallows"))
 		add_child(gallows)
@@ -1562,6 +1566,7 @@ func _finish(outcome: String) -> void:
 			for bag in _bags:
 				_gain(bag["loot"])
 		var items := player.items.duplicate()
+		items.erase("trap")   # käyttämättömät lainalangat palautetaan
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
 		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
@@ -2228,26 +2233,32 @@ func _lose_challenge(id: String) -> void:
 		_hud.add_log("Haaste epäonnistui: %s" % Rules.section("challenges")[id]["text"].to_lower())
 
 
-## Väijytyksessä viholliset odottavat kentän ulkopuolella. He saapuvat reunalta ja kävelevät omille paikoilleen.
+## Väijytyksessä viholliset odottavat kentän ulkopuolella. He saapuvat reunalta ja kävelevät kentän keskelle.
 func _send_away() -> void:
 	_waiting.assign(enemies)
 	enemies.clear()
 	for enemy in _waiting:
-		enemy.home = enemy.cell
-		enemy.route = []
 		grid.units.erase(enemy.cell)
-		enemy.hide()
-	var routes := grid.routes_to(_waiting[0].cell)
+	var goal: Vector3i = _map.get("ambush", _waiting[0].cell)
+	var routes := grid.routes_to(goal)
+	# Jokaiselle oma paikka kohteen ympäriltä, yksi ruutu väliä.
+	var spots: Array = routes.keys().filter(func(c: Vector3i) -> bool: return c.z == goal.z and posmod(c.x - goal.x + c.y - goal.y, 2) == 0 and routes[c] <= 12.0 and c != player.cell and grid.is_free(c))
+	spots.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return routes[a] < routes[b] if routes[a] != routes[b] else a < b)
+	for i in _waiting.size():
+		_waiting[i].home = spots[i] if i < spots.size() else goal
+		_waiting[i].route = []
+		_waiting[i].hide()
+	player.face(goal)
 	var best := INF
 	for x in grid.size.x:
 		for y in grid.size.y:
 			var c := Vector3i(x, y, 0)
-			if (x in [1, grid.size.x - 2] or y in [1, grid.size.y - 2]) and grid.is_free(c) and routes.has(c) and Combat.distance(c, _start) > 18 and routes[c] < best:
+			if (x in [1, grid.size.x - 2] or y in [1, grid.size.y - 2]) and grid.is_free(c) and routes.has(c) and Combat.distance(c, _start) >= int(Rules.section("nature")["ambush_away"]) and routes[c] < best:
 				best = routes[c]
 				_entry = c
 	if _entry == NO_CELL:
-		_entry = _waiting[0].cell
-	for sign: Array in [[_entry, "Rosvot saapuvat tästä"], [_waiting[0].cell, "Rosvot menevät tänne"]]:
+		_entry = goal
+	for sign: Array in [[_entry, "Rosvot saapuvat tästä"], [goal, "Rosvot menevät tänne"]]:
 		var label := _goal_label.duplicate() as Label3D
 		label.text = sign[1]
 		add_child(label)
@@ -2953,14 +2964,14 @@ func _arsenal() -> Array:
 		out.append([["1", "2"][i], ones[i]])
 	for id: String in twos:
 		out.append(["3", id])
-	return out + [["4", player.melee_weapon if player.melee_weapon != "" else "knife"], ["5", "tnt"]]
+	return out + [["4", player.melee_weapon if player.melee_weapon != "" else "knife"], ["5", "tnt"]] + ([["8", "trap"]] if _traps > 0 else [])
 
 
 ## Mitä valitulla aseella voi tehdä. H vaihtaa seuraavaan.
 func _modes(id: String) -> Array[String]:
 	var out: Array[String] = [""]
 	match Rules.base(id) if id != "" else "":
-		"", "tnt", "smoke", "fire", "nail", "hook", "hands", "duel": return out
+		"", "tnt", "smoke", "fire", "nail", "trap", "hook", "hands", "duel": return out
 		"knife":
 			if not player.knives.is_empty():
 				out.append("throw")
@@ -3069,8 +3080,8 @@ func try_attack(c: Vector3i) -> bool:
 	var before := _kills
 	if _group() == "prologue":
 		fuse = 1
-	if used == "tnt" and _group() == "ambush" and not _waiting.is_empty():
-		fuse = -1   # väijytyksessä TNT viritetään ansalangaksi
+	if used == "trap":
+		fuse = -1
 	if aim.has("lamp"):
 		await _shoot_lamp(player, used, aim["lamp"])
 	elif used in THROWN:
@@ -3251,7 +3262,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 				"fire": out["hint"] = "Heitä polttopullo"
 				_:
 					var when := "1-4" if _fuse == 0 else ("%d-%d" % [maxi(1, _fuse - 1), _fuse + 1])
-					out["hint"] = "Viritä ansalanka. Räjähtää, kun vihollinen astuu viereen." if (_fuse < 0 or (_group() == "ambush" and not _waiting.is_empty())) and weapon == "tnt" else "Heitä %s. Räjähtää %s vuoron päästä." % [Rules.weapon(weapon)["name"], when]
+					out["hint"] = "Viritä ansalanka. Räjähtää, kun vihollinen astuu viereen." if weapon == "trap" or (_fuse < 0 and weapon == "tnt") else "Heitä %s. Räjähtää %s vuoron päästä." % [Rules.weapon(weapon)["name"], when]
 		out["color"] = THROW_OK if out["ok"] else TARGET
 		out["tiles"][c] = out["color"]
 		for b in blast:
@@ -4232,16 +4243,16 @@ func _throw_item(thrower: Unit, c: Vector3i, kind := "tnt", fuse := 0) -> void:
 	if thrower == player:
 		_loan_used += int(kind == "tnt")
 		_lose_challenge("melee")
-		if kind in ["tnt", "nail"]:
+		if kind in ["tnt", "nail", "trap"]:
 			_lose_challenge("bombs")
 	var from := thrower.muzzle()
 	if kind == "tnt":
 		thrower.release_tnt()
 	elif not thrower.weapons.is_empty():
 		thrower.hold(thrower.weapons[0])
-	var node := Voxels.build(Voxels.dynamite() if kind == "tnt" else Voxels.bomb(kind))
+	var node := Voxels.build(Voxels.dynamite() if kind in ["tnt", "trap"] else Voxels.bomb(kind))
 	var label := Label3D.new()
-	label.text = {"tnt": "LANKA" if fuse < 0 else "TNT", "nail": "NAULAPOMMI"}.get(kind, "")
+	label.text = {"tnt": "LANKA" if fuse < 0 else "TNT", "nail": "NAULAPOMMI", "trap": "LANKA"}.get(kind, "")
 	label.modulate = Color("ff5040")
 	label.font_size = 40
 	label.outline_size = 14
@@ -4270,6 +4281,8 @@ func _throw_item(thrower: Unit, c: Vector3i, kind := "tnt", fuse := 0) -> void:
 		return
 	if fuse > 0 and thrower == player and _group() != "prologue":
 		fuse = maxi(1, fuse + rng.randi_range(-1, 1))   # kotitekoinen lanka palaa epätasaisesti
+	if kind == "trap":
+		kind = "tnt"   # räjähtää kuin TNT
 	tnt_list.append({"cell": c, "turns": fuse if fuse > 0 else Combat.roll(rng, Rules.weapon(kind)["fuse_turns"]), "node": node, "owner": thrower, "kind": kind, "wire": fuse < 0})
 
 
@@ -4502,7 +4515,7 @@ func _on_command(id: String) -> void:
 
 ## Heitettävät vuorotellen samasta paikasta. Viimeisen jälkeen valinta poistuu.
 func _next_thrown() -> String:
-	var own := THROWN.filter(func(id: String) -> bool: return player.count(id) > 0)
+	var own := THROWN.filter(func(id: String) -> bool: return id != "trap" and player.count(id) > 0)
 	if own.is_empty():
 		return "tnt"
 	if not weapon in own:
@@ -4565,13 +4578,13 @@ func _refresh_player_view() -> void:
 		_flee_asked = false
 	_hud.show_action({"": "", "loot": "[G] " + Rules.section("objectives")[_goal()].get("act", ""), "uncouple": "[G] Irrota kytkin, %d toimintoa" % int(Rules.section("train")["uncouple_actions"]), "flee": "[G] Vahvista: pakene ilman palkkiota" if _flee_asked else "[G] Pakene"}[here])
 	var can_whistle := not mission.is_empty() and not _whistled and _train == null
-	var thrown := weapon if weapon in THROWN else "tnt"
-	var ammo := {"tnt": [player.count(thrown), maxi(player.count(thrown), 1)], "knife": [player.knives.size(), _knife_limit()]}
-	var usable := {"tnt": any, "knife": any, player.melee_weapon: any}
+	var thrown := weapon if weapon in THROWN and weapon != "trap" else "tnt"
+	var ammo := {"tnt": [player.count(thrown), maxi(player.count(thrown), 1)], "knife": [player.knives.size(), _knife_limit()], "trap": [player.count("trap"), _traps]}
+	var usable := {"tnt": any, "knife": any, player.melee_weapon: any, "trap": any}
 	for id: String in player.weapons:
 		ammo[id] = [player.ammo[id], player.capacity(id)]
 		usable[id] = any or _can_use(id)
-	_hud.show_guns(ammo, usable, "knife" if weapon == "fists" else ("tnt" if weapon in THROWN else weapon))
+	_hud.show_guns(ammo, usable, "knife" if weapon == "fists" else ("tnt" if weapon in THROWN and weapon != "trap" else weapon))
 	_hud.show_buttons({
 		"alt": alt_text,
 		"ap": "" if player.count("ap") <= 0 else "[L] Läpäisevät %d: %s" % [player.count("ap"), "päällä" if player.ap_on else "pois"],
@@ -4751,7 +4764,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _hud.help_open():
 			return
 		match event.physical_keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_8:
 				for slot: Array in _arsenal():
 					if slot[0] == OS.get_keycode_string(event.physical_keycode):
 						_on_command(slot[1])

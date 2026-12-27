@@ -355,6 +355,7 @@ func _refresh() -> void:
 		"Kotifarmi" if _at_farm else "Pölylaakso", Campaign.number("day"), "   Ironman" if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages")]
 	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0
+	_icon.sun.visible = Campaign.has_sun("icon")
 	for pal: Dictionary in s["pals"]:
 		_status.text += "\n%s: HP %d / %d" % [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)]
 
@@ -450,7 +451,9 @@ func _from_book(what: String) -> void:
 
 
 func _book(at: String) -> void:
-	var book := Notebook.new(false, at)
+	Campaign.clear_sun("icon")
+	_icon.sun.hide()
+	var book := Notebook.new(false, at, "Kotifarmi" if _at_farm else "Pölylaakso")
 	book.sounds = _sounds
 	book.closed.connect(close)
 	book.acted.connect(func(said: String) -> void:
@@ -561,7 +564,16 @@ func _empty_cart(shop: String) -> void:
 
 func _checkout(shop: String) -> void:
 	var names: Array = _cart(shop).lines.map(func(line: Dictionary) -> String: return Cart.name_of(line) + (" x %d" % line["count"] if line["count"] > 1 else ""))
-	_do(shop, _cart(shop).pay, "Ostit: %s" % ", ".join(names))
+	var before: Dictionary = Campaign.state["arms"].duplicate()
+	var paid: bool = _cart(shop).pay()
+	var now: Dictionary = Campaign.state["arms"]
+	var said := "Ostit: %s" % ", ".join(names)
+	var taken: Array = now.keys().filter(func(slot: String) -> bool: return now[slot] != before[slot]).map(func(slot: String) -> String: return Rules.weapon(now[slot])["name"])
+	if not taken.is_empty():
+		said += ". Otit käyttöön: %s" % ", ".join(taken)
+	_do(shop, func() -> bool: return paid, said)
+	if paid:
+		_sounds.play("cash", _camera.global_position + _camera.global_basis * Vector3(0, -2, -8))
 
 
 func _money() -> Label:

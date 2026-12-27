@@ -405,6 +405,7 @@ class WeaponSlot extends Button:
 	func _look() -> Array:
 		match Rules.base(id):
 			"shotgun", "sawnoff": return [Vector2(8, 14), Color("b83a2a"), Color("d9a83c"), -4.0]
+			"trap": return [Vector2(6, 14), Color("8a5c34"), Color("efe6cf"), 3.0]
 			"tnt": return [Vector2(6, 14), Color("b8321f"), Color("efe6cf"), 3.0]
 			"pistol": return [Vector2(4, 11), Color("d9a83c"), Color("a5683c"), 4.0]
 			"rifle": return [Vector2(5, 17), Color("d9a83c"), Color("a5683c"), 6.0]

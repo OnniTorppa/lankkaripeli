@@ -44,6 +44,8 @@ static func model(id: String) -> Dictionary:
 	var guns := Voxels.guns()
 	if guns.has(id):
 		return guns[id]
+	if id == "trap":
+		return Voxels.trap()
 	return Voxels.bomb(id) if id in ["smoke", "fire", "nail"] else item(id)
 
 

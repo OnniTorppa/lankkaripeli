@@ -16,7 +16,7 @@ const FullScreenMode := preload("res://scripts/screen.gd")
 const Facts := preload("res://scripts/facts.gd")
 
 const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
-const MARKS := [["person", "Hahmo", "a8452e"], ["perks", "Perkit", "4f7a3a"], ["arms", "Aseet", "4a6480"], ["craft", "Valmistus", "a87a2e"], ["info", "Tiedot", "6e4a80"], ["last", "Asetukset", "5a5048"]]
+const MARKS := [["person", "Hahmo", "a8452e"], ["perks", "Perkit", "4f7a3a"], ["arms", "Aseet", "4a6480"], ["craft", "Valmistus", "a87a2e"], ["info", "Tiedot", "6e4a80"], ["last", "Asetukset", "5a5048"], ["quit", "Lopeta", "b01c18"]]
 const GRID := Vector2i(288, 176)
 const PAGE := Vector2i(140, 168)
 const EYE := Vector3(0, 3, 30)    # suoraan edestä, jotta sivujen rivit ovat vaakasuorassa
@@ -26,6 +26,7 @@ const FAINT := Color("6a5440")
 const RED := Color("8a2414")
 
 static var page := "person"
+static var _before := "person"   # Lopeta-sivulta kirja aukeaa seuraavaksi tälle sivulle
 static var tree := "survival"
 static var shown := {"survival": "sitkea", "craft": "paja", "social": "maine", "kill": "taito"}
 static var _base: Array = []
@@ -36,10 +37,14 @@ var _sheet: Control
 var _content: Control
 var _marks: Control
 var _full: Button
+var _place: String
 
 
-func _init(read_only := false, open_at := "") -> void:
+func _init(read_only := false, open_at := "", place := "Pölylaakso") -> void:
 	_read_only = read_only
+	_place = place
+	if page == "quit":
+		page = _before
 	if open_at != "":
 		page = open_at
 	if read_only and not page in ["person", "perks", "info"]:
@@ -77,6 +82,8 @@ func _input(event: InputEvent) -> void:
 
 
 func turn_to(id: String) -> void:
+	if id == "quit" and page != "quit":
+		_before = page
 	page = id
 	_fill()
 
@@ -113,10 +120,17 @@ func _fill() -> void:
 		"craft": _craft()
 		"info": _info()
 		"last": _last()
+		"quit": _quit()
 	on_paper(_content)
 	_marks = Control.new()
 	_sheet.add_child(_marks)
 	var right := _area(1).end.x + 14.0
+	if not _read_only and page == "perks":
+		Campaign.clear_sun("perks")
+	if not _read_only and Campaign.has_sun("perks"):
+		var sun := Sun.new(56.0, 118.0)
+		sun.position = Vector2(right + 56.0, 46.0 + 62.0 + 25.0)
+		_marks.add_child(sun)   # ensimmäisenä, joten se jää merkkien taakse
 	var i := 0
 	for mark: Array in MARKS:
 		if _read_only and not mark[0] in ["person", "perks", "info"]:
@@ -126,7 +140,7 @@ func _fill() -> void:
 		var color := Color(mark[2])
 		for look: Array in [["normal", color if here else color.darkened(0.3)], ["hover", color.lightened(0.12)], ["pressed", color]]:
 			button.add_theme_stylebox_override(look[0], Ui.box(look[1], color.darkened(0.45), 2, 8))
-		button.position = Vector2(right, 46.0 + i * 62.0)
+		button.position = Vector2(right, 46.0 + i * 62.0 + (40.0 if mark[0] == "quit" else 0.0))
 		button.size = Vector2(132 if here else 112, 50)
 		_marks.add_child(button)
 		i += 1
@@ -343,8 +357,12 @@ func _last() -> void:
 	left.add_child(Ui.row([Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch.bind(true))]))
 	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
 	left.add_child(Ui.row([_full]))
-	var right := _column(1, "Seikkailu")
-	right.add_child(Ui.row([Ui.button("Tallenna ja lopeta", asked.emit.bind("quit"))]))
+
+
+func _quit() -> void:
+	var left := _column(0, "Lopeta")
+	left.add_child(Ui.label("Päivä %d, %s" % [Campaign.number("day"), _place], 20))
+	left.add_child(Ui.row([Ui.button("Tallenna ja lopeta", asked.emit.bind("quit"))]))
 
 
 func _switch(tune: bool) -> void:
@@ -418,6 +436,51 @@ class Meter extends Control:
 
 
 ## Pieni suljettu kirja ruudun kulmassa. Nauha pilkottaa, kun perkin voi valita.
+## Uuden tason aurinko: 12 pikselisädettä kiertää hitaasti ja sykkii kevyesti.
+class Sun extends Control:
+	const DOT := 5.0
+	const ROUND := 20.0   # sekuntia kierrokselle
+	var _inner: float
+	var _outer: float
+	var _time := 0.0
+	var _wait := 0.0
+
+	func _init(inner: float, outer: float) -> void:
+		_inner = inner
+		_outer = outer
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		_time += delta
+		_wait -= delta
+		if _wait <= 0.0 and is_visible_in_tree():
+			_wait = 0.08
+			queue_redraw()
+
+	func _draw() -> void:
+		var beat := 0.5 + 0.5 * sin(_time * 1.6)
+		var dots := {}
+		for i in 12:
+			var way := Vector2.from_angle(TAU * (i / 12.0 + _time / ROUND))
+			var reach := (_outer if i % 2 == 0 else lerpf(_inner, _outer, 0.72)) + beat * DOT
+			var r := 0.0
+			while r < reach:
+				var part := r / _outer
+				var side := way.orthogonal() * lerpf(1.6, 0.3, part) * DOT
+				for at: Vector2 in [way * r, way * r + side, way * r - side]:
+					var dot := Vector2i((at / DOT).round())
+					dots[dot] = minf(dots.get(dot, 1.0), part)
+				r += DOT * 0.7
+		for x in range(-int(_inner / DOT), int(_inner / DOT) + 1):
+			for y in range(-int(_inner / DOT), int(_inner / DOT) + 1):
+				if Vector2(x, y).length() * DOT <= _inner:
+					dots[Vector2i(x, y)] = 0.0
+		for dot: Vector2i in dots:
+			var color := Color("f6cf5a").lerp(Color("d99a2c"), dots[dot])
+			color.a = lerpf(0.8, 0.45, dots[dot]) + 0.12 * beat
+			draw_rect(Rect2((Vector2(dot) - Vector2(0.5, 0.5)) * DOT, Vector2(DOT, DOT)), color)
+
+
 class Icon extends Control:
 	signal pressed
 	const DOT := 5.0
@@ -425,9 +488,14 @@ class Icon extends Control:
 		set(value):
 			ribbon = value
 			queue_redraw()
+	var sun := Sun.new(44.0, 84.0)
 	var _over := false
 
 	func _init() -> void:
+		sun.show_behind_parent = true
+		sun.position = Vector2(6.5, 7.5) * DOT
+		sun.hide()
+		add_child(sun)
 		custom_minimum_size = Vector2(13, 16) * DOT
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		mouse_entered.connect(func() -> void:

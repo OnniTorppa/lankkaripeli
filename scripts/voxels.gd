@@ -1042,6 +1042,18 @@ static func _hand_dynamite() -> Dictionary:
 	return v
 
 
+## Ansalanka: kaksi keppiä, naru välissä ja dynamiitti toisen juurella.
+static func trap() -> Dictionary:
+	var v := {}
+	for z: int in [-7, 7]:
+		box(v, Vector3i(0, -3, z), Vector3i(1, 8, 1), Color("8a5c34"))
+	box(v, Vector3i(0, 2, -6), Vector3i(1, 1, 13), Color("efe6cf"))
+	for z: int in [4, 6]:
+		box(v, Vector3i(1, -3, z), Vector3i(1, 6, 2), Color("b8321f") if z == 4 else Color("a02a1a"))
+	box(v, Vector3i(1, -1, 4), Vector3i(1, 1, 4), Color("d8c8a0"))
+	return v
+
+
 ## Kolme dynamiittipötköä nipussa.
 static func dynamite() -> Dictionary:
 	var v := {}

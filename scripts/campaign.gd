@@ -200,7 +200,18 @@ static func add_xp(amount: int) -> int:
 		state["xp"] = number("xp") - xp_needed()
 		state["level"] = number("level") + 1
 		state["points"] = number("points") + 1
+		state["sun"] = ["icon", "perks"]   # hehku kirjan kuvakkeessa ja Perkit-merkissä, kunnes ne avataan
 	return gained
+
+
+static func has_sun(where: String) -> bool:
+	return where in state.get("sun", [])
+
+
+static func clear_sun(where: String) -> void:
+	if has_sun(where):
+		state["sun"].erase(where)
+		save()
 
 
 ## Kummankin puun pisteet ovat erikseen.
@@ -497,16 +508,24 @@ static func owned(id: String) -> int:
 	return state["stash"].count(id) + state["arms"].values().count(id)
 
 
-## Uusi ase menee varastoon. Lyömäase tulee suoraan mukaan, jos sen paikalla ei ole edes puukkoja.
+## Saatu ase tyhjälle paikalle, muuten varastoon. Lähitaistelupaikka on täysi, jos on puukkoja.
+static func _take_gun(id: String) -> void:
+	var kind: String = Rules.weapon(id)["class"]
+	for slot: String in [kind] + (["one2"] if kind == "one" and effects().has("dual") else []):
+		if state["arms"][slot] == "" and (kind != "melee" or state["knives"].is_empty()):
+			state["arms"][slot] = id
+			return
+	state["stash"].append(id)
+
+
+## Uusi ase tulee tyhjälle paikalle tai menee varastoon.
 static func buy_weapon(id: String) -> bool:
 	if Rules.base(id) == "knife" and state["knives"].size() >= max_of("knife") or not pay(cost(Rules.weapon(id)["price"])):
 		return false
 	if Rules.base(id) == "knife":
 		state["knives"].append({"tier": Rules.tier(id), "mods": Rules.mods(id)})
 	else:
-		state["stash"].append(id)
-		if Rules.weapon(id)["class"] == "melee" and state["arms"]["melee"] == "" and state["knives"].is_empty():
-			carry(id, "melee")
+		_take_gun(id)
 	save()
 	return true
 
@@ -795,7 +814,14 @@ static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: 
 
 static func goal_text(mission: Dictionary) -> String:
 	var text: String = Rules.section("objectives")[mission["objective"]]["text"]
+	if mission["objective"] == "ambush":
+		return text % traps(int(mission["difficulty"]))
 	return text % mission["boss"] if mission["objective"] in ["boss", "nemesis"] else text
+
+
+## Väijytykseen lainattavat ansalangat.
+static func traps(skulls: int) -> int:
+	return int(Rules.section("objectives")["ambush"]["traps"][clampi(skulls, 1, 5) - 1])
 
 
 ## Säätila ja haaste lasketaan tehtävän siemenluvusta, joten ne koskevat myös vanhoja tallennuksia.
@@ -938,10 +964,10 @@ static func finish(result: Dictionary) -> Dictionary:
 		meet("boss_" + mission["series"])
 	for key: String in result.get("items", {}):
 		state[key] = int(result["items"][key])
+	state["knives"] = result.get("knives", state["knives"])   # ennen saalista: muuten saaliin puukko katoaisi
 	out["loot"] = _keep_loot(result.get("loot", {}))
 	state["fallen"] = []
 	state["healed"] = number("healed") + int(result["healed"])
-	state["knives"] = result.get("knives", state["knives"])
 	_add_tally(result.get("tally", {}))
 	var level := number("level")
 	var difficulty := int(mission["difficulty"])
@@ -1035,7 +1061,7 @@ static func _keep_loot(loot: Dictionary) -> Dictionary:
 		if id == "guns":
 			for gun: String in loot["guns"]:
 				if Rules.base(gun) != "knife":
-					state["stash"].append(gun)
+					_take_gun(gun)
 				elif state["knives"].size() < max_of("knife"):
 					state["knives"].append({"tier": Rules.tier(gun), "mods": Rules.mods(gun)})
 				else:

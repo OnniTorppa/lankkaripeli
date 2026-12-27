@@ -372,15 +372,19 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 			edge.append(Vector3i(rng.randi_range(8, grid.size.x - 9), rng.randi_range(8, grid.size.y - 9), 0))
 		if map["objective"] == "guard":
 			edge.assign(map["rooms"])
+	if group == "ambush":
+		edge = _ambush(map, grid, cost, rng)
+		if edge.is_empty():
+			return false
 	if map.has("train"):
 		edge.assign([map["train"]["start"]])
 	# Pomojen kentillä korkealta näkee kauas, mutta pelaajan huomaa vasta läheltä.
 	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
 	for i in 60:
 		var c := edge[rng.randi_range(0, edge.size() - 1)]
-		if not grid.is_free(c) or not cost.has(c) or not enemies.all(func(e: Array) -> bool:
+		if not grid.is_free(c) or not cost.has(c) or not (group == "ambush" or enemies.all(func(e: Array) -> bool:
 				var away := Combat.distance(c, e[1])
-				return away >= START_DISTANCE and (away > far or not Combat.can_see(grid, e[1], c))):
+				return away >= START_DISTANCE and (away > far or not Combat.can_see(grid, e[1], c)))):
 			continue
 		if group == "message":
 			var ends := edge.filter(func(e: Vector3i) -> bool: return cost.has(e) and Combat.distance(e, c) >= int(Rules.section("missions")["message_distance"]))
@@ -395,6 +399,35 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 		map["start"] = c
 		return true
 	return false
+
+
+## Väijytys: rosvojen kohde (map["ambush"]) kentän keskelle, suojapaikkojen lähelle.
+## Palauttaa pelaajan mahdolliset aloituspaikat, tyhjä = sopivaa kohdetta ei ole.
+static func _ambush(map: Dictionary, grid: Grid, cost: Dictionary, rng: RandomNumberGenerator) -> Array[Vector3i]:
+	var rules := Rules.section("nature")
+	var middle := Vector3i(grid.size.x / 2, grid.size.y / 2, 0)
+	var reach := int(rules["ambush_middle"])
+	var out: Array[Vector3i] = []
+	for i in 40:
+		var goal := middle + Vector3i(rng.randi_range(-reach, reach), rng.randi_range(-reach, reach), 0)
+		if Combat.plan(goal - middle).length() > reach or not grid.is_free(goal) or not cost.has(goal):
+			continue
+		var covers := 0
+		for x in range(-7, 8):
+			for y in range(-7, 8):
+				var c := goal + Vector3i(x, y, 0)
+				if covers < int(rules["ambush_covers"]) and Vector2(x, y).length() >= 3.0 and grid.is_free(c) and cost.has(c) and Combat.cover_for(grid, c, goal) != null and Combat.can_see(grid, c, goal):
+					covers += 1
+		if covers < int(rules["ambush_covers"]):
+			continue
+		var steps := grid.routes_to(goal)
+		for c: Vector3i in steps:
+			if c.z == 0 and steps[c] >= float(rules["ambush_start"][0]) and steps[c] <= float(rules["ambush_start"][1]) and grid.is_free(c):
+				out.append(c)
+		if not out.is_empty():
+			map["ambush"] = goal
+			return out
+	return out
 
 
 # --- Kentän rakentaja ---

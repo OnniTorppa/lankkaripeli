@@ -689,7 +689,7 @@ func _test_notebook(town: Node) -> void:
 	_check(town._icon.ribbon, "nauha pilkottaa, kun perkin voi valita")
 	var keep: Dictionary = Campaign.state.duplicate(true)
 	Campaign.state["known"] = []
-	for id: String in ["person", "arms", "craft", "info", "last"]:
+	for id: String in ["person", "arms", "craft", "info", "last", "quit"]:
 		town._panel.turn_to(id)
 		await _wait(0.2)
 		await _shot("36_kirja_" + id)
@@ -710,6 +710,26 @@ func _test_notebook(town: Node) -> void:
 	tab.call()
 	await _until(func() -> bool: return town._panel is Notebook)
 	_check(town._panel is Notebook and Notebook.page == "info", "kirja aukeaa viimeksi luetulta sivulta")
+	# Kohta 107: Lopeta-merkki avaa sivun, eikä kirja aukea siltä uudelleen
+	town._panel.turn_to("quit")
+	_check(town.is_inside_tree() and town._panel._content.find_children("*", "Button", true, false).any(func(x: Button) -> bool: return x.text == "Tallenna ja lopeta"), "Lopeta-sivulla on nappi")
+	town.close()
+	await _wait(0.1)
+	# Kohta 108: uusi taso syttyy kuvakkeeseen ja Perkit-merkkiin
+	Campaign.state["injuries"] = []
+	_check(not Campaign.has_sun("icon"), "ennen tasoa ei ole aurinkoa")
+	Campaign.add_xp(Campaign.xp_needed() - Campaign.number("xp") + 1)
+	town._refresh()
+	_check(town._icon.sun.visible, "uusi taso: aurinko kirjan takana")
+	await _wait(0.4)
+	await _shot("108_kuvake")
+	town.open("book")
+	_check(Notebook.page == "info" and not town._icon.sun.visible and not Campaign.has_sun("icon") and Campaign.has_sun("perks") and town._panel._marks.get_child(0) is Notebook.Sun, "kirja aukeaa edelliseltä sivulta, aurinko on Perkit-merkin takana")
+	await _wait(0.4)
+	await _shot("108_kirja")
+	town._panel.turn_to("perks")
+	_check(not Campaign.has_sun("perks") and not town._panel._marks.get_child(0) is Notebook.Sun, "Perkit-sivu sammuttaa auringon")
+	town._panel.turn_to("info")
 	town.close()
 	Campaign.state = keep
 	# Taistelussa vain luettavaksi
@@ -838,8 +858,8 @@ func _test_cart(town: Node) -> void:
 	town.open("guns")
 	await _wait(0.4)
 	await _shot("34f_asekarry")
-	var stash: int = s["stash"].size()
-	_check(guns.pay() and s["guns"]["guns"] == ["revolver"] and s["stash"].size() == stash + 2, "hyllystä lähtivät oikeat aseet")
+	var stash: int = Campaign.owned("rifle~1~hit=1")
+	_check(guns.pay() and s["guns"]["guns"] == ["revolver"] and Campaign.owned("rifle~1~hit=1") == stash + 2, "hyllystä lähtivät oikeat aseet")
 	# Hyllyn parannellut puukot lasketaan samaan rajaan
 	s["knives"] = [Campaign.new_knife()]
 	s["guns"]["blades"] = ["knife~1", "knife~2", "knife~1"]
@@ -847,6 +867,17 @@ func _test_cart(town: Node) -> void:
 		guns.add("blades", s["guns"]["blades"][i], i)
 	guns.add("knife", "knife")
 	_check(guns._knives() + 1 == Campaign.max_of("knife") and guns.why_not("knife", "knife") == "Täynnä" and guns.pay() and s["knives"].size() == Campaign.max_of("knife"), "puukkoja mahtuu kärryyn vain rajaan asti: %d" % s["knives"].size())
+	# Kauppa kertoo, jos ase tuli suoraan käyttöön
+	var had_two: String = s["arms"]["two"]
+	s["arms"]["two"] = ""
+	s["guns"]["guns"] = ["rifle"]
+	var cash: int = s["money"]
+	guns.add("guns", "rifle", 0)
+	town._checkout("guns")
+	_check(s["arms"]["two"] == "rifle" and s["money"] == cash - Campaign.cost(Rules.weapon("rifle")["price"]), "ostettu kivääri on heti käytössä")
+	await _wait(0.3)
+	await _shot("104_kaupassa")
+	s["arms"]["two"] = had_two
 	# Vanhentunut kärry ei osta mitään
 	s["knives"] = [Campaign.new_knife()]
 	guns.add("guns", "revolver", 0)
@@ -1838,6 +1869,21 @@ func _test_buying() -> void:
 	_check(Campaign.carry_knives() and s["arms"]["melee"] == "" and s["stash"] == ["machete"] and Campaign.carry("machete", "melee"), "puukot voi ottaa takaisin")
 	_check(Campaign.buy_weapon("rifle") and s["stash"] == ["rifle"], "kivääri menee varastoon")
 	_check(Campaign.carry("rifle", "two") and Campaign.weapons() == ["revolver", "rifle"] and s["stash"] == ["shotgun"], "kivääri vaihtuu haulikon tilalle")
+	# Kohta 104: saatu ase tulee tyhjälle paikalle, täydeltä paikalta varastoon
+	var before_empty: Dictionary = s.duplicate(true)
+	s["arms"] = {"one": "revolver", "one2": "", "two": "", "melee": ""}
+	s["stash"] = []
+	s["knives"] = []
+	s["money"] = 5000
+	_check(Campaign.buy_weapon("bow") and s["arms"]["two"] == "bow" and Campaign.buy_weapon("rifle") and s["stash"] == ["rifle"], "ensimmäinen 2h käteen, toinen varastoon")
+	_check(Campaign.buy_weapon("axe") and s["arms"]["melee"] == "axe" and Campaign.buy_weapon("revolver") and s["arms"]["one2"] == "" and s["stash"] == ["rifle", "revolver"], "kirves tyhjälle paikalle, toinen revolveri ilman perkkiä varastoon")
+	s["arms"]["two"] = ""
+	s["stash"] = []
+	s["perks"] = s["perks"] + Rules.section("perks").keys().filter(func(id: String) -> bool: return Rules.section("perks")[id]["effects"].has("dual"))
+	Campaign._keep_loot({"guns": ["rifle~1~hit=1", "sawnoff"]})
+	_check(s["arms"]["two"] == "rifle~1~hit=1" and s["arms"]["one2"] == "sawnoff" and s["stash"].is_empty(), "löydetyt aseet tulevat käyttöön: %s" % [s["arms"]])
+	s.clear()
+	s.merge(before_empty)
 	_check(Campaign.sell_weapon("shotgun") and Campaign.number("money") == 490 and not Campaign.sell_weapon("rifle"), "haulikosta saa 50 $, mukana olevaa ei voi myydä")
 	_check(Campaign.buy_weapon("knife") and Campaign.buy_weapon("knife") and not Campaign.buy_weapon("knife"), "puukkoja mahtuu 3")
 	_check(Campaign.buy_weapon("revolver") and not Campaign.carry("revolver", "one2"), "toinen revolveri vaatii perkin")
@@ -2133,10 +2179,14 @@ func _test_craft() -> void:
 	Campaign.travel(s["missions"][0])
 	Campaign.finish({"outcome": "flee", "kills": 0, "healed": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "injuries": []})
 	_check(Campaign.can_sleep() and Campaign.rest() and s["money"] == 60, "paon jälkeen saa taas nukkua, huone maksaa 40 $")
+	Campaign.travel(s["missions"][0])
+	Campaign.finish({"outcome": "flee", "kills": 0, "healed": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "injuries": [], "knives": [], "loot": {"guns": ["knife~1~throw=1"]}})
+	_check(s["knives"].size() == 1 and int(s["knives"][0]["tier"]) == 1, "saaliin puukko jää talteen: %s" % [s["knives"]])
 	s.clear()
 	s.merge(nights)
 	s["money"] = 5000
 	s["guns"]["guns"][0] = "rifle~1~hit=1"
+	s["arms"]["two"] = "shotgun"
 	_check(Campaign.buy_from_shelf("guns", 0) and s["guns"]["guns"].size() == 2 and s["stash"] == ["rifle~1~hit=1"] and s["money"] == 4600, "tier I -kivääri maksaa 400 $")
 	_check(not Campaign.can_upgrade(Campaign.gun_at(["stash", 0])), "tierin nosto vaatii perkin")
 	s["perks"] = ["paja", "muutos", "mestari", "ap", "slug", "kototnt", "poltto", "naula", "lanka", "levy", "levy2", "koukku", "taskut", "sitkea", "siteet", "suojassa", "suojaan", "savu", "lootti", "lootti2"]
@@ -3688,7 +3738,7 @@ func _test_nemesis() -> void:
 	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
-	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.state["stash"].count("rifle~2~damage=15~hit=1") == 1 and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
+	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.owned("rifle~2~damage=15~hit=1") == 1 and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
 	_check(not Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"), "tehtävä on poissa kartalta")
 
 	b = await _mission("kill", 2)
@@ -3980,12 +4030,13 @@ func _test_chain() -> void:
 	_check(int(Campaign.known_boss(fresh)["escapes"]) == 1, "karannut kohde muistetaan")
 	b = await _mission("hunt", 3, {"boss": fresh})
 	_check(b._boss.display_name == fresh, "karannut on seuraava kohde")
-	var had: int = Campaign.state["stash"].size()
+	var guns_now := func() -> int: return Campaign.state["stash"].size() + Campaign.state["arms"].values().filter(func(id: String) -> bool: return id != "").size()
+	var had: int = guns_now.call()
 	b._attacker = b.player
 	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
-	_check(b.state == b.State.OVER and Campaign.known_boss(fresh).is_empty() and Campaign.state["stash"].size() >= had + 1, "kaatunut kohde pudottaa aseen")
+	_check(b.state == b.State.OVER and Campaign.known_boss(fresh).is_empty() and guns_now.call() >= had + 1, "kaatunut kohde pudottaa aseen")
 	var hunts := 0
 	for i in 150:
 		Campaign.roll_missions()
@@ -4469,15 +4520,34 @@ func _test_plots() -> void:
 	_check(not b.grid.floors.has(plank) or b.grid.floors[plank].hp < whole, "puukko vaurioittaa lankkua")
 	# Väijytys
 	b = await _open_battle("ranch", "ambush", 53, {"tnt": 0})
-	_check(b.enemies.is_empty() and b.player.tnt == 2 and b.state == b.State.PLAYER, "väijytys alkaa tyhjältä kentältä, ansalankoja 2")
+	var goal: Vector3i = b._map["ambush"]
+	_check(b._waiting.all(func(u: Unit) -> bool: return Combat.distance(u.home, goal) <= 8) and b.grid.routes_to(goal)[b.player.cell] <= 12.0 and Combat.distance(b._entry, b.player.cell) >= 18, "rosvot tulevat kaukaa kentän keskelle")
+	_check(b.enemies.is_empty() and b.player.tnt == 0 and b.player.count("trap") == 2 and b.state == b.State.PLAYER and b._arsenal()[-1] == ["8", "trap"], "väijytys alkaa tyhjältä kentältä, ansalankoja 2")
 	b._rig.focus(Unit.cell_to_world(b._entry), true)
 	b._fog.hide()
 	await _wait(0.4)
 	await _shot("123_vaijytys")
-	b.weapon = "tnt"
+	b._rig.focus(Unit.cell_to_world(b._map["ambush"]), true)
+	b._rig._distance = 26.0
+	await _wait(0.8)
+	await _shot("105_kohde")
+	b._on_command("trap")
+	_check(b.weapon == "trap" and "Viritä ansalanka" in b._aim_info(b.grid.nearest_free(b.player.cell + Vector3i(3, 0, 0)))["hint"], "ansalangan voi valita")
+	await _wait(0.3)
+	await _shot("106_ansalanka")
 	await b.try_attack(b.grid.nearest_free(b.player.cell + Vector3i(3, 0, 0)))
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
-	_check(b.tnt_list.size() == 1 and b.tnt_list[0]["wire"], "TNT viritetään ansalangaksi")
+	_check(b.tnt_list.size() == 1 and b.tnt_list[0]["wire"] and b.tnt_list[0]["kind"] == "tnt" and b.player.count("trap") == 1, "lainalanka viritetään ilman perkkiä")
+	b.player.tnt = 1
+	b.player.actions = 2   # heitot eivät saa päättää vuoroa
+	b._refresh_player_view()
+	b._on_command("tnt")
+	_check(b.weapon == "tnt" and not "ansalanka" in b._aim_info(b.grid.nearest_free(b.player.cell + Vector3i(3, 0, 0)))["hint"], "oma TNT ei ole ansa ilman perkkiä")
+	await b.try_attack(b.grid.nearest_free(b.player.cell + Vector3i(-3, 0, 0)))
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(b.tnt_list.size() == 2 and not b.tnt_list[1]["wire"], "oma TNT lentää viiveellä")
+	b.tnt_list[1]["node"].queue_free()
+	b.tnt_list.remove_at(1)
 	for i in 4:
 		b.end_turn()
 		await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number >= i + 2)
@@ -4509,6 +4579,24 @@ func _test_plots() -> void:
 	_check(not b._challenge_lost, "vuoro 10 käy vielä")
 	b._start_player_turn()
 	_check(b._challenge_lost, "vuoro 11 rikkoo haasteen")
+
+	# Kohta 106: lainalangat palautetaan, omat TNT:t eivät vähene
+	_check([1, 2, 3, 4, 5].map(func(n: int) -> int: return Campaign.traps(n)) == [2, 3, 3, 4, 4], "lankoja pääkallojen mukaan")
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["tnt"] = 2
+	var ambush: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+	ambush.merge({"objective": "ambush", "kind": "ranch", "difficulty": 4, "seed": 78, "challenge": "", "weather": "", "hour": 12, "reward": 100}, true)
+	_check("lainaksi 4 ansalankaa" in Campaign.goal_text(ambush), "tehtävän teksti: %s" % Campaign.goal_text(ambush))
+	Campaign.travel(ambush)
+	Battle.mission = ambush
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	b = current_scene
+	_check(b.player.count("trap") == 4 and b.player.tnt == 2, "neljällä pääkallolla neljä lankaa")
+	b._finish("win")
+	_check(Campaign.number("tnt") == 2 and not Campaign.state.has("trap"), "langat palautetaan")
 
 	# Palkkio ja lainattu TNT seikkailussa
 	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})

@@ -359,7 +359,7 @@ Säännöt:
 - Vihollisella on tier I -ase: 1 pääkallo 0 %, 2 5 %, 3 10 %, 4 15 %, 5 20 %. Kaatuneen aseen voi kerätä.
 - **Vihollisen aseperkit** (käyttäjän päätös 27.12.2026): Mestariase antaa viholliselle tier II -aseen. Asemuutokset antaa tier I -aseen. Parannukset arvotaan normaalisti. Aseen voi kerätä kaatuneelta kuten muutkin. Tämä on ainoa tapa, jolla tavallinen vihollinen saa tier II -aseen (nemesis on eri asia, kohta 42).
 - Asekaupan jokaisen aseen tier arvotaan: 0 70 %, I 25 %, II 5 %. Aarretehtävästä saa aina tier II -aseen.
-- Tier 0 -hinnat: revolveri 100 $, haulikko 150 $, puukko 40 $, machete 60 $, kirves 80 $, hakku 80 $, jousi 100 $, sahattu haulikko 120 $, pistooli 150 $, kivääri 200 $, norsupyssy 300 $. Myydessä saa kolmasosan.
+- Tier 0 -hinnat: revolveri 100 $, haulikko 150 $, puukko 40 $, machete 60 $, kirves 80 $, hakku 80 $, jousi 100 $, sahattu haulikko 120 $, pistooli 150 $, kivääri 200 $, norsupyssy 300 $. Myydessä saa puolet (kohta 110).
 - Poista kaupan Tähtäinkiikari ja Hiottu piippu, koska parannukset tekevät saman.
 
 ### 31. Puukkojen parannukset ja katoaminen
@@ -947,7 +947,7 @@ Käyttäjän päätös 27.12.2026.
 - Kaupungin alareunan laatikkonapit poistuvat. Perkit, aseet, valmistus, hahmo sekä tallennus ja lopetus löytyvät yhdestä muistikirjasta, jota pelaaja kantaa (käyttäjän idea 27.12.2026). Farmi ja hautausmaa ovat paikkoja (kohta 89).
 - Oletuksia:
   - Kirja avautuu Tab-näppäimellä tai klikkaamalla ruudun alakulmassa olevaa pientä kirjaa. Kirjassa ei ole laatikkoa eikä nimeä. Tab ja Esc sulkevat.
-  - Nahkakantinen voxelikirja samalla tyylillä kuin etsintäkuulutuskirja (kohta 80). Sivun reunassa on kirjanmerkit: Hahmo, Perkit, Aseet, Valmistus, Tiedot (kohta 92). Viimeisellä sivulla on tallennus, lopetus ja asetukset. Pienet tekstit tavallista fonttia.
+  - Nahkakantinen voxelikirja samalla tyylillä kuin etsintäkuulutuskirja (kohta 80). Sivun reunassa on kirjanmerkit: Hahmo, Perkit, Aseet, Valmistus, Tiedot (kohta 92). Viimeisellä sivulla ovat asetukset, ja "Tallenna ja lopeta" on oma kirjanmerkkinsä (kohta 107). Pienet tekstit tavallista fonttia.
   - Kirja aukeaa sivulta, jolla viimeksi oltiin. Uusi valittava perkki näkyy kirjan välistä pilkottavana kirjanmerkkinä, ei tekstinä.
   - Kirja toimii kaupungissa ja farmilla. Taistelussa sitä voi vain lukea (hahmo ja perkit) omalla vuorolla ilman hintaa.
   - Kun farmia ja hautausmaata (89) ei vielä ole, niiden linkit ovat kirjan viimeisellä sivulla, jotta mikään ei jää tavoittamattomiin.
@@ -1120,9 +1120,79 @@ Käyttäjän päätös 27.12.2026.
   - 1h/2h on heti nimen perässä. 1h: revolveri, pistooli ja sahattu haulikko. 2h: haulikko, kivääri, norsupyssy ja jousi (`class` "one"/"two"). Lähitaisteluaseissa ei merkintää, koska ne ovat oma aseryhmänsä eivätkä vie kumpaakaan paikkaa.
   - Sama merkintä näkyy muistikirjan Aseet-sivulla, asesepällä ja harjoituksen asevalinnassa.
 
+### 104. Ostettu ase tyhjään paikkaan
+- Kun pelaaja saa aseen ja sen asepaikka on tyhjä, ase tulee heti käyttöön eikä jää varastoon (käyttäjän pyyntö 27.12.2026, esimerkkinä kaupasta ostettu 2h-ase).
+- Oletuksia: koskee paikkoja 1h, toinen 1h (kun perkki sallii kaksi), 2h ja lähitaistelu, sekä ostoa että löydettyä tai pomolta saatua asetta. Jos paikassa on jo ase, uusi menee varastoon kuten ennen. Lähitaistelupaikka lasketaan täydeksi, jos pelaajalla on puukkoja. Kaupan ilmoitus kertoo "Otit käyttöön: Kivääri".
+- Vihje: `campaign.gd`, `buy_weapon` tekee tämän nyt vain lähitaisteluaseille.
+
+### 105. Väijytyksen kohde keskelle kenttää
+- Paikka, johon rosvot menevät, on kentän keskellä, jotta pelaaja ehtii ansoittaa sen ennen heidän saapumistaan (käyttäjän pyyntö 27.12.2026).
+- Oletuksia: enintään 8 ruutua kentän keskipisteestä. Pelaaja aloittaa enintään 12 askeleen päässä kohteesta. Rosvot tulevat yhä kentän reunalta, vähintään 18 ruudun päästä pelaajan alusta, ja heidän reittinsä kulkee kohteeseen. Kohteen ympärillä on vähintään 2 suojapaikkaa pelaajalle.
+- Vihje: `battle.gd`, `_send_away` käyttää nyt kohteena ensimmäisen vihollisen arvottua paikkaa.
+
+### 106. Valmiit ansalangat väijytykseen
+- Väijytyksessä pelaaja saa lainaksi valmiita ansalankoja omana esineenään, ei TNT:tä. Kuka tahansa osaa virittää ne ilman perkkiä (käyttäjän päätös 27.12.2026).
+- Määrä: 1 pääkallo 2, 2-3 pääkalloa 3, 4-5 pääkalloa 4.
+- Esineen nimi on "Ansalanka", ja sillä on oma kuva ja määrä asepalkissa. Se räjähtää heti, kun vihollinen astuu ruutuun tai sen viereen. Vaurio ja alue ovat samat kuin TNT:llä.
+- Omat TNT:t heitetään normaalisti viiveellä myös väijytyksessä. Ansaksi ne saa vain Ansalanka-perkillä, kuten muissakin tehtävissä.
+- Lainatut langat voi virittää myös rosvojen saavuttua. Käyttämättömät palautetaan tehtävän jälkeen, eivätkä omat TNT:t vähene niiden takia.
+- Oletus: eliittikentässä määrä on sama kuin tavallisessa. Tehtävän tekstin luku tulee samasta taulukosta.
+- Vihje: `battle.gd` 3072 pakottaa nyt TNT:n ansaksi odotuksen aikana, ja `rules.json` `ambush.tnt` antaa 2 TNT:tä. Molemmat korvataan.
+
+### 107. Tallenna ja lopeta omana kirjanmerkkinä
+- Muistikirjassa "Tallenna ja lopeta" on oma kirjanmerkkinsä eikä Asetukset-sivulla (käyttäjän päätös 27.12.2026). Korvaa kohdan 90 viimeisen sivun jaon. Asetukset-sivulle jäävät vain asetukset.
+- Oletuksia:
+  - Merkki on alimpana, muista hieman erillään ja punainen. Tekstinä "Lopeta", jotta se mahtuu merkkiin.
+  - Merkki avaa sivun, jossa on nappi "Tallenna ja lopeta" ja tieto päivästä ja kaupungista. Pelkkä merkin klikkaus ei lopeta peliä, jotta vahinkoklikkaus ei haittaa.
+  - Taistelussa merkki ei näy, koska kirja on silloin vain luettava ja taistelusta poistutaan F10:llä.
+  - Kun kirja avataan uudestaan, se ei aukea Lopeta-sivulta vaan edelliseltä muulta sivulta.
+- Vihje: `notebook.gd`, `MARKS` ja rivi 347.
+
+### 108. Aurinkohehku muistikirjaan uudesta tasosta (kokeilu)
+- Kun pelaaja nousee tason, muistikirjan ympärille tulee auringon kaltainen korostus (käyttäjän pyyntö 27.12.2026, kokeilu: käyttäjä arvioi pelissä, jääkö se).
+- Oletuksia:
+  - Näkyy ruudun kulman kirjakuvakkeen takana kaupungissa ja farmilla, kun tehtävästä palataan uudella tasolla. Pysyy, kunnes kirja avataan. Tila tallennetaan, joten korostus säilyy lopetuksen yli.
+  - Kirjan sisällä sama aurinko on Perkit-merkin takana, kunnes Perkit-sivu avataan.
+  - Ulkoasu: lämmin kullankeltainen pikseliaurinko, 12 sädettä, jotka kiertävät hitaasti (noin 20 s kierros) ja sykkivät kevyesti. Ei neonia eikä välkettä. Säteet eivät peitä kuvaketta eivätkä estä klikkausta.
+  - Nykyinen pilkottava kirjanmerkki (kohta 90) jää: se kertoo käyttämättömistä pisteistä, aurinko vain uudesta tasosta.
+  - Ei tekstiä eikä ääntä.
+- **Tappopisteestä tulee oma korostus:** tummanpunainen laskeva aurinko, joka sopii kuolleeseen tappopuuhun (käyttäjä hyväksyi 27.12.2026).
+  - Oletuksia: puolikas aurinko kirjan alareunan takana, säteet vain ylöspäin, hidas syke ilman kiertoa. Pysyy, kunnes kirja avataan, ja kirjan sisällä se on tappopuun välilehden takana, kunnes puu avataan.
+  - Jos uusi taso ja tappopiste tulevat samalla kertaa, molemmat näkyvät: kultainen ylhäällä ja punainen alhaalla.
+- Vihje: `town.gd` 357 (`_icon.ribbon`), `Notebook.Icon`, `campaign.gd` 1016 (`out["levels"]`).
+
+### 109. Ostoskärry omana ikkunana
+- Tavarat menevät erilliseen ostoskärryyn, joka pitää hyväksyä ennen kuin mitään ostetaan, samaan tapaan kuin Steamissa. Tämä suojaa vahinkoklikkauksilta. Kärryssä näkyvät ostosten yhteishinta ja oma raha (käyttäjän pyyntö 27.12.2026). Korvaa kohdan 83 kärrysarakkeen kaupan vieressä, muut 83:n säännöt pysyvät.
+- Oletuksia:
+  - Kaupan ikkunassa on vain tavarat ja yläkulmassa kärryn kuva, tavaroiden määrä ja yhteishinta, esim. "3 tavaraa, 240 $". Klikkaus avaa kärryn.
+  - Kärryssä joka rivillä kuva, nimi, 1h/2h, määrä, tavaran hinta ja miinusnappi. Alla "Yhteensä", "Omat rahat" ja "Jää ostosten jälkeen".
+  - Napit "Hyväksy ostos" ja "Jatka ostoksia". Raksi ja Esc palaavat kauppaan, eivätkä tyhjennä kärryä. "Hyväksy ostos" ei ole samassa kohdassa ruutua kuin nappi, josta kärry avattiin, jotta tuplaklikkaus ei osta.
+  - Kun kaupasta lähtee, kärry tyhjenee kuten ennen.
+- **Asekaupassa on samanlainen kärry** (käyttäjän pyyntö 27.12.2026). Se koskee hyllyn aseita ja puukkoja.
+  - Oletus: myös asesepän puolen työt ja aseiden myynti menevät samaan kärryyn, jotta harvinaista asetta ei voi myydä vahingossa. Rivit: "Osta: Kivääri 200 $", "Nosta tasoa: Revolveri 100 $", "Arvo uudelleen: Vaurio 75 $" ja "Myy: Haulikko +75 $". Myynti näkyy vihreänä ja vähentää yhteishintaa.
+  - Sama ase voi olla kärryssä vain yhdellä rivillä. Kärryssä olevaa myytävää asetta ei poisteta ennen hyväksyntää. Arvonnat tehdään vasta hyväksyttäessä.
+  - Rahojen riittävyys lasketaan koko kärrystä, joten vanhan aseen myynnillä voi maksaa uuden.
+  - Uusi ase menee tyhjään asepaikkaan vasta hyväksyttäessä (kohta 104).
+- Sama kärry on myös tavallisessa kaupassa ja takahuoneessa. Jokaisella kaupalla on oma kärrynsä.
+- Tulkinta: "oma hinta" = pelaajan omat rahat. Myös jokaisen tavaran hinta näkyy.
+
+### 110. Kaupat ostavat pelaajalta
+- Kauppa ja asekauppa ostavat pelaajan tavaroita 50 %:lla normaalista hinnasta. Myydyn tavaran takaisinosto maksaa täyden hinnan (käyttäjän päätös 27.12.2026). Asekaupassa myynti on jo, mutta siitä saa nyt kolmasosan: `melee.sell_part` 0,3333 -> 0,5.
+- Oletuksia:
+  - Kauppa ostaa tavarat, joilla on kaupassa hinta: TNT 20 $, side 12 $, kangas 3 $, ruuti 5 $, rauta 7 $, alkoholi 10 $ ja varusteet (nahkaliivi 90 $, saappaat 110 $). Puolikkaat pyöristetään alas. Takahuone ostaa harvinaiset varusteet.
+  - Itse tehtyjä erikoistavaroita, joilla ei ole hintaa (leikkaussarja, savupommi, polttopullo, naulapommi, luodit, rintalevy), ei voi myydä. Myöskään lainattuja ansalankoja ei voi myydä.
+  - Asekauppa ostaa varastossa olevat aseet ja puukot, tier mukana hinnassa. Vihollisilta poimittuja tier 0 -puukkoja ei voi myydä, kuten ennen.
+  - Normaali hinta = hinta ilman alennuksia. Tinkijä ei muuta myyntihintaa. Takaisinosto on tavallinen osto, joten Tinkijän -20 % koskee sitä.
+  - Myyty ase tai varuste näkyy kaupassa samana yksilönä parannuksineen, kunnes varasto vaihtuu seuraavana vuorokautena. Myydyt tarvikkeet lisätään kaupan varastoon.
+  - Myynti menee samaan ostoskärryyn (kohta 109): rivi "Myy" vihreänä, ja summa vähentää yhteishintaa.
+- Tarkistettu laskemalla: osto ja myynti samalla tavaralla tuottaa aina tappiota (Tinkijälläkin osto 80 %, myynti 50 %). Aseen tason nosto ja myynti samoin. Kotitekoinen TNT: osat vähintään 21 $, myynti 20 $.
+- Pieni poikkeus: Taitavat kädet -perkillä side syntyy yhdestä kankaasta (6 $, Tinkijällä 5 $) ja myydään 12 dollarilla. Varasto rajaa voiton noin 24 dollariin, Tinkijällä ja Kanta-asiakkaalla noin 56 dollariin vuorokaudessa. Sallitaan, koska se vaatii monta perkkiä.
+
 ## Harkinnassa
 
-Ei avoimia ideoita.
+### Varmistus kertaostoksille (kohta 109)
+Lääkäri, saluunan huone, farmin huoneet ja toverin palkkaus tapahtuvat yhdellä klikkauksella ilman kärryä.
+Ehdotus: nappi vaatii kaksi klikkausta. Ensimmäinen muuttaa tekstiksi "Varmista 150 $", toinen ostaa. Nappi palautuu, kun hiiri siirtyy pois tai 3 sekuntia kuluu. Toinen klikkaus hyväksytään aikaisintaan 0,4 sekunnin päästä, jotta tuplaklikkaus ei osta. Saluunan huone jätetään ilman varmistusta, koska virhe maksaa vain 40 $.
 
 ### Taustatietoa: botin voittoprosentit ennen kohtaa 39
 Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonompi, käyttää vain tier 0 -revolveria ja -haulikkoa, ja pelejä on vähän (3-18 kohtaa kohti). Luvut ovat suuntaa antavia.
