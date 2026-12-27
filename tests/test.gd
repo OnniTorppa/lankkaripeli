@@ -142,6 +142,13 @@ func _test_grid() -> void:
 	g.floors[Vector3i(6, 6, 1)] = Prop.new("=", Vector3i(6, 6, 1))
 	g.units[Vector3i(6, 6, 1)] = true
 	_check(g.nearest_free(Vector3i(6, 6, 1)) == Vector3i(6, 6, 0), "täydestä kerroksesta siirrytään alempaan")
+	# Vika 26: pudonnut ei nouse takaisin ylös, vaikka katto olisi lähempänä kuin maa
+	for x in g.size.x:
+		for y in g.size.y:
+			g.units[Vector3i(x, y, 0)] = true
+	g.units.erase(Vector3i(0, 0, 0))
+	g.units.erase(Vector3i(6, 6, 1))
+	_check(g.nearest_free(Vector3i(6, 6, 0)) == Vector3i(0, 0, 0), "pudonnut ei nouse ylempään kerrokseen")
 
 
 ## 5x5 talo, jossa on katto, parveke tolpilla ja tikkaat.
@@ -269,6 +276,25 @@ func _test_maps(first_seed: int) -> void:
 				or (i >= goals.size() and not spawns.any(func(s: Array) -> bool: return Maps.ENEMIES.get(s[0], "").begins_with("boss_"))):
 			bad += 1
 			print("%s %s: ei kelpaa, yrityksiä %s" % [kind, goal, map.get("attempts", "?")])
+	# Vika 27: jokaiselle katolle, jonka vieressä on tikkaat, pääsee maasta (yksittäistä lattianpalaa ei lasketa)
+	for at: Array in [[52613, "nemesis", [1]], [first_seed + 200, "kill", [3, 5]], [first_seed + 201, "loot", [3, 5]]]:
+		for skulls: int in at[2]:
+			var ranch := Maps.create("ranch", at[0], {"difficulty": skulls, "objective": at[1], "biome": "aavikko"})
+			var yard := Grid.new()
+			var people := Maps.fill(ranch, yard)
+			var ways := yard.routes_to(ranch["start"])
+			for level in ranch["layers"].size():
+				for y in yard.size.y:
+					for x in yard.size.x:
+						if ranch["layers"][level][y][x] == "H":
+							for d in Combat.ORTHOGONAL:
+								var roof := Vector3i(x, y, level) + d - Grid.BELOW
+								if yard.floors.has(roof) and not yard.props.has(roof) and not ways.has(roof) and Maps._roof(yard, roof).size() > 4:
+									bad += 1
+									print("tila %d: katolle %s ei pääse" % [at[0], roof])
+			if not people.all(func(who: Array) -> bool: return ways.has(who[1])):
+				bad += 1
+				print("tila %d: joku on paikassa, johon ei pääse" % at[0])
 	# Tällä siemenellä aita kulki ennen vangin ruudun yli.
 	var fenced := Maps.create("bandit_camp", 305004, {"difficulty": 1, "objective": "rescue"})
 	var fenced_grid := Grid.new()
@@ -2066,7 +2092,7 @@ func _test_graves() -> void:
 	await _shot("65_harjoitus")
 	# Kuolema ilman ironmania: valinta latauksen ja hautaamisen välillä
 	Campaign.start(false, {"last": "Virtanen", "woman": true})
-	Campaign.travel(Campaign.state["missions"][0])
+	Campaign.travel(Campaign.state["missions"][0].merged({"objective": "kill", "kind": "ranch"}, true))   # joissain tehtävissä viholliset saapuvat vasta myöhemmin
 	Battle.mission = Campaign.state["mission"]
 	change_scene_to_file("res://battle.tscn")
 	await _wait(1.5)

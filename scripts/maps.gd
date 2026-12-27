@@ -187,15 +187,24 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 					spawns.append([here, c])
 				elif not here in [",", "=", "H", "-"]:
 					grid.props[c] = Prop.new(here, c, map["signs"].get(c, "") if here in ["W", "g"] else "", _links(layers[level], x, y), tone)
+	var unsure := {}   # tikkaat kahden rakennuksen välissä: alapää -> mahdolliset yläpäät
 	for level in layers.size():
 		for y in grid.size.y:
 			for x in grid.size.x:
 				if layers[level][y][x] == "H":
-					for d in Combat.ORTHOGONAL:
-						var top := Vector3i(x, y, level) + d - Grid.BELOW
-						if grid.floors.has(top) and not grid.props.has(top):
-							grid.ladders[Vector3i(x, y, level)] = top
-							break
+					var foot := Vector3i(x, y, level)
+					var tops := Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return foot + d - Grid.BELOW).filter(func(top: Vector3i) -> bool: return grid.floors.has(top) and not grid.props.has(top))
+					if not tops.is_empty():
+						grid.ladders[foot] = tops[0]
+						if tops.size() > 1:
+							unsure[foot] = tops
+	# Kahden katon välistä noustaan sille, jolle ei pääse muilla tikkailla.
+	for foot: Vector3i in unsure:
+		for top: Vector3i in unsure[foot]:
+			var roof := _roof(grid, top)
+			if not grid.ladders.keys().any(func(other: Vector3i) -> bool: return other != foot and (roof.has(grid.ladders[other]) or roof.has(other))):
+				grid.ladders[foot] = top
+				break
 	for fire: Vector2i in map["fires"]:
 		grid.blocked[Vector3i(fire.x, fire.y, 0)] = "Nuotio"
 	for herd: Dictionary in map.get("herds", []):
@@ -204,6 +213,19 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 	if map.has("target") and map.get("objective", "") != "message":
 		grid.blocked[map["target"]] = Rules.section("objectives")[map["objective"]]["label"]
 	return spawns
+
+
+## Saman kerroksen lattiat, joille pääsee ruudusta kävellen.
+static func _roof(grid: Grid, from: Vector3i) -> Dictionary:
+	var out := {from: true}
+	var edge: Array[Vector3i] = [from]
+	while not edge.is_empty():
+		var c: Vector3i = edge.pop_back()
+		for d in Combat.ORTHOGONAL:
+			if grid.floors.has(c + d) and not grid.props.has(c + d) and not out.has(c + d):
+				out[c + d] = true
+				edge.append(c + d)
+	return out
 
 
 ## Mallit kentälle. Palauttaa tikkaat: alapää -> malli.
@@ -268,7 +290,9 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 		if beside.is_empty():
 			return false
 		goals.append(beside[0])
-	var cost := grid.routes_to(goals[0])
+	# Haku alkaa maasta: katolta pääsisi alas hyppäämällä, vaikka ylös ei olisi reittiä.
+	var ground := goals.filter(func(g: Vector3i) -> bool: return g.z == 0)
+	var cost := grid.routes_to(goals[0] if ground.is_empty() else ground[0])
 	if not goals.all(func(g: Vector3i) -> bool: return cost.has(g)):
 		return false
 	var edge: Array[Vector3i] = []
@@ -300,6 +324,10 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 			if ends.is_empty():
 				continue
 			map["target"] = ends[rng.randi_range(0, ends.size() - 1)]
+		if ground.is_empty():
+			var climb := grid.routes_to(c)
+			if not goals.all(func(g: Vector3i) -> bool: return climb.has(g)):
+				return false
 		map["layers"][0][c.y][c.x] = "P"
 		map["start"] = c
 		return true
