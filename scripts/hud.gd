@@ -17,15 +17,17 @@ const HELP: Array = [
 		["6", "side"], ["7", "leikkaussarja"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
 	[["Perkit", [["O", "Overwatch"], ["X", "Maihinmeno"], ["P", "Parry päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"]]],
-		["Peli", [["F1", "tämä ohje"], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
+		["Peli", [["F1", "tämä ohje"], ["Tab", "muistikirja", true], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
 ]
 
 const LOG_LINES := 7
 const INK := Color("20140c")
+const Sundial := preload("res://scripts/sundial.gd")
 const PAPER := Color("ffeccc")
 const GOLD := Color("ffc861")
 
 var _turn := Label.new()
+var dial := Sundial.new()
 var _status := Status.new()
 var _hint := Label.new()
 var _log := Label.new()
@@ -51,9 +53,17 @@ func _ready() -> void:
 
 	var help := Label.new()
 	help.text = "Vasen hiiri: liiku / ammu   Esc: peru\nF1: kaikki näppäimet"
-	_add_label(root, _turn, 34, Control.PRESET_CENTER_TOP)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dial.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(dial)
+	_add_label(top, _turn, 34, Control.PRESET_CENTER_TOP)
+	root.add_child(top)
+	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 8)
+	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_add_label(root, _goal, 20, Control.PRESET_CENTER_TOP)
-	_goal.offset_top += 46
+	_goal.offset_top += 60
 	root.add_child(_arrow)
 	_add_label(root, help, 17, Control.PRESET_TOP_LEFT)
 	_add_label(root, _log, 17, Control.PRESET_TOP_RIGHT)
@@ -160,7 +170,7 @@ func show_goal(text: String, angle: Variant = null) -> void:
 	_arrow.visible = angle != null
 	if angle != null:
 		_arrow.rotation = angle
-	_arrow.position = Vector2(_root.size.x / 2.0, 92 + 27 * text.split("\n").size())
+	_arrow.position = Vector2(_root.size.x / 2.0, 106 + 27 * text.split("\n").size())
 
 
 ## Taistelun loppu. buttons: [[teksti, toiminto], ...]
@@ -200,6 +210,10 @@ func close_choice() -> bool:
 
 func help_open() -> bool:
 	return _help != null
+
+
+func add_window(window: Control) -> void:
+	_root.add_child(window)
 
 
 ## F1: kaikki näppäimet yhdellä ruudulla. Uusi painallus, Esc tai klikkaus piilottaa.

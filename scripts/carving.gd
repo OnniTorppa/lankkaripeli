@@ -258,7 +258,7 @@ func _side(points: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: 
 
 
 ## Kuva käyttöliittymään: wide pikseliä leveä, korkeus ruudukon mukaan.
-static func picture(meshes: Array, grid: Vector2i, wide: float) -> TextureRect:
+static func picture(meshes: Array, grid: Vector2i, wide: float, eye := EYE) -> TextureRect:
 	var out := TextureRect.new()
 	out.custom_minimum_size = Vector2(wide, roundf(wide * (grid.y + 6) / (grid.x + 6)))
 	out.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -281,15 +281,15 @@ static func picture(meshes: Array, grid: Vector2i, wide: float) -> TextureRect:
 	camera.far = 200.0
 	var middle := Vector3(grid.x / 2.0, grid.y / 2.0, 0)
 	view.add_child(camera)
-	camera.look_at_from_position(middle + EYE * 3.0, middle)
+	camera.look_at_from_position(middle + eye * 3.0, middle)
 	out.add_child(view)
 	out.ready.connect(func() -> void: out.texture = view.get_texture())
 	return out
 
 
 ## Mihin kohtaan kuvaa korkokuvan piste osuu.
-static func spot(at: Vector3, grid: Vector2i, wide: float) -> Vector2:
-	var basis := Basis.looking_at(-EYE)
+static func spot(at: Vector3, grid: Vector2i, wide: float, eye := EYE) -> Vector2:
+	var basis := Basis.looking_at(-eye)
 	var p := at - Vector3(grid.x / 2.0, grid.y / 2.0, 0)
 	var scale := wide / (grid.x + 6)
 	return Vector2(wide / 2.0 + p.dot(basis.x) * scale, roundf(wide * (grid.y + 6) / (grid.x + 6)) / 2.0 - p.dot(basis.y) * scale)

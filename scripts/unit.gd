@@ -65,6 +65,7 @@ var home: Vector3i
 var data: Dictionary
 var idle_turns := 0       # vihollisen peräkkäiset vuorot ilman laukausta
 var retreat_shown := false
+var bolting := false      # pakenee lopullisesti valkoinen liina kädessä eikä enää hyökkää
 var perks: Array = []          # perkkien tunnukset, näytetään tiedoissa
 var kits := 0                  # leikkaussarjat
 var healed := 0                # taistelussa parannetut vammat
@@ -227,6 +228,20 @@ func _add_gun(kind: String, voxels: Dictionary) -> Node3D:
 	_model.add_child(node)
 	_pieces.append([node, voxels, offset])
 	return node
+
+
+## Valkoinen liina kepin päässä.
+func wave_cloth() -> void:
+	bolting = true
+	var cloth := {}
+	for y in 17:
+		cloth[Vector3i(0, y, 0)] = Color("6e4a2a")
+	for x in range(1, 10):
+		for y in range(9 - int(x > 7), 17 - int(x > 5)):
+			var color := Color("f4f0e6") if (x + y) % 5 > 0 else Color("d8d2c4")
+			cloth[Vector3i(x, y, 0)] = color       # kaksi laskosta: liina näkyy joka suunnasta
+			cloth[Vector3i(0, y, x)] = color
+	_add_piece(cloth, Vector3.ZERO).position = Vector3(0.36, 0.8, -0.1)
 
 
 func show_knife() -> void:

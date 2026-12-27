@@ -47,7 +47,7 @@ static func candidates() -> Array:
 static func price(pal: Dictionary) -> int:
 	var rules := Rules.section("social")
 	var full: int = int(rules["pal_price"]) + int(rules["pal_perk_price"]) * pal["perks"].size()
-	return Campaign.cost(full * (float(rules["sheriff"]) if Campaign.effects().has("sheriff") else 1.0))
+	return Campaign.cost(full * float(Campaign.reputation()["pals"]) * (float(rules["sheriff"]) if Campaign.effects().has("sheriff") else 1.0))
 
 
 static func hire(index: int) -> bool:
@@ -112,7 +112,7 @@ static func train(index: int, perks: Array) -> bool:
 
 ## Lääkäri parantaa toverin HP:t. Päivä ei vaihdu.
 static func treat_price() -> int:
-	return Campaign.cost(int(Rules.section("campaign")["pal_doctor"]))
+	return Campaign.cost(int(Rules.section("campaign")["pal_doctor"]) * float(Campaign.reputation()["doctor"]))
 
 
 static func treat(index: int) -> bool:

@@ -17,6 +17,7 @@ const TileOverlay := preload("res://scripts/tile_overlay.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const Notebook := preload("res://scripts/notebook.gd")
 const Shades := preload("res://scripts/shades.gd")
 const ThrowArc := preload("res://scripts/throw_arc.gd")
 const Foes := preload("res://scripts/foes.gd")
@@ -207,6 +208,7 @@ var _lost_pals: Array = []
 var _ransom := 0                 # antautuneista saadut rahat
 var _shades := Shades.new()
 var _kills := 0          # pelaajan omat
+var _reputation := 0     # tekojen vaikutus maineeseen
 var _betrayed := 0       # pelaajan itse tappamat farmarit ja apulaissheriffit
 var _culprit: Unit       # kenen teosta tämä vaurio lopulta johtuu, myös romahduksessa ja putoamisessa
 var _cut_by := {}        # kuka aiheutti verenvuodon tai myrkytyksen
@@ -285,6 +287,7 @@ func _ready() -> void:
 	_plan_patrols()
 	add_child(_scenery)
 	_scenery.setup(grid.size, hour, map)
+	_hud.dial.hour = hour
 	_rainfall = _scenery.set_weather(sky)
 	_set_sight()
 	_add_herds()
@@ -326,10 +329,12 @@ func _ready() -> void:
 			enemy.face(enemy.cell + Grid.DIRS[rng.randi_range(0, 7)] if enemy.route.is_empty() else enemy.route[1])
 	if not _weather.is_empty():
 		_hud.add_log("%s: %s" % [_weather["name"], _weather["text"]])
-	if _night:
-		_hud.add_log("Yö: näet %d ruutua, lyhtyjen valossa kauemmas" % EnemyAI.view)
 	if not mission.is_empty() or _group() in ["fetch", "destroy", "rescue", "capture", "message"]:
 		_exit_overlay.show_tiles(_exit_tiles())
+	if not mission.is_empty():
+		for one: Array in [["yo", _night], ["saa_" + sky, sky != ""], ["eliitti", _elite], ["juna", _train != null], ["vartijat", _is_quiet() and not enemies.is_empty()]]:
+			if one[1]:
+				Campaign.meet(one[0])
 	_sounds.loop("train" if _train != null else "wind", 0.0 if _weather.is_empty() else 8.0)
 	if _train != null:
 		_hud.add_log("Juna liikkuu")
@@ -502,6 +507,7 @@ func _begin_duel(a: Unit, b: Unit, until: int) -> void:
 
 ## Vihollinen antautuu: lasketaan tapoksi, tuo rahaa ja jättää tavaransa.
 func _surrender(foe: Unit) -> void:
+	_judge(foe, "spare")
 	_ransom += int(Rules.section("social")["hands_money"])
 	_effects.text(foe.position, "Antautuu! +%d $" % int(Rules.section("social")["hands_money"]), Color("ffc861"))
 	_hud.add_log("%s antautui" % foe.display_name)
@@ -523,6 +529,63 @@ func _surrender(foe: Unit) -> void:
 	enemies.erase(foe)
 	grid.units.erase(foe.cell)
 	foe.hide()
+
+
+## Teko muuttaa mainetta tehtävän jälkeen.
+func _judge(unit: Unit, deed: String) -> void:
+	var change := int(Rules.section("reputation")[deed])
+	_reputation += change
+	if not mission.is_empty():
+		_effects.text(unit.position + Vector3(0, 1.3, 0), "Reputaatio %+d" % change, Color("8fe070") if change > 0 else Color("ff5040"))
+
+
+## Liittolaiset, jotka selvisivät tehtävästä hengissä.
+func _saved_allies() -> int:
+	var rules := Rules.section("reputation")
+	var saved := friends.filter(func(f: Unit) -> bool: return f.hp > 0 and not f.captive and not f.data.get("thing", false)).size() + _returning.size()
+	return mini(saved * int(rules["ally_saved"]), int(rules["ally_saved_max"]))
+
+
+## Kun vihollinen perääntyy ensimmäisen kerran, hän voi päättää paeta lopullisesti.
+func _may_bolt(unit: Unit) -> bool:
+	if unit.side != 1 or unit in [_boss, _named, _wanted] or unit.data.get("boss", false) or unit.data.get("thing", false) or unit.unit_id in ["nemesis", "named"] or _group() == "prologue":
+		return false
+	var odds := float((Campaign.reputation() if not mission.is_empty() else Rules.section("reputation")["levels"][2])["flee"])
+	return rng.randf() < odds
+
+
+## Valkoinen liina kädessä kentän reunalle. Saarrettu tai pelaajan lähellä heikkona oleva antautuu, junassa aina.
+func _bolt(unit: Unit) -> void:
+	var rules := Rules.section("reputation")
+	var on_edge := func(c: Vector3i) -> bool: return c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1)
+	var weak := unit.hp < unit.max_hp * float(Rules.section("social")["hands_hp"]) and Combat.distance(unit.cell, player.cell) <= int(rules["surrender_range"])
+	var path: Array[Vector3i] = []
+	if _train == null and not weak and not on_edge.call(unit.cell):
+		_stand_up(unit)
+		var edge := _nearest_edge(unit.cell)
+		if edge != NO_CELL:
+			path = _path_towards(unit, edge, unit.move_range * unit.actions)
+	if weak or _train != null or (path.is_empty() and unit.actions > 0 and not on_edge.call(unit.cell)):
+		_surrender(unit)
+		await _beat(unit, 0.6)
+		_check_over()
+		return
+	if not path.is_empty():
+		await _move_unit(unit, path, unit.actions)
+	if state == State.OVER or unit.hp <= 0 or not on_edge.call(unit.cell):
+		return
+	_judge(unit, "spare")
+	_hud.add_log("%s pakeni" % unit.display_name)
+	if unit == _code_holder and not _looted and not _has_code:
+		_has_code = true
+		_hud.add_log("Hän pudotti kassakaapin koodin: sait sen")
+	for other: Unit in friends + [player]:
+		if other.aiming == unit:
+			_stop_aiming(other)
+	enemies.erase(unit)
+	grid.units.erase(unit.cell)
+	unit.hide()
+	_check_over()
 
 
 static func _wear_plate(unit: Unit) -> void:
@@ -692,16 +755,17 @@ func _start_player_turn() -> void:
 
 
 func _show_player_turn() -> void:
-	var minutes := roundi(fposmod(hour, 24.0) * 60.0) % 1440
-	_hud.show_turn("Vuoro %d: sinä   klo %d:%02d%s" % [turn_number, minutes / 60, minutes % 60, ", yö" if _night else ""], PLAYER_COLOR)
+	_hud.show_turn("Vuoro %d: sinä" % turn_number, PLAYER_COLOR)
 
 
 func _set_hour(value: float) -> void:
 	hour = value
+	_hud.dial.hour = hour
 	_scenery.go_to(hour)
 	if Campaign.is_night(hour) != _night:
 		_set_sight()
-		_hud.add_log("Tuli yö: näet %d ruutua, lyhtyjen valossa kauemmas" % EnemyAI.view if _night else "Aamu valkenee")
+		if _night and not mission.is_empty():
+			Campaign.meet("yo")
 
 
 func _enter_player_state() -> void:
@@ -1082,6 +1146,18 @@ func _run_unit(unit: Unit) -> void:
 	if unit.unit_id in ["nemesis", "named"] and unit.hp < unit.max_hp * float(Rules.section("nemesis")["escape_hp"]):
 		if await _slip_away(unit):
 			return
+	if not unit.bolting and not unit.retreat_shown and unit.side == 1 and EnemyAI.is_retreating(unit) and _may_bolt(unit):
+		unit.retreat_shown = true
+		unit.wave_cloth()
+		if unit.aiming != null:
+			_stop_aiming(unit)
+		if not mission.is_empty():
+			Campaign.meet("liina")
+		_say(unit, "luovuttaa ja pakenee", "Pakenee!", Color("ffffff"))
+		await _beat(unit, 0.6)
+	if unit.bolting:
+		await _bolt(unit)
+		return
 	var target := _pick_target(unit)
 	if target == null:
 		return
@@ -1487,7 +1563,7 @@ func _finish(outcome: String) -> void:
 		var items := player.items.duplicate()
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()}
 		var gained := Campaign.finish(result)
 		if outcome == "death" and not ironman and not _death.get("slayer", {}).is_empty():
@@ -2388,7 +2464,7 @@ func _pick_runner() -> void:
 	var routes := grid.routes_to(_rope)
 	_runner = null
 	for enemy in enemies:
-		if enemy.alert and not enemy.data.get("boss", false) and routes.has(enemy.cell) and (_runner == null or routes[enemy.cell] < routes[_runner.cell]):
+		if enemy.alert and not enemy.bolting and not enemy.data.get("boss", false) and routes.has(enemy.cell) and (_runner == null or routes[enemy.cell] < routes[_runner.cell]):
 			_runner = enemy
 	if _runner != null:
 		_say(_runner, "juoksee soittamaan hälytyskelloa!", "Kellolle!", Color("ffd040"))
@@ -2686,6 +2762,8 @@ func _under_rock(unit: Unit) -> bool:
 
 func _enter_tunnel() -> void:
 	_tunnel = _tunnel_at(turn_number)
+	if not mission.is_empty():
+		Campaign.meet("tunneli")
 	grid.capped = true
 	for unit: Unit in grid.units.values():
 		if unit != player and unit.cell.z > 0 and not unit.prone and (unit.side == 0 or rng.randf() < float(Rules.section("train")["duck"])):
@@ -2695,6 +2773,7 @@ func _enter_tunnel() -> void:
 	_sounds.play("rumble", player.position, 7.0)
 	_sounds.loop("train", -5.0, 0.7)
 	_train.tunnel(true)
+	_hud.dial.dark = true
 	_scenery.go_dark(true)
 	if _rainfall != null:
 		_rainfall.hide()
@@ -2713,6 +2792,7 @@ func _leave_tunnel() -> void:
 	_tunnel = 0
 	grid.capped = false
 	_train.tunnel(false)
+	_hud.dial.dark = false
 	_scenery.go_dark(false)
 	_sounds.loop("train", 0.0 if _weather.is_empty() else 8.0)
 	if _rainfall != null:
@@ -3334,6 +3414,8 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 
 ## Overwatch: laukaus alueella liikkuvaan, jokaista kerran kierroksessa. Palauttaa true, jos osuma pysäytti kohteen.
 func _watch_fire(target: Unit) -> bool:
+	if target.bolting:
+		return false   # pakenevan voi ampua vain itse valitsemalla
 	for watcher in _foes(target).duplicate():
 		if not watcher.watch.is_empty() and await _watch_shot(watcher, target):
 			return true
@@ -3876,6 +3958,11 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 			_stop_aiming(other)
 	if unit.unit_id in Rules.section("missions")["innocent"] and _culprit == player:
 		_betray(unit)
+	if _culprit == player and unit != player:
+		if unit.side == 0 and not unit.data.get("thing", false):
+			_judge(unit, "ally_kill")
+		elif unit.bolting:
+			_judge(unit, "flee_kill")
 	if unit.side == 1:
 		if unit in [_boss, _named]:
 			_bounty_ours = _attacker == null or not is_instance_valid(_attacker) or _attacker.side != 1
@@ -4617,6 +4704,15 @@ func _update_goal() -> void:
 	_hud.show_goal("%s, %d ruutua%s" % [text, Combat.distance(player.cell, target), quiet], atan2(d.z, d.x))
 
 
+## Muistikirjan lukeminen omalla vuorolla. Ei maksa mitään.
+func _open_book() -> void:
+	if state != State.PLAYER or mission.is_empty() or not Campaign.active:
+		return
+	var book := Notebook.new(true)
+	book.closed.connect(book.queue_free)
+	_hud.add_window(book)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		_mouse = event.position
@@ -4668,6 +4764,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H: _on_command("alt")
 			KEY_R: _on_command("reload")
 			KEY_ESCAPE: _on_command("cancel")
+			KEY_TAB: _open_book()
 			KEY_SPACE: _on_command("end")
 			KEY_F:
 				_roofs = (_roofs + 1) % 3

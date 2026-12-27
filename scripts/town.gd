@@ -25,8 +25,10 @@ const Board := preload("res://scripts/board.gd")
 const Poster := preload("res://scripts/poster.gd")
 const Cart := preload("res://scripts/cart.gd")
 const Stroll := preload("res://scripts/stroll.gd")
+const Notebook := preload("res://scripts/notebook.gd")
+const Sundial := preload("res://scripts/sundial.gd")
 
-const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
+const TREES := Notebook.TREES
 const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Etsintäkuulutukset"}
 
 var _grid := Grid.new()
@@ -51,8 +53,7 @@ var _sounds: Sounds
 var _carts: Dictionary = {}      # kaupan tunnus -> kärry, tyhjenee kun ikkuna suljetaan
 var _going := ""             # paikka, johon kävellään klikkauksesta
 var _draft: Array = []      # koulutettavan toverin uudet perkit
-var _tree := "survival"
-var _shown := {"survival": "sitkea", "craft": "paja", "social": "maine", "kill": "taito"}
+var _icon := Notebook.Icon.new()
 
 
 ## Kaupungin kuva valikon taustaksi. Palauttaa solmun, jota kääntämällä kamera kiertää.
@@ -94,7 +95,8 @@ func _ready() -> void:
 	Battle.mission = {}
 	_map = Maps.home_town()
 	var start: Vector3i = Maps.fill(_map, _grid)[0][1]
-	_build(self, _map, _grid, 10.0 + Campaign.number("day") * 3 % 9)
+	var hour := 10.0 + Campaign.number("day") * 3 % 9
+	_build(self, _map, _grid, hour)
 	_dress(start)
 	add_child(_stroll)
 	_stroll.arrived.connect(_arrive)
@@ -124,17 +126,17 @@ func _ready() -> void:
 	Campaign.state["town_seen"] = true
 	_status.position = Vector2(24, 20)
 	_root.add_child(_status)
+	var dial := Sundial.new()
+	dial.hour = hour
+	_root.add_child(dial)
+	dial.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 8)
 	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 140)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(_message)
 	_news()
-	var bar := Ui.row([
-		Ui.button("Perkit", open.bind("perks")), Ui.button("Aseet", open.bind("arms")), Ui.button("Valmistus", open.bind("craft")), Ui.button("Hahmo", open.bind("person")), Ui.button("Farmi", open.bind("farm")),
-		Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")),
-		Ui.button("Tallenna ja lopeta", to_menu)])
-	_root.add_child(bar)
-	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
-	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_root.add_child(_icon)
+	_icon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
+	_icon.pressed.connect(open.bind("book"))
 	var deeds: Dictionary = Campaign.state.get("deeds", {})
 	if deeds.has("friend"):
 		var friend := Unit.new()
@@ -184,7 +186,7 @@ func _wardrobe() -> void:
 func _process(delta: float) -> void:
 	if not is_inside_tree():
 		return   # näkymä vaihtui juuri tässä ruudussa
-	_intro = maxf(0.0, _intro - delta)
+	_intro = maxf(0.0, _intro - minf(delta, 0.05))   # latauksen pitkä ruutu ei syö nimiä
 	_stroll.frozen = _panel != null
 	_near = "" if _panel != null or _going != "" else _door_near()
 	_prompt.text = "" if _near == "" else "%s   F: avaa" % PLACES[_near]
@@ -243,6 +245,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			go_to(id)
 		else:
 			_walk_to_point(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
+		open("book")
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F and _near != "":
 		_face_door(_near)
 		open(_near)
@@ -297,10 +301,10 @@ func _refresh() -> void:
 		if _board != null:
 			_board.queue_free()
 		_board = Board.add_to(self, _sheets)
-	_status.text = "Pölylaakso, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d%s" % [
+	_status.text = "Pölylaakso, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d" % [
 		Campaign.number("day"), "   Ironman" if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
-		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages"),
-		"\nUusi perkki valittavana!" if Campaign.number("points") + Campaign.number("kill_points") > 0 else ""]
+		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages")]
+	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0
 	for pal: Dictionary in s["pals"]:
 		_status.text += "\n%s: HP %d / %d" % [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)]
 
@@ -374,13 +378,30 @@ func open(id: String) -> void:
 		"black": _black_market()
 		"store": _store()
 		"doctor": _doctor()
-		"perks": _perks()
-		"arms": _arms()
+		"book", "perks", "arms", "craft", "person": _book("" if id == "book" else id)
 		"guns": _gun_shelf()
 		"smith": _smith()
-		"craft": _craft()
-		"person": _person()
 		"farm": _farm()
+
+
+func _from_book(what: String) -> void:
+	match what:
+		"wardrobe": _wardrobe()
+		"farm": open("farm")
+		"graveyard": get_tree().change_scene_to_file("res://graveyard.tscn")
+		"quit": to_menu()
+
+
+func _book(at: String) -> void:
+	var book := Notebook.new(false, at)
+	book.sounds = _sounds
+	book.closed.connect(close)
+	book.acted.connect(func(said: String) -> void:
+		_news(said)
+		_refresh())
+	book.asked.connect(_from_book)
+	_root.add_child(book)
+	_panel = book
 
 
 func _begin(title: String, width: float) -> VBoxContainer:
@@ -651,105 +672,8 @@ func _doctor() -> void:
 	box.add_child(Ui.button("Takaisin", close))
 
 
-func _perks() -> void:
-	var kill := _tree == "kill"
-	var id: String = _shown[_tree]
-	var box := _begin("Perkit: %s" % TREES[_tree], 1240)
-	box.add_theme_constant_override("separation", 7 if kill else 12)
-	var per_point := int(Rules.section("campaign")["kills_per_point"])
-	box.add_child(Ui.row([
-		Ui.button("Survival (%d)" % Campaign.number("points"), _show_tree.bind("survival"), _tree != "survival", 18),
-		Ui.button("Crafting (%d)" % Campaign.number("points"), _show_tree.bind("craft"), _tree != "craft", 18),
-		Ui.button("Social (%d)" % Campaign.number("points"), _show_tree.bind("social"), _tree != "social", 18),
-		Ui.button("Tappopuu (%d)" % Campaign.number("kill_points"), _show_tree.bind("kill"), not kill, 18),
-		Ui.label("Pisteitä %d. Yksi piste %d taposta, nyt %d / %d." % [Campaign.number("kill_points"), per_point, Campaign.number("kills") % per_point, per_point] if kill
-				else "Pisteitä %d, yksi jokaisesta tasosta." % Campaign.number("points"), 20, Ui.GOLD)]))
-	var tree := PerkTree.new(_tree, id)
-	tree.picked.connect(_show_perk)
-	box.add_child(tree)
-	var perk: Dictionary = Rules.section("perks")[id]
-	var levels := int(perk.get("levels", 1))
-	var word := "Opettele"
-	if Campaign.level_of(id) >= levels:
-		word = "Opittu"
-	elif perk.get("soon", false):
-		word = "Tulossa"
-	var text := Ui.label(perk["text"], 18 if not kill else 17, Ui.PAPER, 960)
-	text.custom_minimum_size.y = 74
-	var words := VBoxContainer.new()
-	words.add_child(Ui.label(perk["name"] + ("   taso %d / %d" % [Campaign.level_of(id), levels] if levels > 1 else "") + ("   (valitse yksi samasta ryhmästä)" if perk.has("group") else ""), 21, Ui.GOLD))
-	words.add_child(text)
-	var learn := Ui.button(word, _do.bind("perks", Campaign.learn.bind(id), "Opit: %s" % perk["name"]), Campaign.can_learn(id))
-	learn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	learn.custom_minimum_size.x = 170
-	box.add_child(Ui.row([words, learn], 40))
-	box.add_child(Ui.button("Takaisin", close))
-
-
-func _show_tree(tree: String) -> void:
-	_tree = tree
-	open("perks")
-
-
-func _show_perk(id: String) -> void:
-	_tree = Rules.section("perks")[id]["tree"]
-	_shown[_tree] = id
-	open("perks")
-
-
-## Aseiden luvut yhdellä rivillä.
 static func weapon_text(id: String) -> String:
-	var data := Rules.weapon(id)
-	var parts: Array[String] = ["vaurio %d-%d" % [data["damage"][0], data["damage"][1]]]
-	if data.has("capacity"):
-		parts.append("lipas %d" % int(data["capacity"]))
-	if data.has("optimal_range"):
-		parts.append("etäisyys %s%d" % ["4-" if data.has("optimal_min") else "", int(data["optimal_range"])])
-	if data.has("cone_deg"):
-		parts.append("kartio %d°" % int(data["cone_deg"]))
-	if int(data.get("hit", 0)) != 0:
-		parts.append("%+d osumiin" % int(data["hit"]))
-	parts.append({"elephant": "2 toimintoa, 3x suojiin", "bow": "äänetön, 1 laukaus vuorossa", "knife": "voi heittää 4 ruutua",
-			"axe": "isku kolmeen ruutuun", "pick": "5x suojiin", "machete": "kaksi iskua, kumpikin %d" % int(data.get("double_hit", 0))}.get(Rules.base(id), ""))
-	return ", ".join(parts.filter(func(p: String) -> bool: return p != ""))
-
-
-## Omat aseet. Kaupan asehyllyllä voi myös ostaa ja myydä.
-## Mitkä aseet otetaan mukaan. Ostaminen ja parantaminen ovat asekaupassa.
-func _arms() -> void:
-	var box := _begin("Aseet", 1100)
-	box.add_theme_constant_override("separation", 5)
-	var dual: bool = Campaign.effects().has("dual")
-	for group: Array in [["Yhden käden", "one"], ["Kahden käden", "two"], ["Lähitaistelu", "melee"]]:
-		box.add_child(Ui.label(group[0], 18, Ui.GOLD))
-		for slot: String in Campaign.state["arms"]:
-			var id: String = Campaign.state["arms"][slot]
-			if id != "" and slot.trim_suffix("2") == group[1]:
-				box.add_child(_gun_row(id, [Ui.label("mukana" if slot != "one2" else ("toisessa kädessä" if dual else "odottaa perkkiä"), 16, PerkTree.LEARNED)]))
-		for id: String in _unique(Campaign.state["stash"]):
-			if Rules.weapon(id)["class"] != group[1]:
-				continue
-			var buttons: Array = [Ui.button("Ota mukaan", _do.bind("arms", Campaign.carry.bind(id, group[1]), "Mukana: %s" % Rules.weapon(id)["name"]), true, 15)]
-			if group[1] == "one" and dual:
-				buttons.append(Ui.button("Toiseen käteen", _do.bind("arms", Campaign.carry.bind(id, "one2"), "Toisessa kädessä: %s" % Rules.weapon(id)["name"]), true, 15))
-			box.add_child(_gun_row(id, buttons))
-	var packed: bool = Campaign.state["arms"]["melee"] == ""
-	for i in Campaign.state["knives"].size():
-		var side: Array = []
-		if not packed and i == 0:
-			side.append(Ui.button("Ota puukot mukaan", _do.bind("arms", Campaign.carry_knives, "Mukana: puukot"), true, 15))
-		else:
-			side.append(Ui.label("mukana" if packed else "varastossa", 16, PerkTree.LEARNED if packed else Ui.FADED.lightened(0.25)))
-		box.add_child(_gun_row(Rules.knife_id(Campaign.state["knives"][i]), side))
-	box.add_child(Ui.button("Takaisin", close))
-
-
-static func _unique(list: Array) -> Array:
-	var out: Array = []
-	for id: String in list:
-		if not id in out:
-			out.append(id)
-	return out
+	return Notebook.weapon_text(id)
 
 
 ## Aseen nimi, luvut ja parannukset sekä napit oikealla.
@@ -825,6 +749,7 @@ func _smith_row(list: Control, where: Array) -> void:
 
 ## Palanut farmi rakennetaan uudelleen huone kerrallaan.
 func _farm() -> void:
+	Campaign.meet("farmi")
 	var box := _begin("Kotifarmi", 820)
 	box.add_child(_money())
 	box.add_child(Ui.label("Rosvot polttivat farmin. Voit rakentaa sen uudelleen.", 18, Ui.FADED.lightened(0.25)))
@@ -835,36 +760,8 @@ func _farm() -> void:
 	box.add_child(Ui.button("Takaisin", close))
 
 
-func _craft() -> void:
-	var box := _begin("Valmistus", 940)
-	box.add_theme_constant_override("separation", 7)
-	var s := Campaign.state
-	box.add_child(Ui.label("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d   TNT %d   Siteitä %d" % ["cloth", "powder", "iron", "alcohol", "tnt", "bandages"].map(Campaign.number), 21, Ui.GOLD))
-	for id: String in Rules.section("recipes"):
-		var recipe: Dictionary = Rules.section("recipes")[id]
-		var parts := Campaign.parts_of(id)
-		var need := ", ".join(parts.keys().map(func(part: String) -> String: return "%s %d" % [Campaign.item_name(part).to_lower(), parts[part]]))
-		var known: bool = recipe["perk"] in s["perks"]
-		var full := Campaign.number(id) >= Campaign.max_of(id)
-		box.add_child(Ui.offer("%s  %d / %d   (%s)" % [recipe["name"], Campaign.number(id), Campaign.max_of(id), need], recipe["text"],
-				Ui.button("Vaatii perkin" if not known else ("Täynnä" if full else "Valmista"),
-				_do.bind("craft", Campaign.craft.bind(id), "Valmistit: %s" % recipe["name"]), Campaign.can_craft(id), 17), Pictures.of(id)))
-	box.add_child(Ui.button("Takaisin", close))
-
-
 ## Nimet ilman toistoa. Monitasoisen perkin tasot näkyvät numerona, tuntemattomat ohitetaan.
 static func perk_names(ids: Array, section: String) -> Array:
 	return Rules.names(ids, section)
 
 
-func _person() -> void:
-	var box := _begin(_player.display_name, 640)
-	box.add_child(Ui.label("Taso %d, %d / %d XP\nHP %d / %d\nVoitettuja tehtäviä %d, tappoja %d" % [
-		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("hp"), Campaign.max_hp(),
-		Campaign.number("wins"), Campaign.number("kills")], 21))
-	box.add_child(Ui.label("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d\nLeikkaussarjoja %d   Arpia %d" % ["cloth", "powder", "iron", "alcohol", "kits", "healed"].map(Campaign.number), 20))
-	for part: Array in [["Vammat", "injuries"], ["Varusteet", "gear"], ["Perkit", "perks"]]:
-		var names := perk_names(Campaign.state[part[1]], part[1])
-		box.add_child(Ui.label("%s: %s" % [part[0], ", ".join(names) if not names.is_empty() else "ei vielä"], 20, Ui.PAPER, 580))
-	box.add_child(Ui.button("Vaihda hiukset ja vaatteet" if Campaign.state.get("person", {}).has("look") else "Muokkaa ulkonäköä (kerran kokonaan)", _wardrobe))
-	box.add_child(Ui.button("Takaisin", close))

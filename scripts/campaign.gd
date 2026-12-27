@@ -28,7 +28,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
-		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {},
+		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0,
 		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
 	}
 	fill_bosses()
@@ -73,7 +73,7 @@ static func _update_old_save() -> void:
 	for key: String in ["kits", "cloth", "iron", "alcohol", "healed", "powder", "smoke", "fire", "nail", "ap", "slug", "plate"]:
 		if not state.has(key):
 			state[key] = 0
-	for extra: Array in [["farm", []], ["road", []], ["deeds", {}]]:
+	for extra: Array in [["farm", []], ["road", []], ["deeds", {}], ["known", []], ["reputation", 0], ["tries", 0], ["successes", 0]]:
 		if not state.has(extra[0]):
 			state[extra[0]] = extra[1]
 	if not state.has("setting"):
@@ -122,6 +122,12 @@ static func _update_old_save() -> void:
 	state["points"] = number("points") + state["perks"].size() - known.size()
 	state["perks"] = known
 	state["hp"] = mini(number("hp"), max_hp())
+
+
+## Pelaaja kohtasi asian: se ilmestyy muistikirjan tietosivulle (facts.gd).
+static func meet(topic: String) -> void:
+	if active and not topic in state.get_or_add("known", []):
+		state["known"].append(topic)
 
 
 # --- Nimi ja aseenkantolupa ---
@@ -256,7 +262,32 @@ static func cost(price: float) -> int:
 static func reward_of(mission: Dictionary) -> int:
 	var with := effects()
 	return roundi(int(mission["reward"]) * (1.0 + float(with.get("reward", 0.0)) + (float(with.get("boss_reward", 0.0)) if mission["objective"] == "boss" else 0.0)
-			+ (float(Rules.section("elite")["reward"]) if elite_of(mission) else 0.0)))
+			+ (float(Rules.section("elite")["reward"]) if elite_of(mission) else 0.0) + trust_bonus()))
+
+
+## Taso, jonka alaraja on viimeisenä täyttynyt.
+static func _level_at(levels: Array, value: float) -> Dictionary:
+	var out: Dictionary = levels[0]
+	for level: Dictionary in levels:
+		if value >= float(level["from"]) - 0.0001:
+			out = level
+	return out
+
+
+## Maineen taso: nimi, hintojen kertoimet ja vihollisten lopullisen paon todennäköisyys.
+static func reputation() -> Dictionary:
+	return _level_at(Rules.section("reputation")["levels"], number("reputation"))
+
+
+## Onnistuneiden tehtävien osuus 0-1, tai -1 kun tehtäviä on vielä liian vähän.
+static func trust() -> float:
+	if number("tries") < int(Rules.section("trust")["needs"]):
+		return -1.0
+	return float(number("successes")) / number("tries")
+
+
+static func trust_bonus() -> float:
+	return 0.0 if trust() < 0.0 else float(_level_at(Rules.section("trust")["levels"], trust())["reward"])
 
 
 static func pay(price: int) -> bool:
@@ -635,7 +666,7 @@ static func reroll_price() -> int:
 
 
 static func doctor_price() -> int:
-	return cost(Rules.section("farm")["clinic"]["doctor"] if has_room("clinic") else Rules.section("campaign")["doctor_price"])
+	return cost(float(reputation()["doctor"]) * float(Rules.section("farm")["clinic"]["doctor"] if has_room("clinic") else Rules.section("campaign")["doctor_price"]))
 
 
 static func horse_turns() -> int:
@@ -900,6 +931,10 @@ static func finish(result: Dictionary) -> Dictionary:
 		return out
 	for key: String in ["hp", "tnt", "bandages", "kits", "injuries"]:
 		state[key] = result[key]
+	if not state["injuries"].is_empty():
+		meet("vammat")
+	if mission["objective"] == "boss" and mission.get("series", "") != "":
+		meet("boss_" + mission["series"])
 	for key: String in result.get("items", {}):
 		state[key] = int(result["items"][key])
 	out["loot"] = _keep_loot(result.get("loot", {}))
@@ -980,7 +1015,12 @@ static func finish(result: Dictionary) -> Dictionary:
 	out["levels"] = number("level") - level
 	state["mission"] = {}
 	state.erase("counted")
+	state["reputation"] = clampi(number("reputation") + int(result.get("reputation", 0)), -100, 100)
+	if reputation()["name"] != "Tuntematon":
+		meet("maine")
 	if not mission.has("road"):
+		state["tries"] = number("tries") + 1
+		state["successes"] = number("successes") + int(result["outcome"] == "win")
 		state.erase("slept")
 		_next_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
 	save()

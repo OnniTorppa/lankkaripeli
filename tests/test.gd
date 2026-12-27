@@ -12,6 +12,9 @@ const Rules := preload("res://scripts/rules.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const Notebook := preload("res://scripts/notebook.gd")
+const Facts := preload("res://scripts/facts.gd")
+const Sundial := preload("res://scripts/sundial.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Daily := preload("res://scripts/daily.gd")
@@ -660,6 +663,52 @@ func _stand_in_town(town: Node, id: String) -> void:
 
 
 ## Kohta 84: vapaa kävely ja kamera.
+## Muistikirja: Tab avaa ja sulkee, viimeisin sivu muistetaan ja tiedot tulevat vasta kohdattaessa.
+func _test_notebook(town: Node) -> void:
+	var tab := func() -> void:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_TAB
+		key.pressed = true
+		Input.parse_input_event(key)
+	await _wait(0.2)
+	tab.call()
+	await _until(func() -> bool: return town._panel is Notebook)
+	_check(town._panel is Notebook, "Tab avaa muistikirjan")
+	_check(town._icon.ribbon, "nauha pilkottaa, kun perkin voi valita")
+	var keep: Dictionary = Campaign.state.duplicate(true)
+	Campaign.state["known"] = []
+	for id: String in ["person", "arms", "craft", "info", "last"]:
+		town._panel.turn_to(id)
+		await _wait(0.2)
+		await _shot("36_kirja_" + id)
+	var before: int = Facts.all().size()
+	Campaign.meet("tunneli")
+	Campaign.meet("tunneli")
+	_check(Facts.all().size() == before + 1 and Campaign.state["known"] == ["tunneli"], "kohdattu asia ilmestyy tietosivulle kerran")
+	for topic: String in ["yo", "saa_rain", "eliitti", "juna", "vammat", "toverit", "tnt", "smoke", "fire", "vartijat", "farmi", "boss_kalkkaro"]:
+		Campaign.meet(topic)
+	town._panel.turn_to("info")
+	await _wait(0.2)
+	await _shot("36_kirja_tiedot_kaikki")
+	_check(Facts.all().any(func(f: Array) -> bool: return f[0] == "Kalkkaro"), "pomon vihje näkyy taistelun jälkeen")
+	tab.call()
+	await _until(func() -> bool: return town._panel == null)
+	_check(town._panel == null, "Tab sulkee muistikirjan")
+	await _wait(0.2)
+	tab.call()
+	await _until(func() -> bool: return town._panel is Notebook)
+	_check(town._panel is Notebook and Notebook.page == "info", "kirja aukeaa viimeksi luetulta sivulta")
+	town.close()
+	Campaign.state = keep
+	# Taistelussa vain luettavaksi
+	var book := Notebook.new(true, "craft")
+	town._root.add_child(book)
+	await _wait(0.1)
+	_check(Notebook.page == "person" and book._marks.get_children().filter(func(b: Node) -> bool: return b is Button).size() == 3, "taistelussa kirjassa on vain luettavat sivut")
+	book.queue_free()
+	await _wait(0.2)
+
+
 func _test_stroll(town: Node) -> void:
 	var st: Node3D = town._stroll
 	_stand_in_town(town, "store")
@@ -809,6 +858,7 @@ func _test_town() -> void:
 	await _wait(1.0)
 	_check(current_scene._player.display_name == "Mr. Mäkelä", "nimi näkyy kaupungissa")
 	var town: Node = current_scene
+	await _until(func() -> bool: return town._tags.values().all(func(t: Label) -> bool: return t.modulate.a > 0.5))
 	await _shot("32_kaupunki")
 	_check(Campaign.weapons() == ["revolver"] and Campaign.number("tnt") == 0 and Campaign.state["knives"].size() == 1, "alussa vain revolveri ja puukko")
 	_check(town._tags.values().all(func(t: Label) -> bool: return t.modulate.a > 0.5), "ensikäynnillä kaikki nimet näkyvät")
@@ -819,9 +869,12 @@ func _test_town() -> void:
 	Campaign.state["injuries"] = ["kasi", "silma"]
 	Campaign.state["perks"] = ["sitkea", "suojassa", "siteet"]
 	Campaign.state["kits"] = 1
-	town._show_tree("kill")
+	town.open("perks")
+	town._panel.show_tree("kill")
 	await _wait(0.3)
 	await _shot("34c_tappopuu")
+	town.close()
+	await _test_notebook(town)
 	await _test_cart(town)
 	town.open("guns")
 	await _wait(0.3)
@@ -867,7 +920,7 @@ func _test_town() -> void:
 	await _test_stroll(town)
 	town.open("perks")
 	await _wait(0.3)
-	town._show_perk("maihin")
+	town._panel.show_perk("maihin")
 	await _wait(0.3)
 	await _shot("34_perkit")
 	town.close()
@@ -1960,7 +2013,8 @@ func _test_craft() -> void:
 		current_scene.open(view[0])
 		await _wait(0.3)
 		await _shot(view[1])
-	current_scene._show_tree("craft")
+	current_scene.open("perks")
+	current_scene._panel.show_tree("craft")
 	await _wait(0.3)
 	await _shot("86_crafting")
 
@@ -2567,8 +2621,8 @@ func _test_allies() -> void:
 	town.open("black")
 	await _wait(0.8)
 	await _shot("92_takahuone")
-	town._tree = "social"
 	town.open("perks")
+	town._panel.show_tree("social")
 	await _wait(0.8)
 	await _shot("93_social")
 	# Toverit taistelussa
@@ -4031,6 +4085,8 @@ func _test_nature() -> void:
 	_check(not EnemyAI.lit.has(lamp["cell"]) or b._scenery.lamps.any(func(l: Dictionary) -> bool: return Combat.distance(l["cell"], lamp["cell"]) <= 6), "rikottu lyhty pimentää alueen")
 	b._set_hour(29.5)
 	_check(not b._night and EnemyAI.view == 12 and EnemyAI.lit.is_empty(), "aamulla näkee taas 12 ruutua")
+	_check(is_equal_approx(b._hud.dial.hour, 29.5) and not "klo" in b._hud._turn.text and not "yö" in b._hud._turn.text, "kompassi korvaa kellonajan tekstin")
+	_check(is_equal_approx(Sundial.angle_of(13.0), 0.0) and is_equal_approx(Sundial.angle_of(25.0), PI), "päivä on ylhäällä ja yö alhaalla")
 
 	# Sää
 	b = await _open_battle("ranch", "kill", 32, {"weather": "storm", "hour": 23})
@@ -4615,6 +4671,7 @@ func _test_train() -> void:
 	await b._enter_tunnel()
 	await _wait(1.5)
 	_check(b._tunnel == plan[0] and not b._night and EnemyAI.view == 8 and day_view == 12 and EnemyAI.lit.size() > 20, "tunnelissa näkee 8 ruutua, valaistuja ruutuja %d" % EnemyAI.lit.size())
+	_check(b._hud.dial.dark, "kompassi on musta tunnelissa")
 	b._enter_player_state()
 	await _shot("153_tunneli")
 	b.player.actions = 2
@@ -4635,6 +4692,7 @@ func _test_train() -> void:
 	await _wait(1.5)
 	await _shot("153b_tunneli_kaukaa")
 	await b._leave_tunnel()
+	_check(not b._hud.dial.dark, "kompassi palaa tunnelin jälkeen")
 	_check(EnemyAI.view == 12 and EnemyAI.lit.is_empty() and not b.grid.capped, "näkö palautuu heti tunnelin jälkeen")
 	await _wait(1.5)
 	await _shot("153c_ulkona")
@@ -4892,6 +4950,124 @@ func _test_betray() -> void:
 	await _wait(0.6)
 	_check(b._hud.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.contains("Tapoit liittolaisen: -50 $")), "loppuyhteenveto kertoo vähennyksen")
 	await _shot("170_vahennys")
+	await _test_fame()
+
+
+## Reputaatio, valkoinen liina ja luotettavuus.
+func _test_fame() -> void:
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var s: Dictionary = Campaign.state
+	var end := {"outcome": "win", "kills": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "healed": 0, "injuries": []}
+	# Rajat ja hinnat
+	var pal := {"perks": []}
+	for plan: Array in [[-100, "Pahamaineinen", 300, 150], [-60, "Pahamaineinen", 300, 150], [-59, "Pelätty", 250, 150], [-20, "Pelätty", 250, 150], [-19, "Tuntematon", 200, 150], [19, "Tuntematon", 200, 150], [20, "Kunnioitettu", 180, 135], [59, "Kunnioitettu", 180, 135], [60, "Sankari", 160, 120]]:
+		s["reputation"] = plan[0]
+		_check(Campaign.reputation()["name"] == plan[1] and preload("res://scripts/pals.gd").price(pal) == plan[2] and Campaign.doctor_price() == plan[3], "reputaatio %d: %s, toveri %d $, lääkäri %d $" % [plan[0], Campaign.reputation()["name"], preload("res://scripts/pals.gd").price(pal), Campaign.doctor_price()])
+	s["reputation"] = 98
+	# Luotettavuus vaikuttaa vasta viidennen tehtävän jälkeen
+	var job := {"reward": 200, "objective": "kill", "elite": false}
+	for plan: Array in [[4, 4, 200], [5, 5, 230], [10, 9, 230], [10, 8, 210], [4, 3, 200], [20, 15, 210], [10, 5, 200], [10, 3, 180], [10, 2, 170]]:
+		s["tries"] = plan[0]
+		s["successes"] = plan[1]
+		_check(Campaign.reward_of(job) == plan[2], "luotettavuus %d / %d: palkkio %d" % [plan[1], plan[0], Campaign.reward_of(job)])
+	s["tries"] = 0
+	s["successes"] = 0
+	for outcome: String in ["win", "flee"]:
+		Campaign.travel(s["missions"][-1])
+		Campaign.finish(end.merged({"outcome": outcome, "reputation": 5}, true))
+	_check(s["tries"] == 2 and s["successes"] == 1 and s["reputation"] == 100, "voitto ja pako lasketaan, reputaatio pysyy rajoissa: %d / %d, %d" % [s["successes"], s["tries"], s["reputation"]])
+	Campaign.travel(s["missions"][-1].merged({"road": {}}, true))
+	Campaign.finish(end.duplicate())
+	_check(s["tries"] == 2, "väijytys tiellä ei vaikuta luotettavuuteen")
+	for key: String in ["reputation", "tries", "successes", "known"]:
+		s.erase(key)
+	Campaign.save()
+	Campaign.resume()
+	s = Campaign.state
+	_check(Campaign.reputation()["name"] == "Tuntematon" and Campaign.trust() < 0.0, "vanha tallennus alkaa nollasta")
+
+	# Taistelu: liina, karkaaminen, antautuminen ja tappaminen
+	var fight: Dictionary = s["missions"][-1].duplicate(true)
+	fight.merge({"objective": "kill", "kind": "ranch", "difficulty": 4, "seed": 31, "series": "", "challenge": "", "weather": "", "boss": ""}, true)
+	Battle.mission = Campaign.travel(fight)
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b: Node = current_scene
+	b._begin_busy(b.State.ENEMY)
+	while b.enemies.size() < 6:
+		var more: Unit = b._add_enemy("bandit", b.grid.nearest_free(b.enemies[0].cell)) if b.has_method("_add_enemy") else null
+		if more == null:
+			break
+	var foes: Array = b.enemies.filter(func(e: Unit) -> bool: return b._named != e and not e.data.get("boss", false))
+	_check(foes.size() >= 3, "vihollisia riittää: %d" % foes.size())
+	var levels: Array = Rules.section("reputation")["levels"]
+	var was := float(levels[2]["flee"])
+	levels[2]["flee"] = 0.0
+	foes[0].hp = int(foes[0].max_hp * 0.4)
+	foes[0].alert = true
+	_check(not b._may_bolt(foes[0]), "todennäköisyys 0: ei pakene")
+	levels[2]["flee"] = 1.0
+	b.player.data["boss"] = false
+	_check(not b._may_bolt(b.player), "vain vihollinen pakenee")
+	# Karkaa reunalta
+	var gone: Unit = foes[0]
+	_place(b, gone, b.grid.nearest_free(Vector3i(b.grid.size.x - 6, 6, 0)))
+	_place(b, b.player, b.grid.nearest_free(Vector3i(4, b.grid.size.y - 6, 0)))
+	await b._run_unit(gone)
+	_check(gone.bolting and "liina" in s["known"], "haavoittunut ottaa valkoisen liinan")
+	_check(not await b._watch_fire(gone), "overwatch ei ammu pakenevaa")
+	for i in 8:
+		if gone in b.enemies:
+			await b._run_unit(gone)
+	_check(not gone in b.enemies and b._reputation == 5 and b._kills == 0, "karannut poistuu kentältä: reputaatio %d, tappoja %d" % [b._reputation, b._kills])
+	# Lähellä heikkona: antautuu
+	var weak: Unit = foes[1]
+	weak.hp = maxi(1, int(weak.max_hp * 0.2))
+	weak.alert = true
+	_place(b, weak, b.grid.nearest_free(b.player.cell + Vector3i(3, 0, 0)))
+	await b._run_unit(weak)
+	_check(not weak in b.enemies and b._reputation == 10 and b._ransom == 15 and b._kills == 1, "heikko antautuu lähellä: reputaatio %d, %d $" % [b._reputation, b._ransom])
+	# Pakenevan tappaminen
+	var shot: Unit = foes[2]
+	shot.wave_cloth()
+	_place(b, shot, b.grid.nearest_free(b.player.cell + Vector3i(2, -1, 0)))
+	b._update_fog()
+	b._rig.focus(shot.position, true)
+	await _wait(0.6)
+	await _shot("171_liina")
+	b._blame(b.player, "revolver")
+	b._hurt(shot, 999)
+	b._settle()
+	_check(b._reputation == 5, "pakenevan tappaminen vähentää reputaatiota: %d" % b._reputation)
+	levels[2]["flee"] = was
+	# Oman väen tappaminen ja selvinneet
+	var friend: Unit = b._add_friend("farmer", b.grid.nearest_free(b.player.cell))
+	b._add_friend("farmer", b.grid.nearest_free(b.player.cell))
+	var saved: int = b._saved_allies()
+	_check(saved == 4, "kaksi selvinnyttä antaa +4: %d" % saved)
+	b._add_friend("deputy", b.grid.nearest_free(b.player.cell))
+	_check(b._saved_allies() == 5, "enintään +5 tehtävää kohti")
+	b._blame(b.player, "revolver")
+	b._hurt(friend, 999)
+	b._settle()
+	_check(b._reputation == -15, "liittolaisen tappaminen -20: %d" % b._reputation)
+	if b.state != b.State.OVER:
+		b._finish("win")
+	await _wait(0.6)
+	_check(s["reputation"] == -11 and s["tries"] == 1, "teot siirtyvät seikkailuun: %d" % s["reputation"])
+	s["reputation"] = -45
+	s["tries"] = 8
+	s["successes"] = 6
+	Campaign.meet("maine")
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	current_scene.open("person")
+	await _wait(0.3)
+	await _shot("172_mittarit")
+	current_scene._panel.turn_to("info")
+	await _wait(0.3)
+	await _shot("173_tiedot")
 
 
 ## Testaajan löytämät viat osista A-C.

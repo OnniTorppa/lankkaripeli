@@ -86,6 +86,26 @@
     "women": ["Clara", "Josie", "Aino", "Hattie", "Elma", "Ruth", "Venla", "Mabel"],
     "last_names": ["Kivijoki", "Harper", "Dalton", "Salonen", "Boone", "Rautio", "McCoy", "Hawkins", "Lehto", "Quinn"]
   },
+  "reputation": {
+    "flee_kill": -5, "spare": 5, "ally_kill": -20, "ally_saved": 2, "ally_saved_max": 5, "surrender_range": 6,
+    "levels": [
+      { "from": -100, "name": "Pahamaineinen", "pals": 1.5, "doctor": 1.0, "flee": 0.35 },
+      { "from": -59, "name": "Pelätty", "pals": 1.25, "doctor": 1.0, "flee": 0.25 },
+      { "from": -19, "name": "Tuntematon", "pals": 1.0, "doctor": 1.0, "flee": 0.15 },
+      { "from": 20, "name": "Kunnioitettu", "pals": 0.9, "doctor": 0.9, "flee": 0.1 },
+      { "from": 60, "name": "Sankari", "pals": 0.8, "doctor": 0.8, "flee": 0.05 }
+    ]
+  },
+  "trust": {
+    "needs": 5,
+    "levels": [
+      { "from": 0.0, "reward": -0.15 },
+      { "from": 0.3, "reward": -0.1 },
+      { "from": 0.5, "reward": 0.0 },
+      { "from": 0.75, "reward": 0.05 },
+      { "from": 0.9, "reward": 0.15 }
+    ]
+  },
   "story": { "skulls": [1, 1, 1, 2, 2, 3, 3, 4, 4, 5], "side": [[1, 1], [1, 3], [3, 5]] },
   "bosses": {
     "jack": { "name": "Musta Jack", "kind": "black_street", "biome": "aavikko", "text": "Kaksintaistelija aavekaupungin pääkadulla. Laske hänen luotinsa: viimeinen tekee tuplavaurion.", "at": [0.12, 0.17] },

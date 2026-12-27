@@ -1,0 +1,459 @@
+extends Control
+## Pelaajan muistikirja: hahmo, perkit, aseet, valmistus, tiedot ja asetukset. Taistelussa sitä voi vain lukea.
+
+signal closed
+signal acted(said: String)
+signal asked(what: String)       # "wardrobe", "farm", "graveyard" tai "quit"
+
+const Rules := preload("res://scripts/rules.gd")
+const Campaign := preload("res://scripts/campaign.gd")
+const Ui := preload("res://scripts/ui.gd")
+const Carving := preload("res://scripts/carving.gd")
+const PerkTree := preload("res://scripts/perk_tree.gd")
+const Pictures := preload("res://scripts/pictures.gd")
+const Sounds := preload("res://scripts/sounds.gd")
+const FullScreenMode := preload("res://scripts/screen.gd")
+const Facts := preload("res://scripts/facts.gd")
+
+const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
+const MARKS := [["person", "Hahmo", "a8452e"], ["perks", "Perkit", "4f7a3a"], ["arms", "Aseet", "4a6480"], ["craft", "Valmistus", "a87a2e"], ["info", "Tiedot", "6e4a80"], ["last", "Asetukset", "5a5048"]]
+const GRID := Vector2i(288, 176)
+const PAGE := Vector2i(140, 168)
+const EYE := Vector3(0, 3, 30)    # suoraan edestä, jotta sivujen rivit ovat vaakasuorassa
+const WIDE := 1330.0
+const INK := Color("2a1a10")
+const FAINT := Color("6a5440")
+const RED := Color("8a2414")
+
+static var page := "person"
+static var tree := "survival"
+static var shown := {"survival": "sitkea", "craft": "paja", "social": "maine", "kill": "taito"}
+static var _base: Array = []
+
+var sounds: Sounds
+var _read_only: bool
+var _sheet: Control
+var _content: Control
+var _marks: Control
+var _full: Button
+
+
+func _init(read_only := false, open_at := "") -> void:
+	_read_only = read_only
+	if open_at != "":
+		page = open_at
+	if read_only and not page in ["person", "perks", "info"]:
+		page = "person"
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if _base.is_empty():
+		_base = _make_book()
+	_sheet = Carving.picture([_base[1]], GRID, WIDE, EYE)
+	_sheet.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_sheet.position.x -= 50.0   # tilaa kirjanmerkeille
+	add_child(_sheet)
+	_fill()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(_full):
+		_full.text = "Koko näyttö: %s" % ("päällä" if FullScreenMode.is_full() else "pois")
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode in [KEY_TAB, KEY_ESCAPE]:
+			get_viewport().set_input_as_handled()
+			closed.emit()
+		elif not event.physical_keycode in [KEY_F2, KEY_F8, KEY_F11]:
+			get_viewport().set_input_as_handled()   # taistelu ei saa liikkua kirjan takana
+
+
+func turn_to(id: String) -> void:
+	page = id
+	_fill()
+
+
+func show_tree(id: String) -> void:
+	tree = id
+	turn_to("perks")
+
+
+func show_perk(id: String) -> void:
+	tree = Rules.section("perks")[id]["tree"]
+	shown[tree] = id
+	turn_to("perks")
+
+
+## Tekee toiminnon ja piirtää sivun uudelleen, jotta määrät päivittyvät.
+func _do(_place: String, action: Callable, said: String) -> void:
+	if action.call() != false:
+		acted.emit(said)
+	_fill()
+
+
+func _fill() -> void:
+	for old: Control in [_content, _marks]:
+		if old != null:
+			old.queue_free()
+	_content = Control.new()
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.add_child(_content)
+	match page:
+		"person": _person()
+		"perks": _perks()
+		"arms": _arms()
+		"craft": _craft()
+		"info": _info()
+		"last": _last()
+	on_paper(_content)
+	_marks = Control.new()
+	_sheet.add_child(_marks)
+	var right := _area(1).end.x + 14.0
+	var i := 0
+	for mark: Array in MARKS:
+		if _read_only and not mark[0] in ["person", "perks", "info"]:
+			continue
+		var here: bool = mark[0] == page
+		var button := Ui.button(mark[1], turn_to.bind(mark[0]), true, 17)
+		var color := Color(mark[2])
+		for look: Array in [["normal", color if here else color.darkened(0.3)], ["hover", color.lightened(0.12)], ["pressed", color]]:
+			button.add_theme_stylebox_override(look[0], Ui.box(look[1], color.darkened(0.45), 2, 8))
+		button.position = Vector2(right, 46.0 + i * 62.0)
+		button.size = Vector2(132 if here else 112, 50)
+		_marks.add_child(button)
+		i += 1
+	if Campaign.number("points") + Campaign.number("kill_points") > 0 and page != "perks":
+		var spot := ColorRect.new()   # uusi perkki odottaa: nauha pilkottaa sivujen välistä
+		spot.color = Color("d8b030")
+		spot.position = Vector2(right - 24.0, 46.0 + 62.0 + 10.0)
+		spot.size = Vector2(24, 30)
+		_marks.add_child(spot)
+
+
+## Sivun alue kuvassa. 0 = vasen, 1 = oikea.
+func _area(side: int) -> Rect2:
+	var a := Carving.spot(Vector3(4 + side * PAGE.x, 4 + PAGE.y, 10), GRID, WIDE, EYE)
+	var b := Carving.spot(Vector3(4 + (side + 1) * PAGE.x, 4, 10), GRID, WIDE, EYE)
+	return Rect2(a, b - a)
+
+
+## Vieritettävä palsta yhdelle sivulle.
+func _column(side: int, title := "") -> VBoxContainer:
+	var area := _area(side).grow_individual(-30 if side == 0 else -44, -24, -44 if side == 0 else -30, -20)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.position = area.position
+	scroll.size = area.size
+	_content.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	scroll.add_child(box)
+	if title != "":
+		box.add_child(Ui.label(title, 28, Ui.GOLD))
+	return box
+
+
+## Vaaleat tekstit ja tummat napit musteeksi paperille.
+static func on_paper(node: Node) -> void:
+	if node is PerkTree:
+		return
+	if node is Label:
+		var was: Color = node.get_theme_color("font_color")
+		var color := INK
+		if was.is_equal_approx(Ui.FADED) or was.is_equal_approx(Ui.FADED.lightened(0.25)):
+			color = FAINT
+		elif was.is_equal_approx(PerkTree.LEARNED):
+			color = Color("3f6420")
+		elif was.is_equal_approx(Ui.GOLD) or was.is_equal_approx(Ui.GOLD.lightened(0.3)):
+			color = RED
+		node.add_theme_color_override("font_color", color)
+		node.add_theme_constant_override("outline_size", 0)
+	elif node is Button:
+		for look: Array in [["normal", 0.05, INK], ["hover", 0.16, RED], ["pressed", 0.26, RED], ["disabled", 0.0, Color(INK, 0.3)]]:
+			node.add_theme_stylebox_override(look[0], Ui.box(Color(INK, look[1]), look[2], 2, 7))
+		node.add_theme_color_override("font_color", INK)
+		node.add_theme_color_override("font_hover_color", RED)
+		node.add_theme_color_override("font_pressed_color", RED)
+		node.add_theme_color_override("font_disabled_color", Color(INK, 0.5))
+	for child in node.get_children():
+		on_paper(child)
+
+
+# --- Sivut ---
+
+func _person() -> void:
+	var left := _column(0, Campaign.name_of(Campaign.state) if Campaign.name_of(Campaign.state) != "" else "Pyssymies")
+	left.add_child(Ui.label("Taso %d, %d / %d XP" % [Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed()], 20))
+	if not _read_only:
+		left.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
+	left.add_child(Ui.label("Voitettuja tehtäviä %d\nTappoja %d\nParantuneita vammoja %d" % ["wins", "kills", "healed"].map(Campaign.number), 20))
+	left.add_child(Ui.label("Tarvikkeet", 21, Ui.GOLD))
+	left.add_child(Ui.label("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d\nLeikkaussarjoja %d" % ["cloth", "powder", "iron", "alcohol", "kits"].map(Campaign.number), 19))
+	if not _read_only:
+		left.add_child(Ui.row([Ui.button("Vaihda hiukset ja vaatteet" if Campaign.state.get("person", {}).has("look") else "Muokkaa ulkonäköä (kerran kokonaan)", asked.emit.bind("wardrobe"), true, 18)]))
+	var right := _column(1)
+	var fame := Campaign.number("reputation")
+	right.add_child(Ui.label("Reputaatio: %s" % Campaign.reputation()["name"].to_lower(), 21, Ui.GOLD))
+	right.add_child(Meter.new((fame + 100) / 200.0, true))
+	var trust := Campaign.trust()
+	right.add_child(Ui.label("Luotettavuus: %s" % ("ei vielä tunneta" if trust < 0.0 else "%d %%" % roundi(trust * 100.0)), 21, Ui.GOLD))
+	right.add_child(Meter.new(trust, false))
+	for part: Array in [["Vammat", "injuries"], ["Varusteet", "gear"], ["Perkit", "perks"]]:
+		var names := Rules.names(Campaign.state[part[1]], part[1])
+		right.add_child(Ui.label(part[0], 21, Ui.GOLD))
+		right.add_child(Ui.label(", ".join(names) if not names.is_empty() else "ei vielä", 19, Ui.PAPER, 560))
+
+
+func _perks() -> void:
+	var area := _area(0).merge(_area(1)).grow_individual(-28, -14, -28, -12)
+	var box := VBoxContainer.new()
+	box.position = area.position
+	box.size = area.size
+	box.add_theme_constant_override("separation", 8)
+	_content.add_child(box)
+	var kill := tree == "kill"
+	var id: String = shown[tree]
+	var per_point := int(Rules.section("campaign")["kills_per_point"])
+	var tabs: Array = []
+	for one: String in TREES:
+		tabs.append(Ui.button("%s (%d)" % [TREES[one], Campaign.number("kill_points" if one == "kill" else "points")], show_tree.bind(one), tree != one, 17))
+	tabs.append(Ui.label("Pisteitä %d. Yksi piste %d taposta, nyt %d / %d." % [Campaign.number("kill_points"), per_point, Campaign.number("kills") % per_point, per_point] if kill
+			else "Pisteitä %d, yksi jokaisesta tasosta." % Campaign.number("points"), 19, Ui.GOLD))
+	box.add_child(Ui.row(tabs))
+	var view := PerkTree.new(tree, id)
+	view.on_page = true
+	view.picked.connect(show_perk)
+	view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	view.size_flags_vertical = Control.SIZE_EXPAND
+	box.add_child(view)
+	var perk: Dictionary = Rules.section("perks")[id]
+	var levels := int(perk.get("levels", 1))
+	var word := "Opettele"
+	if Campaign.level_of(id) >= levels:
+		word = "Opittu"
+	elif perk.get("soon", false):
+		word = "Tulossa"
+	var words := VBoxContainer.new()
+	words.add_child(Ui.label(perk["name"] + ("   taso %d / %d" % [Campaign.level_of(id), levels] if levels > 1 else "") + ("   (valitse yksi samasta ryhmästä)" if perk.has("group") else ""), 21, Ui.GOLD))
+	var text := Ui.label(perk["text"], 17, Ui.PAPER, 960)
+	text.custom_minimum_size.y = 72
+	words.add_child(text)
+	var parts: Array = [words]
+	if not _read_only:
+		var learn := Ui.button(word, _do.bind("perks", Campaign.learn.bind(id), "Opit: %s" % perk["name"]), Campaign.can_learn(id))
+		learn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		learn.custom_minimum_size.x = 170
+		parts.append(learn)
+	box.add_child(Ui.row(parts, 40))
+
+
+## Mitkä aseet otetaan mukaan. Ostaminen ja parantaminen ovat asekaupassa.
+func _arms() -> void:
+	var dual: bool = Campaign.effects().has("dual")
+	var columns := [_column(0, "Ampuma-aseet"), _column(1, "Lähitaistelu")]
+	for group: Array in [["Yhden käden", "one", 0], ["Kahden käden", "two", 0], ["", "melee", 1]]:
+		var box: VBoxContainer = columns[group[2]]
+		if group[0] != "":
+			box.add_child(Ui.label(group[0], 19, Ui.GOLD))
+		for slot: String in Campaign.state["arms"]:
+			var id: String = Campaign.state["arms"][slot]
+			if id != "" and slot.trim_suffix("2") == group[1]:
+				box.add_child(_gun(id, [Ui.label("mukana" if slot != "one2" else ("toisessa kädessä" if dual else "odottaa perkkiä"), 16, PerkTree.LEARNED)]))
+		var seen: Array = []
+		for id: String in Campaign.state["stash"]:
+			if id in seen or Rules.weapon(id)["class"] != group[1]:
+				continue
+			seen.append(id)
+			var buttons: Array = [Ui.button("Ota mukaan", _do.bind("arms", Campaign.carry.bind(id, group[1]), "Mukana: %s" % Rules.weapon(id)["name"]), true, 15)]
+			if group[1] == "one" and dual:
+				buttons.append(Ui.button("Toiseen käteen", _do.bind("arms", Campaign.carry.bind(id, "one2"), "Toisessa kädessä: %s" % Rules.weapon(id)["name"]), true, 15))
+			box.add_child(_gun(id, buttons))
+	var packed: bool = Campaign.state["arms"]["melee"] == ""
+	for i in Campaign.state["knives"].size():
+		var side: Array = []
+		if not packed and i == 0:
+			side.append(Ui.button("Ota puukot mukaan", _do.bind("arms", Campaign.carry_knives, "Mukana: puukot"), true, 15))
+		else:
+			side.append(Ui.label("mukana" if packed else "varastossa", 16, PerkTree.LEARNED if packed else Ui.FADED.lightened(0.25)))
+		columns[1].add_child(_gun(Rules.knife_id(Campaign.state["knives"][i]), side))
+
+
+## Kaksi riviä: kuva, nimi ja napit sekä niiden alla luvut.
+func _gun(id: String, buttons: Array) -> VBoxContainer:
+	var name_label := Ui.label(Rules.weapon(id)["name"], 19)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var out := VBoxContainer.new()
+	out.add_theme_constant_override("separation", 1)
+	out.add_child(Ui.row([Pictures.of(id, 30.0), name_label] + buttons, 8))
+	out.add_child(Ui.label(weapon_text(id) + (". " + Rules.mod_text(id) if Rules.tier(id) > 0 else ""), 15, Ui.FADED, 560))
+	return out
+
+
+func _craft() -> void:
+	var columns := [_column(0, "Valmistus"), _column(1)]
+	columns[0].add_child(Ui.label("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d" % ["cloth", "powder", "iron", "alcohol"].map(Campaign.number), 19))
+	var recipes: Array = Rules.section("recipes").keys()
+	for i in recipes.size():
+		var id: String = recipes[i]
+		var recipe: Dictionary = Rules.section("recipes")[id]
+		var parts := Campaign.parts_of(id)
+		var need := ", ".join(parts.keys().map(func(part: String) -> String: return "%s %d" % [Campaign.item_name(part).to_lower(), parts[part]]))
+		var known: bool = recipe["perk"] in Campaign.state["perks"]
+		var full := Campaign.number(id) >= Campaign.max_of(id)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", 0)
+		words.add_child(Ui.label("%s  %d / %d" % [recipe["name"], Campaign.number(id), Campaign.max_of(id)], 19))
+		words.add_child(Ui.label(need, 15, Ui.GOLD, 300))
+		words.add_child(Ui.label(recipe["text"], 15, Ui.FADED, 300))
+		var make := Ui.button("Vaatii perkin" if not known else ("Täynnä" if full else "Valmista"), _do.bind("craft", Campaign.craft.bind(id), "Valmistit: %s" % recipe["name"]), Campaign.can_craft(id), 16)
+		make.custom_minimum_size.x = 130
+		make.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		columns[int(i >= ceili(recipes.size() / 2.0))].add_child(Ui.row([Pictures.of(id), words, make], 10))
+
+
+func _info() -> void:
+	var facts := Facts.all()
+	var columns := [_column(0, "Tiedot"), _column(1)]
+	if facts.is_empty():
+		columns[0].add_child(Ui.label("Sivu on vielä tyhjä.", 19))
+	var letters := 200   # otsikko on vasemmalla sivulla
+	for fact: Array in facts:
+		letters += fact[1].length() + 110
+	var used := 200
+	for fact: Array in facts:
+		var box: VBoxContainer = columns[int(used >= letters / 2.0)]
+		used += fact[1].length() + 110
+		box.add_child(Ui.label(fact[0], 20, Ui.GOLD))
+		box.add_child(Ui.label(fact[1], 17, Ui.PAPER, 560))
+
+
+func _last() -> void:
+	var left := _column(0, "Asetukset")
+	left.add_child(Ui.row([Ui.button("Äänet: %s" % ("päällä" if Sounds.sounds else "pois"), _switch.bind(false))]))
+	left.add_child(Ui.row([Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch.bind(true))]))
+	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
+	left.add_child(Ui.row([_full]))
+	var right := _column(1, "Matkaan")
+	right.add_child(Ui.row([Ui.button("Farmi", asked.emit.bind("farm"))]))
+	right.add_child(Ui.row([Ui.button("Hautausmaa", asked.emit.bind("graveyard"))]))
+	right.add_child(Ui.row([Ui.button("Tallenna ja lopeta", asked.emit.bind("quit"))]))
+
+
+func _switch(tune: bool) -> void:
+	if tune:
+		Sounds.music = not Sounds.music
+	else:
+		Sounds.sounds = not Sounds.sounds
+	if sounds != null:
+		sounds.refresh()
+	_fill()
+
+## Aseiden luvut yhdellä rivillä.
+static func weapon_text(id: String) -> String:
+	var data := Rules.weapon(id)
+	var parts: Array[String] = ["vaurio %d-%d" % [data["damage"][0], data["damage"][1]]]
+	if data.has("capacity"):
+		parts.append("lipas %d" % int(data["capacity"]))
+	if data.has("optimal_range"):
+		parts.append("etäisyys %s%d" % ["4-" if data.has("optimal_min") else "", int(data["optimal_range"])])
+	if data.has("cone_deg"):
+		parts.append("kartio %d°" % int(data["cone_deg"]))
+	if int(data.get("hit", 0)) != 0:
+		parts.append("%+d osumiin" % int(data["hit"]))
+	parts.append({"elephant": "2 toimintoa, 3x suojiin", "bow": "äänetön, 1 laukaus vuorossa", "knife": "voi heittää 4 ruutua",
+			"axe": "isku kolmeen ruutuun", "pick": "5x suojiin", "machete": "kaksi iskua, kumpikin %d" % int(data.get("double_hit", 0))}.get(Rules.base(id), ""))
+	return ", ".join(parts.filter(func(p: String) -> bool: return p != ""))
+
+
+## Nahkakannet, sivupino ja taitteeseen kaartuvat sivut.
+static func _make_book() -> Array:
+	var out := Carving.new(GRID)
+	for x in GRID.x:
+		var far := absf(x + 0.5 - GRID.x / 2.0)
+		var bend := exp(-far / 3.0)
+		for y in GRID.y:
+			var inside := far < PAGE.x and y >= 4 and y < 4 + PAGE.y
+			if inside and far >= PAGE.x - 3 and (x + y / 40) % 2 == 0:
+				out.lay(x, y, 8, Color("cbb98e"))      # alempien sivujen reunat
+			elif inside:
+				var c := Color("f2e8cf").darkened(0.38 * bend + 0.012 * float(absi(hash(Vector2i(x / 3, y / 3))) % 3))
+				out.lay(x, y, 3 + roundi(7.0 * (1.0 - bend)), c)
+			else:
+				var stitch := (x in [1, GRID.x - 2] and y % 4 < 2) or (y in [1, GRID.y - 2] and x % 4 < 2)
+				out.lay(x, y, 0, Color("d0a868") if stitch else Color("5e3820").darkened(0.05 * float((x * 7 + y * 13) % 5)))
+	return [out, out.mesh()]
+
+
+## Viivamittari musteella. Miinusmerkkinen arvo = ei vielä osoitinta. both: nolla on keskellä.
+class Meter extends Control:
+	var _value: float
+	var _both: bool
+
+	func _init(value: float, both: bool) -> void:
+		_value = value
+		_both = both
+		custom_minimum_size = Vector2(420, 30)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var wide := 400.0
+		draw_line(Vector2(8, 15), Vector2(8 + wide, 15), INK, 3.0)
+		for i in 11:
+			var high := 9.0 if i in [0, 5, 10] else 5.0
+			draw_line(Vector2(8 + wide * i / 10.0, 15 - high), Vector2(8 + wide * i / 10.0, 15 + high), INK, 2.0)
+		if _value < 0.0:
+			return
+		var x := 8 + wide * clampf(_value, 0.0, 1.0)
+		var from := 8 + wide / 2.0 if _both else 8.0
+		draw_line(Vector2(from, 15), Vector2(x, 15), RED, 7.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 4), Vector2(x + 8, 15), Vector2(x, 26), Vector2(x - 8, 15)]), RED)
+
+
+## Pieni suljettu kirja ruudun kulmassa. Nauha pilkottaa, kun perkin voi valita.
+class Icon extends Control:
+	signal pressed
+	const DOT := 5.0
+	var ribbon := false:
+		set(value):
+			ribbon = value
+			queue_redraw()
+	var _over := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(13, 16) * DOT
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mouse_entered.connect(func() -> void:
+			_over = true
+			queue_redraw())
+		mouse_exited.connect(func() -> void:
+			_over = false
+			queue_redraw())
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			pressed.emit()
+
+	func _bit(x: int, y: int, wide: int, high: int, color: Color) -> void:
+		draw_rect(Rect2(Vector2(x, y) * DOT, Vector2(wide, high) * DOT), color.lightened(0.18) if _over else color)
+
+	func _draw() -> void:
+		_bit(1, 1, 11, 13, Color("2c180c"))
+		_bit(1, 0, 10, 13, Color("6e4224"))
+		_bit(1, 0, 2, 13, Color("4e2c16"))
+		_bit(11, 1, 1, 12, Color("e8dcba"))
+		_bit(3, 12, 8, 1, Color("e8dcba"))
+		for x: int in [4, 9]:
+			_bit(x, 2, 1, 1, Color("c89a50"))
+			_bit(x, 9, 1, 1, Color("c89a50"))
+		_bit(5, 5, 4, 2, Color("8a5a34"))
+		if ribbon:
+			_bit(8, 12, 2, 4, Color("d8b030"))
+			_bit(8, 15, 1, 1, Color("f0d060"))
