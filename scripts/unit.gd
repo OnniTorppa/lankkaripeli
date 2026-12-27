@@ -107,14 +107,16 @@ var march := false             # väijytykseen kävelevä kulkee tuplavauhtia
 var search := 0                # vuoroja, jotka etsii ruumiin löydyttyä
 var search_at: Vector3i
 
+var _girth := Vector2.ZERO     # kehon tyyppi: leveys sivulle ja syvyys taakse verrattuna tavalliseen
+var _hang := HANG              # vapaan käden paikka
 var hand_right := HANG:
 	set(value):
 		hand_right = value
-		_bend(_arms[0], SHOULDER, value)
+		_bend(_arms[0], SHOULDER + Vector3(_girth.x, 0, 0), value)
 var hand_left := _mirror(HANG):
 	set(value):
 		hand_left = value
-		_bend(_arms[1], _mirror(SHOULDER), value)
+		_bend(_arms[1], _mirror(SHOULDER + Vector3(_girth.x, 0, 0)), value)
 
 var _model := Node3D.new()
 var _left: Node3D
@@ -148,6 +150,8 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	home = start
 	position = cell_to_world(start)
 	add_child(_model)
+	_girth = parts.get("girth", Vector2.ZERO)
+	_hang = HANG + Vector3(_girth.x, 0, 0)
 	_add_piece(parts.get("body", {}), Voxels.CENTERED)
 	_left = _add_leg(parts.get("left", {}))
 	_right = _add_leg(parts.get("right", {}))
@@ -157,8 +161,8 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	for i in int(data.get("knives", 0)):
 		knives.append({"tier": 0, "mods": []})
 	_add_guns(parts.get("guns", {}))
-	hand_right = HANG
-	hand_left = _mirror(HANG)
+	hand_right = _hang
+	hand_left = _mirror(_hang)
 	_add_marker(color)
 
 
@@ -389,6 +393,17 @@ func _aim_piece(node: Node3D, from: Vector3, to: Vector3) -> void:
 
 ## Missä ase on, kun se ei ole kädessä. Toinen yhden käden ase on vasemmalla lonkalla.
 func _stored(id: String) -> Dictionary:
+	var place := _stored_normal(id).duplicate()
+	var at: Vector3 = place["at"]
+	if Rules.base(id) in ["knife", "tnt"] or Rules.weapon(id)["class"] == "one":
+		at.x += signf(at.x) * _girth.x   # lonkalla
+	if at.z > 2.0:
+		at.z += _girth.y                 # selässä
+	place["at"] = at
+	return place
+
+
+func _stored_normal(id: String) -> Dictionary:
 	var kind := Rules.base(id)
 	if STORED.has(kind) and kind != "revolver":
 		return STORED[kind]
@@ -406,6 +421,9 @@ func _held_place(id: String) -> Dictionary:
 	var kind := Rules.base(id)
 	var place: Dictionary = HELD.get(kind, HELD["revolver"])
 	if not prone:
+		if _girth.x != 0.0:
+			place = place.duplicate()
+			place["at"] += Vector3(_girth.x, 0, 0)
 		return place
 	# Maassa hahmon yläpuoli on kallistettu eteen, joten ase osoittaa päälaen suuntaan.
 	var low := {"at": Vector3(4.5, 24 if place.has("left") else 28.5, -1), "turn": Vector3(90, 0, 0)}
@@ -426,12 +444,12 @@ func hold(id: String) -> void:
 	_swap = create_tween().set_trans(Tween.TRANS_SINE)
 	if before != "" and before != id:
 		_move_hand("hand_right", _stored(before)["at"], 0.2, false)
-		_move_hand("hand_left", _mirror(HANG), 0.2, true)
+		_move_hand("hand_left", _mirror(_hang), 0.2, true)
 		for gun: String in _guns:
 			if gun != id:
 				_move_gun(gun, _stored(gun), 0.2)
 	if id == "":
-		_move_hand("hand_right", HANG, 0.12, false)
+		_move_hand("hand_right", _hang, 0.12, false)
 		return
 	if before != id:
 		_move_hand("hand_right", _stored(id)["at"], 0.16, false)
@@ -461,7 +479,7 @@ func _grip(id: String) -> void:
 	var place := _held_place(id)
 	_move_hand("hand_right", place["at"], 0.24, false)
 	_move_gun(id, place, 0.24)
-	_move_hand("hand_left", place["at"] + place["left"] if place.has("left") else _mirror(HANG), 0.24, true)
+	_move_hand("hand_left", place["at"] + place["left"] if place.has("left") else _mirror(_hang), 0.24, true)
 
 
 ## Lyönti: ase nousee olalle ja tulee alas eteen. Nyrkeillä vain käsi liikkuu.
@@ -479,7 +497,7 @@ func swing() -> void:
 	if gun != null:
 		_grip(_held)
 	else:
-		_move_hand("hand_right", HANG, 0.2, false)
+		_move_hand("hand_right", _hang, 0.2, false)
 
 
 func kick() -> void:
@@ -555,7 +573,7 @@ func release_tnt() -> void:
 	if not _guns.has("tnt"):
 		return
 	_held = ""
-	_put("tnt", STORED["tnt"])
+	_put("tnt", _stored("tnt"))
 	_guns["tnt"].visible = tnt > 0
 	hold(weapons[0] if not weapons.is_empty() else "")
 
@@ -564,7 +582,7 @@ func release_tnt() -> void:
 func release_knife() -> void:
 	_held = ""
 	if _guns.has("knife"):
-		_put("knife", STORED["knife"])
+		_put("knife", _stored("knife"))
 	show_knife()
 
 
@@ -724,7 +742,7 @@ func _stride(t: float) -> void:
 	_left.rotation.x = swing * 0.6
 	_right.rotation.x = -swing * 0.6
 	if _held == "" or not _held_place(_held).has("left"):
-		hand_left = _mirror(HANG) + Vector3(0, absf(swing), swing * 3.0)
+		hand_left = _mirror(_hang) + Vector3(0, absf(swing), swing * 3.0)
 
 
 ## Tikkaat kiivetään pystysuoraan ruudun keskellä kasvot seinään päin,
@@ -746,8 +764,8 @@ func _climb(foot: Vector3i, top: Vector3i, up: bool) -> void:
 	cell = top if up else foot
 	_left.rotation.x = 0.0
 	_right.rotation.x = 0.0
-	hand_right = HANG
-	hand_left = _mirror(HANG)
+	hand_right = _hang
+	hand_left = _mirror(_hang)
 	hold(gun)
 
 
@@ -772,7 +790,7 @@ func _hop(from: Vector3, to: Vector3) -> void:
 		var bend := sin(t * PI)
 		_left.rotation.x = bend * 0.9
 		_right.rotation.x = bend * 0.4
-		hand_right = HANG.lerp(Vector3(6, 19, -4), bend)
+		hand_right = _hang.lerp(Vector3(6, 19, -4), bend)
 		hand_left = _mirror(hand_right)
 	tween.tween_method(pose, 0.0, 1.0, HOP_TIME)
 	await tween.finished
@@ -794,8 +812,8 @@ func _jump(to: Vector3i) -> void:
 	tween.tween_property(_model, "scale", Vector3(1.08, 0.72, 1.08), 0.06)
 	tween.tween_property(_model, "scale", Vector3.ONE, 0.14)
 	await tween.finished
-	hand_right = HANG
-	hand_left = _mirror(HANG)
+	hand_right = _hang
+	hand_left = _mirror(_hang)
 	hold(gun)
 
 

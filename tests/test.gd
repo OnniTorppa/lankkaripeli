@@ -15,6 +15,7 @@ const Campaign := preload("res://scripts/campaign.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Daily := preload("res://scripts/daily.gd")
+const Looks := preload("res://scripts/looks.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Graveyard := preload("res://scripts/graveyard.gd")
 
@@ -83,6 +84,7 @@ func _run() -> void:
 		"betray": await _test_betray()
 		"leave": await _test_leave()
 		"slots": await _test_slots()
+		"looks": await _test_looks()
 		"town": await _test_town()
 		"camp": await _test_camp()
 		_ when part.begins_with("skull"): await _measure(part)
@@ -431,6 +433,102 @@ func _test_campaign() -> void:
 	u.free()
 
 
+## Hahmon ulkonäkö: arvot, luontiruutu, tallennus, kaupunki, taistelu ja hauta.
+func _test_looks() -> void:
+	# Kaikki vaihtoehdot rakentuvat, eikä mikään muuta sääntöjä tai jätä asetta kehon sisään.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 74
+	var fine := true
+	for i in 200:
+		var woman := i % 2 == 0
+		var rolled := Looks.roll(dice, woman)
+		fine = fine and Looks.clean(rolled, woman) == rolled and Voxels.person(Looks.model({"woman": woman, "look": rolled})).has("body")
+	_check(fine, "200 arvottua hahmoa on kelvollisia")
+	for woman: bool in [false, true]:
+		for row: Array in Looks.ROWS:
+			for id: String in Looks.options(row[1], woman):
+				var one := Looks.standard(woman)
+				one[row[1]] = id
+				fine = fine and Voxels.person(Looks.model({"woman": woman, "look": one}))["body"].size() > 100
+	_check(fine, "jokainen vaihtoehto rakentuu")
+	_check(Looks.clean({"hair": "pitka", "beard": 7, "skin": "zzz", "hat": null, "legs": "hame", "roska": 1}, false) == Looks.standard(false), "tuntemattomat arvot korvataan oletuksella")
+	_check(Looks.clean("rikki", true) == Looks.standard(true), "rikkinäinen ulkonäkö korvataan oletuksella")
+	_check(Looks.options("beard", true).is_empty() and not Looks.options("legs", false).has("hame"), "parta vain miehellä, hame vain naisella")
+	_check(Looks.roll_seed(5, true) == Looks.roll_seed(5, true), "toverin ulkonäkö pysyy samana")
+	for build: String in ["thin", "medium", "large"]:
+		var u := Unit.new()
+		var figure := Voxels.person(Looks.model({"look": Looks.standard(false).merged({"build": build}, true)}))
+		u.setup("player", Vector3i.ZERO, figure, Color.WHITE)
+		var back := 0
+		for v: Vector3i in figure["body"]:
+			if v.y in range(14, 20) and v.x == 7:
+				back = maxi(back, v.z + 1)
+		_check(u._stored("shotgun")["at"].z + 6.0 >= back + 1.0, "ase on selän ulkopuolella: %s" % build)
+		u.free()
+
+	# Luontiruutu valikosta oikeaan peliin
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.8)
+	var menu: Node = current_scene
+	menu.create({"first": "Aino", "last": "Salo", "woman": true}, menu.begin.bind(false))
+	await _wait(0.2)
+	var creator: Node = menu._panel
+	creator.step("hair", 1)
+	_check(creator.look["hair"] == "letti", "nuoli vaihtaa hiukset")
+	creator.step("build", -1)
+	creator.step("build", -1)
+	_check(creator.look["build"] == "large", "valinnat kiertävät ympäri")
+	creator.shuffle()
+	creator.reset()
+	_check(creator.look == Looks.standard(true), "Palauta tuo alkuperäisen")
+	creator.paint("hair_color", Looks.HAIRS[4])
+	_check(creator.look["beard_color"] == Looks.standard(true)["beard_color"], "oma parran väri ei vaihdu hiusten mukana")
+	creator.step("top", -1)
+	var made: Dictionary = creator.look
+	creator.cancelled.emit()
+	await _wait(0.2)
+	_check(menu.find_children("first", "LineEdit", true, false)[-1].text == "Aino", "Takaisin säilyttää nimen")
+	menu.create({"first": "Aino", "last": "Salo", "woman": true, "look": made}, menu.begin.bind(false))
+	await _wait(0.2)
+	menu._panel.finish()
+	await _wait(1.0)
+	var look: Dictionary = Campaign.state["person"]["look"]
+	_check(look["hair_color"] == Looks.HAIRS[4] and look["top"] == "poncho", "ulkonäkö siirtyy seikkailuun")
+	Campaign.save()
+	_check(Campaign.resume() and Campaign.state["person"]["look"] == look, "ulkonäkö säilyy tallennuksessa")
+
+	# Kaupunki: myöhemmin vain hiukset ja vaatteet, vanha tallennus kerran kokonaan
+	var town: Node = current_scene
+	town.open("person")
+	town._wardrobe()
+	await _wait(0.2)
+	_check(town._panel._limited, "kaupungissa voi vaihtaa vain hiukset ja vaatteet")
+	for i in 20:
+		town._panel.shuffle()
+		fine = fine and town._panel.look["skin"] == look["skin"] and town._panel.look["face"] == look["face"] and town._panel.look["build"] == look["build"]
+	_check(fine, "arvonta kaupungissa ei muuta pysyviä osia")
+	town._panel.look["hat"] = "knalli"
+	town._panel.finish()
+	await _wait(0.2)
+	_check(Campaign.state["person"]["look"]["hat"] == "knalli" and is_instance_valid(town._player) and town._panel != null, "uudet vaatteet päälle kaupungissa")
+	Campaign.state["person"].erase("look")
+	_check(Looks.model(Campaign.state["person"])["hat_style"] == "lieri", "vanhan tallennuksen hahmo näyttää samalta kuin ennen")
+	town._wardrobe()
+	await _wait(0.2)
+	_check(not town._panel._limited, "vanhan hahmon voi muokata kerran kokonaan")
+	town._panel.look["build"] = "large"
+	town._panel.finish()
+	await _wait(0.2)
+	town._wardrobe()
+	_check(town._panel._limited, "toisella kerralla enää hiukset ja vaatteet")
+	town.close()
+
+	# Hauta muistaa ulkonäön
+	Campaign.bury("Testi", {}, "", false)
+	var graves: Array = JSON.parse_string(FileAccess.get_file_as_string(Campaign.grave_path))
+	_check(graves[-1]["person"]["look"]["build"] == "large", "hauta muistaa ulkonäön")
+
+
 ## Valikko, kaupunki ja kassakaappitehtävä alusta loppuun oikealla grafiikalla.
 func _test_town() -> void:
 	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
@@ -448,6 +546,8 @@ func _test_town() -> void:
 	last.text_changed.emit(last.text)
 	await _shot("31b_lupa")
 	last.text_submitted.emit(last.text)
+	await _wait(0.3)
+	current_scene._panel.finish()   # luontiruutu: valmis hahmo kelpaa heti
 	await _wait(1.0)
 	_check(current_scene._player.display_name == "Mr. Mäkelä", "nimi näkyy kaupungissa")
 	var town: Node = current_scene
@@ -3286,11 +3386,17 @@ func _test_prologue() -> void:
 	change_scene_to_file("res://main.tscn")
 	await _wait(1.0)
 	_check(not Campaign.prologue_seen(), "ensimmäinen hahmo ei ole nähnyt prologia")
-	current_scene.choose_prologue(true)
+	var hero := {"first": "Aino", "last": "Salo", "woman": true, "look": Looks.standard(true).merged({"hat": "knalli", "build": "large"}, true)}
+	current_scene.name_hero(true)
+	await _wait(0.2)
+	_check(current_scene.find_children("last", "LineEdit", true, false).size() == 1, "nimi kysytään ennen prologia")
+	current_scene.choose_prologue(hero, true)
 	await process_frame
 	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
 	var b := current_scene
 	_check(b.map_kind == "farm" and b._night and b.enemies.is_empty() and b.player.weapons == ["revolver"] and b.player.tnt == 0, "prologi alkaa yöllä farmilta ilman vihollisia")
+	_check(b.player.display_name == "Aino Salo" and b.player._girth.x > 0.0, "prologi pelataan omalla hahmolla")
+	_check(not Campaign.has_save(), "seikkailu ei ala ennen prologin loppua")
 	await _wait(1.0)
 	await _shot("130_prologi")
 	var walk := func(to: Vector3i) -> void:
@@ -3353,14 +3459,25 @@ func _test_prologue() -> void:
 	await _wait(4.0)
 	await _shot("134_prologin_loppu")
 	_check(Campaign.prologue_seen(), "prologi on nähty")
-	Campaign.pending = {"ironman": true, "setting": "normal"}
+	var last_button: Button = b.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == "Lähde kostamaan")[0]
+	last_button.pressed.emit()
+	await _wait(1.0)
+	_check(current_scene.scene_file_path.ends_with("town.tscn") and current_scene._player.display_name == "Aino Salo" and Campaign.state["ironman"], "loppunappi vie omalla hahmolla kaupunkiin")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
+	Campaign.draft = hero
+	# Kesken jäänyt prologi: hahmo on valmiina, kun aloittaa uudelleen
 	change_scene_to_file("res://main.tscn")
 	await _wait(1.0)
-	_check(current_scene.find_children("last", "LineEdit", true, false).size() == 1 and Campaign.pending.is_empty(), "prologin jälkeen allekirjoitetaan lupa")
-	current_scene.choose_prologue(true)
+	current_scene.name_hero(true)
+	await _wait(0.2)
+	_check(current_scene.find_children("first", "LineEdit", true, false)[-1].text == "Aino" and Campaign.draft["look"]["hat"] == "knalli", "keskeytetty prologi ei hukkaa hahmoa")
+	current_scene.choose_prologue(hero, true)
 	await _wait(0.2)
 	await _shot("135_ohitus")
 	_check(current_scene.scene_file_path.ends_with("main.tscn"), "seuraava hahmo voi ohittaa prologin")
+	current_scene.begin(hero, true)
+	await _wait(1.0)
+	_check(current_scene.scene_file_path.ends_with("town.tscn") and Campaign.state["person"]["look"]["build"] == "large" and Campaign.draft.is_empty(), "ohitus vie suoraan kaupunkiin")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.prologue_path()))
 
 

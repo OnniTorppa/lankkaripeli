@@ -15,6 +15,7 @@ const Battle := preload("res://scripts/battle.gd")
 const TravelMap := preload("res://scripts/travel_map.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
 const Ui := preload("res://scripts/ui.gd")
+const Creator := preload("res://scripts/creator.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pictures := preload("res://scripts/pictures.gd")
@@ -81,13 +82,7 @@ func _ready() -> void:
 	_map = Maps.home_town()
 	var start: Vector3i = Maps.fill(_map, _grid)[0][1]
 	_build(self, _map, _grid, 10.0 + Campaign.number("day") * 3 % 9)
-	_player = Unit.new()
-	_player.setup("player", start, Voxels.person(Battle.player_look(Campaign.is_woman())), Ui.PAPER)
-	if Campaign.name_of(Campaign.state) != "":
-		_player.display_name = Campaign.name_of(Campaign.state)
-		_player.heal(0)
-	add_child(_player)
-	_player.hide_marker()
+	_dress(start)
 	_camera.position = Vector3(18, 15, 31)
 	_camera.rotation.x = deg_to_rad(-38)
 	_camera.fov = 45
@@ -136,6 +131,35 @@ func _ready() -> void:
 		_say("%s: \"Hei, %s! En unohda, että autoit minua.\"" % [deeds["friend"], _player.display_name])
 	_refresh()
 	_process.call_deferred(0.0)
+
+
+## Pelaajan hahmo kaupungissa. Tehdään uudelleen, kun ulkonäkö vaihtuu.
+func _dress(at: Vector3i) -> void:
+	if _player != null:
+		_player.queue_free()
+	_player = Unit.new()
+	_player.setup("player", at, Voxels.person(Battle.player_look(Campaign.state.get("person", {}))), Ui.PAPER)
+	if Campaign.name_of(Campaign.state) != "":
+		_player.display_name = Campaign.name_of(Campaign.state)
+		_player.heal(0)
+	add_child(_player)
+	_player.hide_marker()
+
+
+## Hiukset ja vaatteet. Vanhan tallennuksen hahmon voi muokata kerran kokonaan.
+func _wardrobe() -> void:
+	close()
+	var person: Dictionary = Campaign.state.get("person", {})
+	var creator := Creator.new(person, person.has("look"), Campaign.weapons())
+	creator.cancelled.connect(open.bind("person"))
+	creator.done.connect(func(look: Dictionary) -> void:
+		person["look"] = look
+		Campaign.state["person"] = person
+		Campaign.save()
+		_dress(_player.cell)
+		open("person"))
+	_root.add_child(creator)
+	_panel = creator
 
 
 func _process(delta: float) -> void:
@@ -659,4 +683,5 @@ func _person() -> void:
 	for part: Array in [["Vammat", "injuries"], ["Varusteet", "gear"], ["Perkit", "perks"]]:
 		var names := perk_names(Campaign.state[part[1]], part[1])
 		box.add_child(Ui.label("%s: %s" % [part[0], ", ".join(names) if not names.is_empty() else "ei vielä"], 20, Ui.PAPER, 580))
+	box.add_child(Ui.button("Vaihda hiukset ja vaatteet" if Campaign.state.get("person", {}).has("look") else "Muokkaa ulkonäköä (kerran kokonaan)", _wardrobe))
 	box.add_child(Ui.button("Takaisin", close))

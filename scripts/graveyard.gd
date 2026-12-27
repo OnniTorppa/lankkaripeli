@@ -148,7 +148,7 @@ func show_page(page: int) -> void:
 
 func _figure(grave: Dictionary) -> Unit:
 	var unit := Unit.new()
-	unit.setup("player", Vector3i.ZERO, Voxels.person(Battle.player_look(grave.get("person", {}).get("woman", false))), Color.WHITE)
+	unit.setup("player", Vector3i.ZERO, Voxels.person(Battle.player_look(grave.get("person", {}))), Color.WHITE)
 	unit.hide_marker()
 	return unit
 

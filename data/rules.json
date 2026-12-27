@@ -129,7 +129,7 @@
       { "at": [28, 6], "text": "Seinä aukesi. Hae kultakala", "label": "Kultakala" }
     ],
     "tnt": 3, "enemy_hp": 40,
-    "end": "Viisi ratsastajaa katosi yöhön. Farmi on poissa, eikä kultakalakaan selvinnyt.\nPölylaakson sheriffi antaa sinulle luvan kantaa asetta. Loput on sinun käsissäsi."
+    "end": "Viisi ratsastajaa katosi yöhön. Farmi on poissa, eikä kultakalakaan selvinnyt.\nAseenkantolupa on taskussasi. Loput on sinun käsissäsi."
   },
   "farm": {
     "bed": { "name": "Sänky", "price": 400, "text": "Lepo omassa sängyssä on ilmainen." },

@@ -6,6 +6,7 @@ const Campaign := preload("res://scripts/campaign.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const Pals := preload("res://scripts/pals.gd")
+const Looks := preload("res://scripts/looks.gd")
 
 
 # Perkit, joiden ase lukee vain tekstissä. Vihollisille niitä ei arvota.
@@ -54,10 +55,15 @@ static func setup(date: String) -> Dictionary:
 	return {
 		"daily": date, "objective": objective, "kind": pick.call(kinds), "seed": dice.randi_range(1, 99999),
 		"biome": pick.call(Biomes.ALL.keys()), "difficulty": int(rules["skulls"]), "setting": "normal", "hour": float(dice.randi_range(7, 21)),
-		"person": Pals.roll(dice)["person"], "perks": perks, "weapons": weapons,
+		"person": _dressed(Pals.roll(dice)["person"], date), "perks": perks, "weapons": weapons,
 		"melee": "" if Rules.base(blade) == "knife" else blade, "tnt": 2, "bandages": 2, "kits": 0, "knives": 2 if Rules.base(blade) == "knife" else 0, "healed": 4,
 		"items": {"smoke": 1, "fire": 1, "nail": 0, "ap": 0, "slug": 0, "plate": dice.randi_range(0, 1)},
 	}
+
+
+static func _dressed(person: Dictionary, date: String) -> Dictionary:
+	person["look"] = Looks.roll_seed(hash(date), person["woman"])
+	return person
 
 
 ## Yksi rivi tekstiä, jonka voi lähettää kaverille.

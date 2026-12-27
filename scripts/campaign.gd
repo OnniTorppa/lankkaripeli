@@ -3,6 +3,7 @@ extends RefCounted
 ## Luvut ovat tiedoston rules.json kohdissa "campaign", "perks", "gear", "shop" ja "injuries".
 
 const Rules := preload("res://scripts/rules.gd")
+const Looks := preload("res://scripts/looks.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 
@@ -13,7 +14,7 @@ static var save_path := "user://seikkailu.json"
 static var grave_path := "user://hautausmaa.json"
 static var active := false
 static var state: Dictionary = {}
-static var pending: Dictionary = {}   # prologin jälkeen allekirjoitettava seikkailu: {"ironman", "setting"}
+static var draft: Dictionary = {}     # nimetty hahmo, jonka seikkailu ei ole vielä alkanut (esim. prologi jäi kesken)
 
 
 # --- Aloitus ja tallennus ---
@@ -31,6 +32,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "nemesis": _read_nemesis(),
 	}
 	sign_license(person)
+	draft = {}
 	active = true
 	restock()
 	roll_missions()
@@ -116,6 +118,8 @@ static func _update_old_save() -> void:
 
 static func sign_license(person: Dictionary) -> void:
 	state["person"] = {"first": str(person.get("first", "")).strip_edges(), "last": str(person.get("last", "")).strip_edges(), "woman": bool(person.get("woman", false))}
+	if person.has("look"):
+		state["person"]["look"] = Looks.clean(person["look"], state["person"]["woman"])
 
 
 ## "Bob Virtanen", "Bob", "Mr. Virtanen" tai "Mrs. Virtanen". Tyhjä, jos lupaa ei ole allekirjoitettu.

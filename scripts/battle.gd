@@ -20,6 +20,7 @@ const Campaign := preload("res://scripts/campaign.gd")
 const Shades := preload("res://scripts/shades.gd")
 const ThrowArc := preload("res://scripts/throw_arc.gd")
 const Foes := preload("res://scripts/foes.gd")
+const Looks := preload("res://scripts/looks.gd")
 const Fog := preload("res://scripts/fog.gd")
 const Pals := preload("res://scripts/pals.gd")
 const VoxelProps := preload("res://scripts/voxel_props.gd")
@@ -28,10 +29,6 @@ const Sounds := preload("res://scripts/sounds.gd")
 const Daily := preload("res://scripts/daily.gd")
 
 const NO_CELL := Vector3i(-1, -1, 0)
-const PLAYER_LOOK := {
-	"coat": Color("7a5433"), "vest": Color("3f5a6a"), "shirt": Color("eee2c8"), "trousers": Color("4a5878"),
-	"hat": Color("b08a56"), "scarf": Color("b83a2a"), "hair": Color("5a3a22"),
-}
 const BANDIT_LOOK := {
 	"coat": Color("3b3632"), "vest": Color("6a4030"), "shirt": Color("b8a890"), "trousers": Color("5c5044"),
 	"hat": Color("2c2622"), "scarf": Color("8f2a22"), "hair": Color("221a16"), "mask": true,
@@ -90,8 +87,8 @@ static func enemy_look(id: String) -> Dictionary:
 	return {"medic": MEDIC_LOOK, "nemesis": NEMESIS_LOOK}.get(id, ENEMY_LOOKS.get(id, BANDIT_LOOK))
 
 
-static func player_look(woman: bool) -> Dictionary:
-	return PLAYER_LOOK.merged({"woman": true, "scarf": Color("3f7a78"), "coat": Color("8a4a3a"), "hair": Color("7a3d1e")}, true) if woman else PLAYER_LOOK
+static func player_look(person: Dictionary) -> Dictionary:
+	return Looks.model(person)
 
 
 static var mission: Dictionary = {}    # tyhjä = harjoitus
@@ -337,7 +334,7 @@ func _build_map(map: Dictionary) -> void:
 	_ladder_nodes = Maps.add_models(grid, self)
 	for spawn: Array in spawns:
 		match spawn[0]:
-			"P": player = _spawn("player", spawn[1], Voxels.person(player_look(Campaign.is_woman() if not mission.is_empty() else practice.get("person", {}).get("woman", false))), PLAYER_COLOR)
+			"P": player = _spawn("player", spawn[1], Voxels.person(player_look(Campaign.state.get("person", {}) if not mission.is_empty() else practice.get("person", {}))), PLAYER_COLOR)
 			_:
 				var id: String = Maps.ENEMIES[spawn[0]]
 				enemies.append(_spawn(id, spawn[1], Voxels.person(enemy_look(id)), ENEMY_COLOR))
@@ -413,12 +410,8 @@ func _prepare_units(difficulty: int) -> void:
 ## Palkatut toverit tulevat pelaajan viereen.
 func _join_pals() -> void:
 	for pal: Dictionary in (practice.get("pals", []) if mission.is_empty() else Campaign.state["pals"]):
-		var shades := RandomNumberGenerator.new()
-		shades.seed = int(pal["seed"])
-		var look: Dictionary = FRIEND_LOOKS["deputy"].duplicate()
-		for part: String in ["coat", "vest", "scarf"]:
-			look[part] = Color.from_hsv(shades.randf(), 0.45, 0.35 + shades.randf() * 0.3)
-		look["woman"] = pal["person"]["woman"]
+		var woman: bool = pal["person"]["woman"]
+		var look := Looks.model({"woman": woman, "look": Looks.roll_seed(int(pal["seed"]), woman)})
 		Pals.prepare(_add_friend("companion", grid.nearest_free(player.cell), look), pal, Voxels.guns())
 
 
@@ -2056,9 +2049,9 @@ func _epilogue() -> void:
 		tween.tween_callback(rider.queue_free)
 	await _pause(4.5)
 	Campaign.mark_prologue()
-	_hud.show_end("Farmi paloi", Rules.section("prologue")["end"], [["Allekirjoita aseenkantolupa", func() -> void:
-		Campaign.pending = {"ironman": practice.get("ironman", true), "setting": practice.get("setting", "normal")}
-		to_menu()]])
+	_hud.show_end("Farmi paloi", Rules.section("prologue")["end"], [["Lähde kostamaan", func() -> void:
+		Campaign.start(practice.get("ironman", true), practice.get("person", {}), practice.get("setting", "normal"))
+		get_tree().change_scene_to_file("res://town.tscn")]])
 
 
 # --- Haaste ja väijytys ---

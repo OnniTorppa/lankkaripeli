@@ -12,6 +12,7 @@ const Scenario := preload("res://scripts/scenario.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Daily := preload("res://scripts/daily.gd")
+const Creator := preload("res://scripts/creator.gd")
 const FullScreenMode := preload("res://scripts/screen.gd")
 
 static var _choice := {"one": "revolver", "one2": "revolver", "two": "shotgun", "melee": "", "tier": 0, "perks": [], "who": "aloittelija", "supplies": false, "pals": 0, "scene": Scenario.fresh(), "setting": "normal"}
@@ -36,13 +37,7 @@ func _ready() -> void:
 	add_child(layer)
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_root)
-	if Campaign.pending.is_empty():
-		show_main()
-	else:   # prologi on juuri pelattu
-		var next := Campaign.pending
-		Campaign.pending = {}
-		_setting = next["setting"]
-		license(begin.bind(next["ironman"]))
+	show_main()
 
 
 func _process(delta: float) -> void:
@@ -118,38 +113,45 @@ func choose_mode() -> void:
 	box.add_child(Ui.offer("Vaikeus: %s" % settings[_setting]["name"], settings[_setting]["text"], Ui.button("Vaihda", func() -> void:
 		_setting = names[(names.find(_setting) + 1) % names.size()]
 		choose_mode())))
-	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako.", Ui.button("Valitse", choose_prologue.bind(true))))
-	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", choose_prologue.bind(false))))
+	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako.", Ui.button("Valitse", name_hero.bind(true))))
+	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", name_hero.bind(false))))
 	box.add_child(Ui.button("Takaisin", show_main))
 
 
+## Lupa ja ulkonäkö ennen prologia. Kesken jäänyt hahmo on valmiina. Vanha tallennus säilyy, kunnes seikkailu alkaa.
+func name_hero(ironman: bool) -> void:
+	license(choose_prologue.bind(ironman), Campaign.draft)
+
+
 ## Ensimmäinen hahmo pelaa aina prologin. Seuraavat voivat ohittaa sen.
-func choose_prologue(ironman: bool) -> void:
+func choose_prologue(person: Dictionary, ironman: bool) -> void:
+	Campaign.draft = person
 	if not Campaign.prologue_seen():
-		play_prologue(ironman)
+		play_prologue(person, ironman)
 		return
 	var box := _open("Prologi", 640)
-	box.add_child(Ui.offer("Farmin palo", "Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa.", Ui.button("Pelaa", play_prologue.bind(ironman))))
-	box.add_child(Ui.offer("Ohita prologi", "Suoraan aseenkantolupaan.", Ui.button("Ohita", license.bind(begin.bind(ironman)))))
-	box.add_child(Ui.button("Takaisin", choose_mode))
+	box.add_child(Ui.offer("Farmin palo", "Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa.", Ui.button("Pelaa", play_prologue.bind(person, ironman))))
+	box.add_child(Ui.offer("Ohita prologi", "Suoraan kaupunkiin.", Ui.button("Ohita", begin.bind(person, ironman))))
+	box.add_child(Ui.button("Takaisin", create.bind(person, choose_prologue.bind(ironman))))
 
 
-func play_prologue(ironman: bool) -> void:
+func play_prologue(person: Dictionary, ironman: bool) -> void:
 	Battle.mission = {}
 	Battle.practice = {"objective": "prologue", "kind": "farm", "weapons": ["revolver"], "melee": "", "perks": [], "knives": 0, "tnt": 0, "bandages": 1, "healed": 0,
-			"hour": 22.0, "plain": true, "ironman": ironman, "setting": _setting}
+			"hour": 22.0, "plain": true, "ironman": ironman, "setting": _setting, "person": person}
 	Battle.map_kind = "farm"
 	Battle.map_seed = 1
 	get_tree().change_scene_to_file("res://battle.tscn")
 
 
-## Aseenkantolupa: hahmon nimi ja sukupuoli. Yksi täytetty nimi riittää. done saa henkilön tiedot viimeisenä.
-func license(done: Callable) -> void:
+## Aseenkantolupa: hahmon nimi ja sukupuoli. Yksi täytetty nimi riittää. Sitten valitaan ulkonäkö.
+## done saa henkilön tiedot viimeisenä. known: jo täytetyt tiedot, kun ulkonäöstä palataan takaisin.
+func license(done: Callable, known := {}) -> void:
 	var box := _open("Aseenkantolupa", 640)
 	box.add_child(Ui.label("Pölylaakson sheriffi myöntää tämän luvan kantaa asetta. Yksi nimi riittää.", 18, Ui.FADED.lightened(0.25), 580))
-	var person := {"first": "", "last": "", "woman": false}
+	var person := {"first": "", "last": "", "woman": false}.merged(known, true)
 	var signature := Ui.label("", 30, Ui.GOLD)
-	var sign_button := Ui.button("Allekirjoita", func() -> void: done.call(person), false)
+	var sign_button := Ui.button("Allekirjoita", func() -> void: create(person, done), false)
 	var sexes: Array[Button] = []
 	var refresh := func() -> void:
 		var words := Campaign.name_of({"person": person})
@@ -161,6 +163,7 @@ func license(done: Callable) -> void:
 	for field: Array in [["Etunimi", "first"], ["Sukunimi", "last"]]:
 		var edit := LineEdit.new()
 		edit.name = field[1]
+		edit.text = person[field[1]]
 		edit.max_length = 20
 		edit.custom_minimum_size = Vector2(400, 44)
 		edit.add_theme_font_size_override("font_size", 22)
@@ -172,12 +175,14 @@ func license(done: Callable) -> void:
 			refresh.call())
 		edit.text_submitted.connect(func(_text: String) -> void:
 			if not sign_button.disabled:
-				done.call(person))
+				create(person, done))
 		box.add_child(Ui.row([Ui.label(field[0], 20, Ui.PAPER, 150), edit]))
 		if field[1] == "first":
 			edit.grab_focus.call_deferred()
 	for woman: bool in [false, true]:
 		sexes.append(Ui.button("Nainen" if woman else "Mies", func() -> void:
+			if person["woman"] != woman:
+				person.erase("look")
 			person["woman"] = woman
 			refresh.call()))
 	box.add_child(Ui.row([Ui.label("Sukupuoli", 20, Ui.PAPER, 150), sexes[0], sexes[1]]))
@@ -185,6 +190,21 @@ func license(done: Callable) -> void:
 	box.add_child(sign_button)
 	box.add_child(Ui.button("Takaisin", show_main))
 	refresh.call()
+
+
+## Ulkonäkö luvan jälkeen. Valmiin hahmon voi hyväksyä heti.
+func create(person: Dictionary, done: Callable) -> void:
+	if _panel != null:
+		_panel.queue_free()
+	var creator := Creator.new(person)
+	_panel = creator
+	creator.done.connect(func(look: Dictionary) -> void:
+		person["look"] = look
+		done.call(person))
+	creator.cancelled.connect(func() -> void:
+		person["look"] = creator.look
+		license(done, person))
+	_root.add_child(creator)
 
 
 ## person tulee ensin, koska bind lisää omat arvonsa loppuun.

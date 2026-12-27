@@ -447,41 +447,67 @@ static func _tree(v: Dictionary, rng: RandomNumberGenerator) -> void:
 # --- Hahmot ---
 
 ## Hahmo katsoo suuntaan -Z. Jalat ja aseet ovat erikseen, jotta ne voi liikuttaa ja vaihtaa.
-## look: coat, vest, shirt, trousers, hat, scarf, hair, mask
+## look: värit coat, vest, shirt, trousers, hat, scarf ja hair sekä mask ja woman. Muut ovat valinnaisia (looks.gd):
+## skin, face, build, hair_style, beard, beard_color, hat_style, top, legs, scarf_on.
 static func person(look: Dictionary) -> Dictionary:
-	var skin := Color("d9a077")
+	var skin: Color = look.get("skin", Color("d9a077"))
+	var woman: bool = look.get("woman", false)
+	var mask: bool = look.get("mask", false)
+	var top: String = look.get("top", "takki")
 	var coat: Color = look["coat"]
 	var seam := coat.darkened(0.25)
 	var vest: Color = look["vest"]
 	var scarf: Color = look["scarf"]
-	var hair: Color = look["hair"]
-	var hat: Color = look["hat"]
+	var build: String = look.get("build", "medium")
+	var large := build == "large"
+	var left: int = {"thin": 4, "large": 2}.get(build, 3)              # vartalon vasen reuna
+	var wide := 12 - 2 * left
+	var deep: int = {"thin": 3, "large": 5}.get(build, 4)
+	var back := 4 + deep                                               # ensimmäinen tyhjä voxeli selän takana
+	var belly := 3 if large else 4                                     # liivin etupinta vatsan kohdalla
 	var b := {}
 
 	# Takki, liivi ja paita
-	box(b, Vector3i(3, 13, 4), Vector3i(6, 9, 4), coat)
-	box(b, Vector3i(4, 13, 4), Vector3i(4, 9, 1), vest)
+	box(b, Vector3i(left, 13, 4), Vector3i(wide, 9, deep), vest if top == "liivi" else coat)
+	if top == "nahka":
+		box(b, Vector3i(left, 13, 4), Vector3i(wide, 1, deep), seam)
+	box(b, Vector3i(left + 1, 13, 4), Vector3i(wide - 2, 9, 1), vest)
 	box(b, Vector3i(5, 17, 4), Vector3i(2, 5, 1), look["shirt"])
+	if large:
+		box(b, Vector3i(left + 1, 13, 3), Vector3i(wide - 2, 4, 1), vest)
 	for y: int in [14, 16]:
-		b[Vector3i(5, y, 4)] = BRASS                                     # liivin napit
-	b[Vector3i(4, 15, 4)] = BRASS                                      # kellonketju
-	for y in range(18, 22):
-		b[Vector3i(3 if y < 20 else 4, y, 3)] = seam                     # takin kaulus
-		b[Vector3i(8 if y < 20 else 7, y, 3)] = seam
-	box(b, Vector3i(5, 13, 8), Vector3i(1, 8, 1), seam)                # selän sauma
-	box(b, Vector3i(3, 6, 8), Vector3i(6, 7, 1), coat)                 # takin helma
-	box(b, Vector3i(3, 6, 8), Vector3i(6, 1, 1), seam)
-	box(b, Vector3i(5, 6, 8), Vector3i(1, 4, 1), seam)
+		b[Vector3i(5, y, belly)] = BRASS                                 # liivin napit
+	b[Vector3i(left + 1, 15, belly)] = BRASS                           # kellonketju
+	if top in ["takki", "nahka"]:
+		for y in range(18, 22):
+			var inward := int(y >= 20 and build != "thin")
+			b[Vector3i(left + inward, y, 3)] = seam                        # takin kaulus
+			b[Vector3i(left + wide - 1 - inward, y, 3)] = seam
+		box(b, Vector3i(5, 13, back), Vector3i(1, 8, 1), seam)           # selän sauma
+	if top == "takki":
+		box(b, Vector3i(left, 6, back), Vector3i(wide, 7, 1), coat)      # takin helma
+		box(b, Vector3i(left, 6, back), Vector3i(wide, 1, 1), seam)
+		box(b, Vector3i(5, 6, back), Vector3i(1, 4, 1), seam)
+	if look.get("legs", "") == "hame":
+		box(b, Vector3i(left, 8, 3), Vector3i(wide, 4, 6), look["trousers"])
 
 	# Vyö, solki, panokset ja kotelo
-	box(b, Vector3i(3, 12, 4), Vector3i(6, 1, 4), LEATHER)
-	for x: int in [3, 8]:
+	box(b, Vector3i(left, 12, 4), Vector3i(wide, 1, deep), LEATHER)
+	for x: int in [left, left + wide - 1]:
 		b[Vector3i(x, 12, 3)] = BRASS.darkened(0.15)
 	box(b, Vector3i(5, 12, 3), Vector3i(2, 1, 1), BRASS)
 	for x: int in [3, 5, 7]:
-		b[Vector3i(x, 12, 8)] = BRASS.darkened(0.15)
-	box(b, Vector3i(9, 7, 5), Vector3i(1, 6, 2), LEATHER)
-	box(b, Vector3i(9, 12, 5), Vector3i(1, 1, 3), LEATHER.lightened(0.15))
+		if x >= left:
+			b[Vector3i(x, 12, back)] = BRASS.darkened(0.15)
+	box(b, Vector3i(left + wide, 7, 5), Vector3i(1, 6, 2), LEATHER)
+	box(b, Vector3i(left + wide, 12, 5), Vector3i(1, 1, 3), LEATHER.lightened(0.15))
+	if top == "poncho":
+		for x in range(left, left + wide):
+			for y in range(11 if absf(x - 5.5) < 2.0 else 12, 22):
+				var shade := vest if y in [14, 15] else (seam if y == 17 else coat)
+				var front := 3 - int(large and y < 17)
+				b[Vector3i(x, y, front)] = shade
+				b[Vector3i(x, y, back)] = shade
 
 	if look.get("bag", false):   # puoskarin valkoinen laukku selässä
 		box(b, Vector3i(3, 10, 9), Vector3i(6, 7, 2), Color("f2eee4"))
@@ -489,63 +515,169 @@ static func person(look: Dictionary) -> Dictionary:
 		box(b, Vector3i(4, 13, 11), Vector3i(4, 1, 1), Color("c83a2a"))
 
 	# Käsivarret: nivel on origossa ja käsi osoittaa alas
+	var sleeve: Color = look["shirt"] if top in ["liivi", "poncho"] else coat
 	var upper := {}
-	box(upper, Vector3i(-1, -5, -1), Vector3i(2, 6, 3), coat)
+	box(upper, Vector3i(-1, -5, -1), Vector3i(2, 6, 2 if build == "thin" else 3), coat if top == "poncho" else sleeve)
+	if top == "poncho":
+		box(upper, Vector3i(-1, -4, -1), Vector3i(2, 1, 2 if build == "thin" else 3), vest)
 	var fore := {}
-	box(fore, Vector3i(-1, -4, -1), Vector3i(2, 5, 2), coat)
-	box(fore, Vector3i(-1, -5, -1), Vector3i(2, 1, 2), seam)
+	box(fore, Vector3i(-1, -4, -1), Vector3i(2, 5, 2), sleeve)
+	box(fore, Vector3i(-1, -5, -1), Vector3i(2, 1, 2), sleeve.darkened(0.25))
 	box(fore, Vector3i(-1, -7, -1), Vector3i(2, 2, 2), skin)
 
 	# Huivi ja pää
-	box(b, Vector3i(4, 21, 3), Vector3i(4, 2, 5), scarf)
-	box(b, Vector3i(5, 19, 3), Vector3i(2, 2, 1), scarf.darkened(0.12))
-	box(b, Vector3i(5, 19, 8), Vector3i(2, 3, 1), scarf.darkened(0.12))
+	if look.get("scarf_on", true):
+		box(b, Vector3i(4, 21, 3), Vector3i(4, 2, 5), scarf)
+		box(b, Vector3i(5, 19, 3), Vector3i(2, 2, 1), scarf.darkened(0.12))
+		box(b, Vector3i(5, 19, back), Vector3i(2, 3, 1), scarf.darkened(0.12))
+	else:
+		box(b, Vector3i(4, 21, 4), Vector3i(4, 2, 3), skin.darkened(0.1))
+	_head(b, look, skin, woman, mask)
+	_hat(b, look.get("hat_style", "lieri"), look["hat"], scarf.darkened(0.25))
+
+	var legs: String = look.get("legs", "farkut")
+	return {
+		"body": b, "left": _leg(left, look["trousers"], legs, wide / 2, build), "right": _leg(6, look["trousers"], legs, wide / 2, build),
+		"arm_upper": upper, "arm_fore": fore, "girth": Vector2(3 - left, deep - 4),
+		"guns": guns(),
+	}
+
+
+## Kasvot, hiukset ja parta.
+static func _head(b: Dictionary, look: Dictionary, skin: Color, woman: bool, mask: bool) -> void:
+	var hair: Color = look["hair"]
+	var style: String = look.get("hair_style", "pitka" if woman else "lyhyt")
+	var bald := style == "kalju"
 	box(b, Vector3i(4, 23, 3), Vector3i(4, 7, 5), skin)
-	box(b, Vector3i(4, 23, 8), Vector3i(4, 6, 1), hair)
+	box(b, Vector3i(4, 23, 8), Vector3i(4, 6, 1), skin if bald else hair)
 	for x: int in [3, 8]:
-		box(b, Vector3i(x, 25, 5), Vector3i(1, 4, 3), hair)
+		if not bald:
+			box(b, Vector3i(x, 25, 5), Vector3i(1, 4, 3), hair)
 		b[Vector3i(x, 25, 5)] = skin                                    # korva
 	for x: int in [4, 7]:
 		b[Vector3i(x, 26, 3)] = Color("1e1612")
 		b[Vector3i(x, 27, 3)] = hair
-	if look.get("mask", false):
+	if mask:
+		var scarf: Color = look["scarf"]
 		box(b, Vector3i(4, 22, 2), Vector3i(4, 4, 1), scarf)
 		for x: int in [4, 6]:
 			b[Vector3i(x, 23, 2)] = scarf.lightened(0.3)                  # huivin kuviointi
+		return
+	match look.get("face", ""):
+		"kulmat":   # kulmat laskevat keskelle
+			for x: int in [4, 7]:
+				b[Vector3i(x, 27, 3)] = skin
+				b[Vector3i(x, 28, 3)] = hair
+			box(b, Vector3i(5, 27, 3), Vector3i(2, 1, 1), hair)
+		"arpi":
+			for y: int in [24, 25, 27, 28]:
+				b[Vector3i(7, y, 3)] = skin.lerp(Color("f0b0a0"), 0.65)
+		"pisamat":
+			for x: int in [4, 7]:
+				b[Vector3i(x, 25, 3)] = skin.lerp(Color("8a4020"), 0.4)
+	box(b, Vector3i(5, 25, 2), Vector3i(2, 1, 1), skin.darkened(0.1))
+	if woman:
+		box(b, Vector3i(5, 24, 3), Vector3i(2, 1, 1), Color("a8443c"))    # huulet
 	else:
-		box(b, Vector3i(5, 25, 2), Vector3i(2, 1, 1), skin.darkened(0.1))
-		if look.get("woman", false):
-			box(b, Vector3i(5, 24, 3), Vector3i(2, 1, 1), Color("a8443c"))  # huulet
+		_beard(b, look.get("beard", "viikset"), look.get("beard_color", hair), skin)
+	match style:
+		"pitka":
 			for x: int in [3, 8]:
-				box(b, Vector3i(x, 20, 5), Vector3i(1, 6, 3), hair)          # pitkät hiukset
+				box(b, Vector3i(x, 20, 5), Vector3i(1, 6, 3), hair)
 			box(b, Vector3i(4, 17, 9), Vector3i(4, 12, 1), hair)
 			box(b, Vector3i(5, 14, 9), Vector3i(2, 3, 1), hair.darkened(0.15))
-		else:
-			box(b, Vector3i(4, 24, 2), Vector3i(4, 1, 1), hair)            # viikset
-			b[Vector3i(4, 23, 2)] = hair
-			b[Vector3i(7, 23, 2)] = hair
+		"olka":
+			for x: int in [3, 8]:
+				box(b, Vector3i(x, 21, 5), Vector3i(1, 5, 3), hair)
+			box(b, Vector3i(4, 21, 9), Vector3i(4, 8, 1), hair)
+		"jakaus":   # toinen puoli on pidempi
+			box(b, Vector3i(8, 25, 4), Vector3i(1, 4, 1), hair)
+			box(b, Vector3i(7, 28, 2), Vector3i(1, 1, 1), hair)
+			box(b, Vector3i(3, 27, 4), Vector3i(1, 2, 1), hair)
+		"ponnari":
+			box(b, Vector3i(5, 25, 9), Vector3i(2, 2, 1), LEATHER)
+			box(b, Vector3i(5, 18, 9), Vector3i(2, 7, 1), hair)
+			box(b, Vector3i(5, 17, 9), Vector3i(1, 1, 1), hair.darkened(0.15))
+		"letti":
+			for y in range(14, 27):
+				box(b, Vector3i(5 if y % 3 else 4, y, 9), Vector3i(2 if y % 3 else 4, 1, 1), hair if y % 3 else hair.darkened(0.2))
+			box(b, Vector3i(5, 13, 9), Vector3i(2, 1, 1), Color("b83a2a"))
+		"nuttura":
+			box(b, Vector3i(4, 25, 9), Vector3i(4, 3, 1), hair)
+			box(b, Vector3i(5, 24, 9), Vector3i(2, 5, 1), hair)
+			box(b, Vector3i(5, 25, 10), Vector3i(2, 3, 1), hair.darkened(0.12))
+	if woman and style == "lyhyt":
+		for x: int in [3, 8]:
+			box(b, Vector3i(x, 24, 6), Vector3i(1, 1, 2), hair)
+	if look.get("hat_style", "") == "ei" and not bald:   # päälaki peittyy hiuksilla vain ilman hattua
+		box(b, Vector3i(4, 30, 3), Vector3i(4, 1, 6), hair)
+		box(b, Vector3i(4, 29, 8), Vector3i(4, 1, 1), hair)
+		box(b, Vector3i(4, 29, 2), Vector3i(4, 1, 1), hair)
+		for x: int in [3, 8]:
+			box(b, Vector3i(x, 29, 3), Vector3i(1, 1, 6), hair)
+		if style == "jakaus":
+			b[Vector3i(5, 30, 3)] = skin.darkened(0.1)
+			b[Vector3i(5, 30, 4)] = skin.darkened(0.1)
 
-	# Hattu: pyöreä lieri, ylös kääntyvät reunat, nauha ja painettu kupu
+
+static func _beard(b: Dictionary, kind: String, color: Color, skin: Color) -> void:
+	if kind == "ei":
+		return
+	if kind == "sanki":
+		var shade := skin.lerp(color, 0.4)
+		box(b, Vector3i(4, 23, 3), Vector3i(4, 2, 1), shade)
+		for x: int in [4, 7]:
+			box(b, Vector3i(x, 23, 3), Vector3i(1, 2, 4), shade)
+		return
+	box(b, Vector3i(4, 24, 2), Vector3i(4, 1, 1), color)               # viikset
+	match kind:
+		"viikset":
+			b[Vector3i(4, 23, 2)] = color
+			b[Vector3i(7, 23, 2)] = color
+		"pukki":
+			box(b, Vector3i(5, 21, 2), Vector3i(2, 3, 1), color)
+		"taysi", "pitka":
+			box(b, Vector3i(4, 22, 2), Vector3i(4, 2, 1), color)
+			b[Vector3i(5, 23, 2)] = Color("8a4a40")                          # suu
+			b[Vector3i(6, 23, 2)] = Color("8a4a40")
+			for x: int in [3, 8]:
+				box(b, Vector3i(x, 23, 3), Vector3i(1, 2, 3), color)
+			if kind == "pitka":
+				box(b, Vector3i(4, 20, 2), Vector3i(4, 2, 1), color)
+				box(b, Vector3i(5, 17, 2), Vector3i(2, 3, 1), color.darkened(0.12))
+
+
+static func _hat(b: Dictionary, style: String, hat: Color, band: Color) -> void:
+	if style == "ei":
+		return
+	if style == "huivi":   # päähän sidottu huivi, solmu takana
+		box(b, Vector3i(3, 28, 3), Vector3i(6, 2, 6), hat)
+		box(b, Vector3i(4, 28, 2), Vector3i(4, 2, 1), hat)
+		box(b, Vector3i(4, 30, 3), Vector3i(4, 1, 6), hat)
+		for at: Vector3i in [Vector3i(5, 29, 2), Vector3i(7, 28, 2), Vector3i(3, 29, 5), Vector3i(8, 28, 6), Vector3i(5, 30, 5), Vector3i(6, 29, 8)]:
+			b[at] = hat.lightened(0.45)
+		box(b, Vector3i(5, 27, 9), Vector3i(2, 2, 1), hat.darkened(0.2))
+		return
+	# Pyöreä lieri, nauha ja kupu
+	var brim: float = {"matala": 4.9, "knalli": 4.6}.get(style, 5.6)
 	for x in N:
 		for z in N:
 			var r := Vector2(x - 5.5, z - 5.5).length()
-			if r <= 5.6:
-				b[Vector3i(x, 29, z)] = hat if r < 4.8 else hat.darkened(0.2)
-			if r <= 5.6 and x in [0, 11]:
-				b[Vector3i(x, 30, z)] = hat.darkened(0.2)
-	box(b, Vector3i(3, 30, 3), Vector3i(6, 4, 6), hat)
-	box(b, Vector3i(3, 30, 3), Vector3i(6, 1, 6), scarf.darkened(0.25))
-	for y in range(30, 34):
+			if r <= brim:
+				b[Vector3i(x, 29, z)] = hat if r < brim - 0.8 else hat.darkened(0.2)
+			if r <= brim and x in [0, 11]:
+				b[Vector3i(x, 30, z)] = hat.darkened(0.2)                      # ylös kääntyvä reuna
+	var high: int = {"matala": 2, "knalli": 3}.get(style, 4)
+	box(b, Vector3i(3, 30, 3), Vector3i(6, high, 6), hat)
+	box(b, Vector3i(3, 30, 3), Vector3i(6, 1, 6), band)
+	for y in range(30, 30 + high):
 		for x: int in [3, 8]:
 			for z: int in [3, 8]:
 				b.erase(Vector3i(x, y, z))
-	box(b, Vector3i(5, 33, 3), Vector3i(2, 1, 5), hat.darkened(0.3))
-
-	return {
-		"body": b, "left": _leg(3, look["trousers"]), "right": _leg(6, look["trousers"]),
-		"arm_upper": upper, "arm_fore": fore,
-		"guns": guns(),
-	}
+	if style == "knalli":
+		box(b, Vector3i(4, 33, 4), Vector3i(4, 1, 4), hat)
+	elif style == "lieri":
+		box(b, Vector3i(5, 33, 3), Vector3i(2, 1, 5), hat.darkened(0.3))   # painettu kupu
 
 
 static func guns() -> Dictionary:
@@ -556,15 +688,22 @@ static func guns() -> Dictionary:
 	}
 
 
-static func _leg(x: int, trousers: Color) -> Dictionary:
+static func _leg(x: int, trousers: Color, kind := "farkut", wide := 3, build := "medium") -> Dictionary:
 	var v := {}
-	box(v, Vector3i(x, 4, 5), Vector3i(3, 8, 3), trousers)
-	box(v, Vector3i(x, 7, 5), Vector3i(3, 1, 1), trousers.darkened(0.2))
-	box(v, Vector3i(x, 0, 5), Vector3i(3, 5, 3), LEATHER)
-	box(v, Vector3i(x, 0, 3), Vector3i(3, 2, 2), LEATHER)
-	box(v, Vector3i(x, 0, 3), Vector3i(3, 1, 5), LEATHER.darkened(0.45))
-	box(v, Vector3i(x, 4, 5), Vector3i(3, 1, 3), LEATHER.lightened(0.18))
+	box(v, Vector3i(x, 4, 5), Vector3i(wide, 8, 2 if build == "thin" else 3), trousers)
+	box(v, Vector3i(x, 7, 5), Vector3i(wide, 1, 1), trousers.darkened(0.2))
+	if kind == "nahka":   # nahkasuojukset: paksu etupuoli ja hapsut ulkosivulla
+		box(v, Vector3i(x, 5, 4), Vector3i(wide, 6, 1), trousers.darkened(0.12))
+		for y: int in [5, 7, 9]:
+			box(v, Vector3i(x - 1 if x < 6 else x + wide, y, 5), Vector3i(1, 1, 2), trousers.lightened(0.2))
+	box(v, Vector3i(x, 0, 5), Vector3i(wide, 5, 3), LEATHER)
+	box(v, Vector3i(x, 0, 3), Vector3i(wide, 2, 2), LEATHER)
+	box(v, Vector3i(x, 0, 3), Vector3i(wide, 1, 5), LEATHER.darkened(0.45))
+	box(v, Vector3i(x, 4, 5), Vector3i(wide, 1, 3), LEATHER.lightened(0.18))
 	v[Vector3i(x + 1, 1, 8)] = STEEL                                    # kannus
+	if kind == "hame":   # helma jakautuu jalkojen mukana, yläosa on vartalossa
+		box(v, Vector3i(x, 2, 3), Vector3i(wide, 8, 6), trousers)
+		box(v, Vector3i(x, 2, 3), Vector3i(wide, 1, 6), trousers.darkened(0.25))
 	return v
 
 

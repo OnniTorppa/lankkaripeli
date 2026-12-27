@@ -665,7 +665,6 @@ Osiot ovat käyttäjän, vaihtoehdot oletuksia:
 | Kehon tyyppi | thin, medium (nykyinen), large |
 | Parta, mies | ei partaa, sänki, viikset (nykyinen), pukinparta, täysparta, pitkä parta |
 | Parran väri | samat kuin hiuksissa, oletuksena sama väri kuin hiuksilla |
-| Rinnan koko, nainen | pieni, keskikoko, suuri |
 | Päähine | leveälierinen (nykyinen), matala huopahattu, knalli, huivi, ei päähinettä |
 | Yläosa | pitkä takki (nykyinen), lyhyt nahkatakki, pelkkä liivi ja paita, poncho |
 | Alaosa | farkut (nykyiset), nahkahousut, naiselle myös pitkä hame |
@@ -718,3 +717,4 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 - Rajaton 5 % regeneraatio: 400 HP:lla 20 HP vuorossa, enemmän kuin yksi rosvo tekee half coveriin.
 - Itse tehty side 40 HP: siteet ovat sama esine, 35 HP.
 - Kaikki vanhat perkit, myös Kevyen jalan säilyttäminen: käyttäjä suunnittelee omat perkkinsä.
+- Rinnan koon valinta hahmon luonnissa (kohta 74): käyttäjä poisti sen turhana 27.12.2026.
