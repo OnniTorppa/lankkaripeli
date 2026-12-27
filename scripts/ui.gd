@@ -1,6 +1,8 @@
 extends RefCounted
 ## Kaupungin ja valikoiden yhteinen ulkoasu.
 
+const Lang := preload("res://scripts/lang.gd")
+
 const INK := Color("20140c")
 const PAPER := Color("ffeccc")
 const GOLD := Color("ffc861")
@@ -10,7 +12,7 @@ const SHORT := Color("ff5a46")   # raha ei riitä
 
 static func label(text: String, size := 20, color := PAPER, wrap := 0.0) -> Label:
 	var out := Label.new()
-	out.text = text
+	out.text = Lang.t(text)
 	out.add_theme_font_size_override("font_size", size)
 	out.add_theme_color_override("font_color", color)
 	out.add_theme_color_override("font_outline_color", INK)
@@ -24,7 +26,7 @@ static func label(text: String, size := 20, color := PAPER, wrap := 0.0) -> Labe
 
 static func button(text: String, action: Callable, enabled := true, size := 20) -> Button:
 	var out := Button.new()
-	out.text = text
+	out.text = Lang.t(text)
 	out.disabled = not enabled
 	out.focus_mode = Control.FOCUS_NONE
 	out.pressed.connect(action)
@@ -147,11 +149,11 @@ static func row(parts: Array, gap := 14) -> HBoxContainer:
 
 ## Hinta omassa kohdassaan ja ostonappi. Hinta näkyy aina, myös kun ostaa ei voi. why = muu este kuin raha.
 static func deal(price: int, money: int, text: String, action: Callable, why := "", size := 20) -> HBoxContainer:
-	var tag := label("%d $" % price, size, GOLD if money >= price else SHORT)
+	var tag := label(Lang.f("%d $", price), size, GOLD if money >= price else SHORT)
 	tag.name = "hinta"
 	tag.custom_minimum_size.x = size * 3.4
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var buy := button(why if why != "" else (text if money >= price else "Ei varaa"), action, why == "" and money >= price, size)
+	var buy := button(why if why != "" else (text if money >= price else Lang.t("Ei varaa")), action, why == "" and money >= price, size)
 	buy.custom_minimum_size.x = size * 6.0
 	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return row([tag, buy], 10)

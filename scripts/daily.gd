@@ -1,6 +1,7 @@
 extends RefCounted
 ## Päivän haaste: päivämäärä antaa siemenluvun, joten kaikilla on samana päivänä sama hahmo, aseet, kenttä ja viholliset.
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Maps := preload("res://scripts/maps.gd")
@@ -69,5 +70,5 @@ static func _dressed(person: Dictionary, date: String) -> Dictionary:
 ## Yksi rivi tekstiä, jonka voi lähettää kaverille.
 static func line(date: String, outcome: String, turns: int, kills: int, hp: int, max_hp: int, hits: int, shots: int) -> String:
 	var day := date.split("-")
-	return "Länkkäripeli, päivän haaste %d.%d.%s: %s, %d vuoroa, %d tappoa, HP %d/%d, osumat %d/%d" % [int(day[2]), int(day[1]), day[0],
-			{"win": "voitto", "death": "kuolema", "flee": "pako"}.get(outcome, "epäonnistui"), turns, kills, maxi(0, hp), max_hp, hits, shots]
+	return Lang.f("Länkkäripeli, päivän haaste %d.%d.%s: %s, %d vuoroa, %d tappoa, HP %d/%d, osumat %d/%d", [int(day[2]), int(day[1]), day[0],
+			{"win": "voitto", "death": "kuolema", "flee": "pako"}.get(outcome, Lang.t("epäonnistui")), turns, kills, maxi(0, hp), max_hp, hits, shots])

@@ -1,6 +1,7 @@
 extends Node3D
 ## Hautausmaa: jokaisella kuolleella hahmolla on kivi. Nimi näkyy hiirellä, ja klikkaus avaa hahmon tarinan ja perkit.
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Maps := preload("res://scripts/maps.gd")
@@ -85,10 +86,10 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_root)
-	var title := Ui.label("Hautausmaa", 34, Ui.GOLD)
+	var title := Ui.label(Lang.t("Hautausmaa"), 34, Ui.GOLD)
 	title.position = Vector2(24, 18)
 	_root.add_child(title)
-	var count := Ui.label("Kukaan ei ole vielä kuollut." if _dead.is_empty() else "Haudattuja pyssymiehiä %d" % _dead.size(), 20)
+	var count := Ui.label(Lang.t("Kukaan ei ole vielä kuollut.") if _dead.is_empty() else Lang.f("Haudattuja pyssymiehiä %d", _dead.size()), 20)
 	count.position = Vector2(24, 66)
 	_root.add_child(count)
 	_name.add_theme_constant_override("outline_size", 9)
@@ -164,7 +165,7 @@ func _exit_tree() -> void:
 
 static func name_at(number: int, grave: Dictionary) -> String:
 	var words := Campaign.name_of(grave)
-	return words if words != "" else "Pyssymies %d" % (number + 1)
+	return words if words != "" else Lang.f("Pyssymies %d", (number + 1))
 
 
 ## Sama hauta saa aina saman tekstin.
@@ -198,13 +199,13 @@ func show_page(page: int) -> void:
 		_spots.append({"number": number, "node": stone, "box": AABB(stone.position + Vector3(-0.55, 0, -0.45), Vector3(1.1, 1.7, 1.9))})
 	if _bar != null:
 		_bar.queue_free()
-	var buttons: Array = [Ui.button("Takaisin", _leave)]
+	var buttons: Array = [Ui.button(Lang.t("Takaisin"), _leave)]
 	if page > 0:
-		buttons.append(Ui.button("Uudemmat haudat", show_page.bind(page - 1)))
+		buttons.append(Ui.button(Lang.t("Uudemmat haudat"), show_page.bind(page - 1)))
 	if (page + 1) * PER_PAGE < _dead.size():
-		buttons.append(Ui.button("Vanhemmat haudat", show_page.bind(page + 1)))
+		buttons.append(Ui.button(Lang.t("Vanhemmat haudat"), show_page.bind(page + 1)))
 	if _retired.size() > PORCH:
-		buttons.append(Ui.button("Eläkkeellä (%d)" % _retired.size(), open_porch))
+		buttons.append(Ui.button(Lang.f("Eläkkeellä (%d)", _retired.size()), open_porch))
 	_bar = Ui.row(buttons)
 	_root.add_child(_bar)
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
@@ -220,21 +221,21 @@ func _figure(grave: Dictionary) -> Unit:
 
 ## Seikkailun voittaneet istuvat kuistilla.
 func open_porch(page := 0) -> void:
-	var box := _begin("Eläkkeellä", 820)
+	var box := _begin(Lang.t("Eläkkeellä"), 820)
 	for i in mini(6, _retired.size() - page * 6):
 		var number := _retired[_retired.size() - 1 - page * 6 - i]
 		var grave: Dictionary = _graves[number]
-		box.add_child(Ui.offer(name_at(number, grave), "Taso %d, %d tappoa, %d päivää" % [int(grave.get("level", 1)), int(grave.get("kills", 0)), int(grave.get("day", 1))], Ui.button("Avaa", open_grave.bind(number))))
+		box.add_child(Ui.offer(name_at(number, grave), Lang.f("Taso %d, %d tappoa, %d päivää", [int(grave.get("level", 1)), int(grave.get("kills", 0)), int(grave.get("day", 1))]), Ui.button(Lang.t("Avaa"), open_grave.bind(number))))
 	if (page + 1) * 6 < _retired.size():
-		box.add_child(Ui.button("Vanhemmat", open_porch.bind(page + 1)))
+		box.add_child(Ui.button(Lang.t("Vanhemmat"), open_porch.bind(page + 1)))
 
 
 ## Muistelu: hahmo pelaa oman seikkailun. Mitään ei tallennu.
 func remember(number: int) -> void:
-	var box := _begin("%s muistelee" % name_at(number, _graves[number]), 860)
+	var box := _begin(Lang.f("%s muistelee", name_at(number, _graves[number])), 860)
 	Scenario.rows(box, _scene, remember.bind(number))
-	box.add_child(Ui.label("Täydet HP:t, ei vammoja, tavarat kuten lopussa. Mitään ei tallennu hahmolle.", 17, Ui.FADED.lightened(0.25), 780))
-	box.add_child(Ui.row([Ui.button("Aloita", start_memory.bind(number)), Ui.button("Takaisin", open_grave.bind(number))]))
+	box.add_child(Ui.label(Lang.t("Täydet HP:t, ei vammoja, tavarat kuten lopussa. Mitään ei tallennu hahmolle."), 17, Ui.FADED.lightened(0.25), 780))
+	box.add_child(Ui.row([Ui.button(Lang.t("Aloita"), start_memory.bind(number)), Ui.button(Lang.t("Takaisin"), open_grave.bind(number))]))
 
 
 func start_memory(number: int) -> void:
@@ -274,7 +275,7 @@ static func favourite(grave: Dictionary) -> String:
 	for id: String in by:
 		if best == "" or by[id] > by[best]:
 			best = id
-	return "ei ehtinyt valita" if best == "" else "%s, %d tappoa" % [cause_name(best), int(by[best])]
+	return Lang.t("ei ehtinyt valita") if best == "" else Lang.f("%s, %d tappoa", [cause_name(best), int(by[best])])
 
 
 static func story(grave: Dictionary) -> String:
@@ -282,38 +283,38 @@ static func story(grave: Dictionary) -> String:
 	var n := func(key: String) -> int: return int(tally.get(key, 0))
 	var shots: int = n.call("shots")
 	var lines: Array[String] = [
-		"Kosti farminsa ja jäi eläkkeelle" if grave.get("retired", false) else "Kuolinsyy: %s" % (grave["killer"] if grave.get("killer", "") != "" else "ei tiedossa"),
-		"Selvisi %d päivää, tapot %d, voitetut tehtävät %d" % [int(grave.get("day", 1)), int(grave.get("kills", 0)), int(grave.get("wins", 0))],
-		"Ansaitsi %d $, taskussa %d $" % [int(grave.get("earned", 0)), int(grave.get("money", 0))],
-		"Lempiase: %s" % favourite(grave),
-		"Osumatarkkuus: %s" % ("ei yhtään yritystä" if shots == 0 else "%d %% (%d / %d), päähän %d" % [roundi(100.0 * n.call("hits") / shots), n.call("hits"), shots, n.call("heads")]),
-		"Kovin osuma %d vauriota, pisin osuma %d ruutua" % [n.call("hardest"), n.call("longest")],
-		"Vammoja %d, paossa kadonneita puukkoja %d, osui omaan TNT:hen %d kertaa" % [n.call("injuries"), n.call("knives_lost"), n.call("own_tnt")],
+		Lang.t("Kosti farminsa ja jäi eläkkeelle") if grave.get("retired", false) else Lang.f("Kuolinsyy: %s", (grave["killer"] if grave.get("killer", "") != "" else Lang.t("ei tiedossa"))),
+		Lang.f("Selvisi %d päivää, tapot %d, voitetut tehtävät %d", [int(grave.get("day", 1)), int(grave.get("kills", 0)), int(grave.get("wins", 0))]),
+		Lang.f("Ansaitsi %d $, taskussa %d $", [int(grave.get("earned", 0)), int(grave.get("money", 0))]),
+		Lang.f("Lempiase: %s", favourite(grave)),
+		Lang.f("Osumatarkkuus: %s", (Lang.t("ei yhtään yritystä") if shots == 0 else Lang.f("%d %% (%d / %d), päähän %d", [roundi(100.0 * n.call("hits") / shots), n.call("hits"), shots, n.call("heads")]))),
+		Lang.f("Kovin osuma %d vauriota, pisin osuma %d ruutua", [n.call("hardest"), n.call("longest")]),
+		Lang.f("Vammoja %d, paossa kadonneita puukkoja %d, osui omaan TNT:hen %d kertaa", [n.call("injuries"), n.call("knives_lost"), n.call("own_tnt")]),
 	]
-	return "\n".join(lines)
+	return Lang.join("\n", lines)
 
 
 func open_grave(number: int) -> void:
 	var grave: Dictionary = _graves[number]
-	var box := _begin("%s, taso %d" % [name_at(number, grave), int(grave.get("level", 1))], 820)
-	box.add_child(Ui.label("\"%s\"" % ("Ripusti pyssyt naulaan" if grave.get("retired", false) else epitaph(number, grave)), 23, Ui.PAPER, 760))
-	box.add_child(Ui.label("%s %s%s" % ["Eläkkeellä" if grave.get("retired", false) else "Haudattu", grave.get("date", ""), ", ironman" if grave.get("ironman", false) else ""], 17, Ui.FADED.lightened(0.25)))
+	var box := _begin(Lang.f("%s, taso %d", [name_at(number, grave), int(grave.get("level", 1))]), 820)
+	box.add_child(Ui.label(Lang.f("\"%s\"", (Lang.t("Ripusti pyssyt naulaan") if grave.get("retired", false) else epitaph(number, grave))), 23, Ui.PAPER, 760))
+	box.add_child(Ui.label(Lang.f("%s %s%s", [Lang.t("Eläkkeellä") if grave.get("retired", false) else Lang.t("Haudattu"), grave.get("date", ""), Lang.t(", ironman") if grave.get("ironman", false) else ""]), 17, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.label(story(grave), 20, Ui.PAPER, 760))
 	var arms: Array = grave.get("arms", {}).values().filter(func(id: String) -> bool: return id != "" and Rules.section("weapons").has(Rules.base(id)))
-	box.add_child(Ui.label("Aseet: %s, puukkoja %d%s" % [", ".join(arms.map(func(id: String) -> String: return Rules.weapon(id)["name"].to_lower())), grave.get("knives", []).size(), " varastossa" if grave.get("arms", {}).get("melee", "") != "" else ""], 19, Ui.PAPER, 760))
+	box.add_child(Ui.label(Lang.f("Aseet: %s, puukkoja %d%s", [Lang.join(", ", arms.map(func(id: String) -> String: return Rules.weapon(id)["name"].to_lower())), grave.get("knives", []).size(), Lang.t(" varastossa") if grave.get("arms", {}).get("melee", "") != "" else ""]), 19, Ui.PAPER, 760))
 	var gear := Town.perk_names(grave.get("gear", []), "gear")
-	box.add_child(Ui.label("Varusteet: %s" % (", ".join(gear) if not gear.is_empty() else "ei ollut"), 19, Ui.PAPER, 760))
-	box.add_child(Ui.button("Muistele", remember.bind(number)))
-	box.add_child(Ui.row([Ui.button("Survival-perkit", open_perks.bind(number, "survival")), Ui.button("Crafting-perkit", open_perks.bind(number, "craft")), Ui.button("Social-perkit", open_perks.bind(number, "social")), Ui.button("Tappopuun perkit", open_perks.bind(number, "kill"))]))
+	box.add_child(Ui.label(Lang.f("Varusteet: %s", (Lang.join(", ", gear) if not gear.is_empty() else Lang.t("ei ollut"))), 19, Ui.PAPER, 760))
+	box.add_child(Ui.button(Lang.t("Muistele"), remember.bind(number)))
+	box.add_child(Ui.row([Ui.button(Lang.t("Survival-perkit"), open_perks.bind(number, "survival")), Ui.button(Lang.t("Crafting-perkit"), open_perks.bind(number, "craft")), Ui.button(Lang.t("Social-perkit"), open_perks.bind(number, "social")), Ui.button(Lang.t("Tappopuun perkit"), open_perks.bind(number, "kill"))]))
 
 
 func open_perks(number: int, tree: String, picked := "") -> void:
 	var perks: Array = _graves[number].get("perks", [])
-	var box := _begin("%s: %s" % [name_at(number, _graves[number]), Town.TREES[tree]], 1240)
+	var box := _begin(Lang.f("%s: %s", [name_at(number, _graves[number]), Town.TREES[tree]]), 1240)
 	var view := PerkTree.new(tree, picked, perks)
 	view.picked.connect(func(id: String) -> void: open_perks(number, tree, id))
 	box.add_child(view)
-	var text := Ui.label("" if picked == "" else "%s: %s" % [Rules.section("perks")[picked]["name"], Rules.section("perks")[picked]["text"]], 17, Ui.PAPER, 1160)
+	var text := Ui.label("" if picked == "" else Lang.f("%s: %s", [Rules.section("perks")[picked]["name"], Rules.section("perks")[picked]["text"]]), 17, Ui.PAPER, 1160)
 	text.custom_minimum_size.y = 50
 	box.add_child(text)
-	box.add_child(Ui.button("Takaisin", open_grave.bind(number)))
+	box.add_child(Ui.button(Lang.t("Takaisin"), open_grave.bind(number)))

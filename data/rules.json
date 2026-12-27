@@ -1,4 +1,5 @@
 {
+  "languages": ["fi", "en"],
   "turn": { "fast_forward": 3,
     "explore_pace": 2,
     "actions_per_turn": 2,

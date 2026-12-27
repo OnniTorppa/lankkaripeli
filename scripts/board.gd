@@ -1,6 +1,7 @@
 extends RefCounted
 ## Etsintäkuulutustaulu saluunan kuistilla: malli kaupunkiin ja lappujen näkymä.
 
+const Lang := preload("res://scripts/lang.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Book := preload("res://scripts/book.gd")
@@ -51,7 +52,7 @@ static func add_to(town: Node3D, count: int) -> Node3D:
 ## zoom(lappu, mustavalkoinen) näyttää kuulutuksen isona.
 static func fill(box: Control, posters: Array, zoom: Callable, show_map: Callable) -> void:
 	if posters.is_empty():
-		box.add_child(Ui.label("Taulu on tyhjä. Ketään ei etsitä juuri nyt.", 21))
+		box.add_child(Ui.label(Lang.t("Taulu on tyhjä. Ketään ei etsitä juuri nyt."), 21))
 		return
 	if posters.size() > LIMIT:
 		box.add_child(Book.new(posters, zoom, show_map))

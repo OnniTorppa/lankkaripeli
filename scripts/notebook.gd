@@ -5,6 +5,7 @@ signal closed
 signal acted(said: String)
 signal asked(what: String)       # "wardrobe" tai "quit"
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Ui := preload("res://scripts/ui.gd")
@@ -40,7 +41,7 @@ var _full: Button
 var _place: String
 
 
-func _init(read_only := false, open_at := "", place := "Pölylaakso") -> void:
+func _init(read_only := false, open_at := "", place := Lang.t("Pölylaakso")) -> void:
 	_read_only = read_only
 	_place = place
 	if page == "quit":
@@ -69,7 +70,7 @@ func _draw() -> void:
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(_full):
-		_full.text = "Koko näyttö: %s" % ("päällä" if FullScreenMode.is_full() else "pois")
+		_full.text = Lang.f("Koko näyttö: %s", (Lang.t("päällä") if FullScreenMode.is_full() else "pois"))
 
 
 func _input(event: InputEvent) -> void:
@@ -207,26 +208,26 @@ static func on_paper(node: Node) -> void:
 # --- Sivut ---
 
 func _person() -> void:
-	var left := _column(0, Campaign.name_of(Campaign.state) if Campaign.name_of(Campaign.state) != "" else "Pyssymies")
-	left.add_child(Ui.label("Taso %d, %d / %d XP" % [Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed()], 20))
+	var left := _column(0, Campaign.name_of(Campaign.state) if Campaign.name_of(Campaign.state) != "" else Lang.t("Pyssymies"))
+	left.add_child(Ui.label(Lang.f("Taso %d, %d / %d XP", [Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed()]), 20))
 	if not _read_only:
-		left.add_child(Ui.label("HP %d / %d" % [Campaign.number("hp"), Campaign.max_hp()], 20))
-	left.add_child(Ui.label("Voitettuja tehtäviä %d\nTappoja %d\nParantuneita vammoja %d" % ["wins", "kills", "healed"].map(Campaign.number), 20))
-	left.add_child(Ui.label("Tarvikkeet", 21, Ui.GOLD))
-	left.add_child(Ui.label("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d\nLeikkaussarjoja %d" % ["cloth", "powder", "iron", "alcohol", "kits"].map(Campaign.number), 19))
+		left.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
+	left.add_child(Ui.label(Lang.f("Voitettuja tehtäviä %d\nTappoja %d\nParantuneita vammoja %d", ["wins", "kills", "healed"].map(Campaign.number)), 20))
+	left.add_child(Ui.label(Lang.t("Tarvikkeet"), 21, Ui.GOLD))
+	left.add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d\nLeikkaussarjoja %d", ["cloth", "powder", "iron", "alcohol", "kits"].map(Campaign.number)), 19))
 	if not _read_only:
-		left.add_child(Ui.row([Ui.button("Vaihda hiukset ja vaatteet" if Campaign.state.get("person", {}).has("look") else "Muokkaa ulkonäköä (kerran kokonaan)", asked.emit.bind("wardrobe"), true, 18)]))
+		left.add_child(Ui.row([Ui.button(Lang.t("Vaihda hiukset ja vaatteet") if Campaign.state.get("person", {}).has("look") else Lang.t("Muokkaa ulkonäköä (kerran kokonaan)"), asked.emit.bind("wardrobe"), true, 18)]))
 	var right := _column(1)
 	var fame := Campaign.number("reputation")
-	right.add_child(Ui.label("Reputaatio: %s" % Campaign.reputation()["name"].to_lower(), 21, Ui.GOLD))
+	right.add_child(Ui.label(Lang.f("Reputaatio: %s", Campaign.reputation()["name"].to_lower()), 21, Ui.GOLD))
 	right.add_child(Meter.new((fame + 100) / 200.0, true))
 	var trust := Campaign.trust()
-	right.add_child(Ui.label("Luotettavuus: %s" % ("ei vielä tunneta" if trust < 0.0 else "%d %%" % roundi(trust * 100.0)), 21, Ui.GOLD))
+	right.add_child(Ui.label(Lang.f("Luotettavuus: %s", (Lang.t("ei vielä tunneta") if trust < 0.0 else "%d %%" % roundi(trust * 100.0))), 21, Ui.GOLD))
 	right.add_child(Meter.new(trust, false))
-	for part: Array in [["Vammat", "injuries"], ["Varusteet", "gear"], ["Perkit", "perks"]]:
+	for part: Array in [[Lang.t("Vammat"), "injuries"], [Lang.t("Varusteet"), "gear"], [Lang.t("Perkit"), "perks"]]:
 		var names := Rules.names(Campaign.state[part[1]], part[1])
 		right.add_child(Ui.label(part[0], 21, Ui.GOLD))
-		right.add_child(Ui.label(", ".join(names) if not names.is_empty() else "ei vielä", 19, Ui.PAPER, 560))
+		right.add_child(Ui.label(Lang.join(", ", names) if not names.is_empty() else Lang.t("ei vielä"), 19, Ui.PAPER, 560))
 
 
 func _perks() -> void:
@@ -241,14 +242,14 @@ func _perks() -> void:
 	var per_point := int(Rules.section("campaign")["kills_per_point"])
 	var tabs: Array = []
 	for one: String in TREES:
-		tabs.append(Ui.button("%s (%d)" % [TREES[one], Campaign.number("kill_points" if one == "kill" else "points")], show_tree.bind(one), tree != one, 17))
+		tabs.append(Ui.button(Lang.f("%s (%d)", [TREES[one], Campaign.number("kill_points" if one == "kill" else "points")]), show_tree.bind(one), tree != one, 17))
 	if not _read_only and tree != "kill" and Campaign.has_sun("dusk_tree"):
 		var dusk := Sun.new(20.0, 44.0, true)
 		dusk.show_behind_parent = true
 		tabs[-1].add_child(dusk)   # tappopuun välilehden yläreunasta nouseva puolikas
 		dusk.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	tabs.append(Ui.label("Pisteitä %d. Yksi piste %d taposta, nyt %d / %d." % [Campaign.number("kill_points"), per_point, Campaign.number("kills") % per_point, per_point] if kill
-			else "Pisteitä %d, yksi jokaisesta tasosta." % Campaign.number("points"), 19, Ui.GOLD))
+	tabs.append(Ui.label(Lang.f("Pisteitä %d. Yksi piste %d taposta, nyt %d / %d.", [Campaign.number("kill_points"), per_point, Campaign.number("kills") % per_point, per_point]) if kill
+			else Lang.f("Pisteitä %d, yksi jokaisesta tasosta.", Campaign.number("points")), 19, Ui.GOLD))
 	box.add_child(Ui.row(tabs))
 	var view := PerkTree.new(tree, id)
 	view.on_page = true
@@ -258,19 +259,19 @@ func _perks() -> void:
 	box.add_child(view)
 	var perk: Dictionary = Rules.section("perks")[id]
 	var levels := int(perk.get("levels", 1))
-	var word := "Opettele"
+	var word := Lang.t("Opettele")
 	if Campaign.level_of(id) >= levels:
-		word = "Opittu"
+		word = Lang.t("Opittu")
 	elif perk.get("soon", false):
-		word = "Tulossa"
+		word = Lang.t("Tulossa")
 	var words := VBoxContainer.new()
-	words.add_child(Ui.label(perk["name"] + ("   taso %d / %d" % [Campaign.level_of(id), levels] if levels > 1 else "") + ("   (valitse yksi samasta ryhmästä)" if perk.has("group") else ""), 21, Ui.GOLD))
+	words.add_child(Ui.label(Lang.t(perk["name"]) + (Lang.f("   taso %d / %d", [Campaign.level_of(id), levels]) if levels > 1 else "") + (Lang.t("   (valitse yksi samasta ryhmästä)") if perk.has("group") else ""), 21, Ui.GOLD))
 	var text := Ui.label(perk["text"], 17, Ui.PAPER, 960)
 	text.custom_minimum_size.y = 72
 	words.add_child(text)
 	var parts: Array = [words]
 	if not _read_only:
-		var learn := Ui.button(word, _do.bind("perks", Campaign.learn.bind(id), "Opit: %s" % perk["name"]), Campaign.can_learn(id))
+		var learn := Ui.button(word, _do.bind("perks", Campaign.learn.bind(id), Lang.f("Opit: %s", perk["name"])), Campaign.can_learn(id))
 		learn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		learn.custom_minimum_size.x = 170
 		parts.append(learn)
@@ -280,29 +281,29 @@ func _perks() -> void:
 ## Mitkä aseet otetaan mukaan. Ostaminen ja parantaminen ovat asekaupassa.
 func _arms() -> void:
 	var dual: bool = Campaign.effects().has("dual")
-	var columns := [_column(0, "Ampuma-aseet"), _column(1, "Lähitaistelu")]
-	for group: Array in [["Yhden käden", "one", 0], ["Kahden käden", "two", 0], ["", "melee", 1]]:
+	var columns := [_column(0, Lang.t("Ampuma-aseet")), _column(1, Lang.t("Lähitaistelu"))]
+	for group: Array in [[Lang.t("Yhden käden"), "one", 0], [Lang.t("Kahden käden"), "two", 0], ["", "melee", 1]]:
 		var box: VBoxContainer = columns[group[2]]
 		if group[0] != "":
 			box.add_child(Ui.label(group[0], 19, Ui.GOLD))
 		for slot: String in Campaign.state["arms"]:
 			var id: String = Campaign.state["arms"][slot]
 			if id != "" and slot.trim_suffix("2") == group[1]:
-				box.add_child(_gun(id, [Ui.label("mukana" if slot != "one2" else ("toisessa kädessä" if dual else "odottaa perkkiä"), 16, PerkTree.LEARNED)]))
+				box.add_child(_gun(id, [Ui.label("mukana" if slot != "one2" else (Lang.t("toisessa kädessä") if dual else Lang.t("odottaa perkkiä")), 16, PerkTree.LEARNED)]))
 		var seen: Array = []
 		for id: String in Campaign.state["stash"]:
 			if id in seen or Rules.weapon(id)["class"] != group[1]:
 				continue
 			seen.append(id)
-			var buttons: Array = [Ui.button("Ota mukaan", _do.bind("arms", Campaign.carry.bind(id, group[1]), "Mukana: %s" % Rules.weapon(id)["name"]), true, 15)]
+			var buttons: Array = [Ui.button(Lang.t("Ota mukaan"), _do.bind("arms", Campaign.carry.bind(id, group[1]), Lang.f("Mukana: %s", Rules.weapon(id)["name"])), true, 15)]
 			if group[1] == "one" and dual:
-				buttons.append(Ui.button("Toiseen käteen", _do.bind("arms", Campaign.carry.bind(id, "one2"), "Toisessa kädessä: %s" % Rules.weapon(id)["name"]), true, 15))
+				buttons.append(Ui.button(Lang.t("Toiseen käteen"), _do.bind("arms", Campaign.carry.bind(id, "one2"), Lang.f("Toisessa kädessä: %s", Rules.weapon(id)["name"])), true, 15))
 			box.add_child(_gun(id, buttons))
 	var packed: bool = Campaign.state["arms"]["melee"] == ""
 	for i in Campaign.state["knives"].size():
 		var side: Array = []
 		if not packed and i == 0:
-			side.append(Ui.button("Ota puukot mukaan", _do.bind("arms", Campaign.carry_knives, "Mukana: puukot"), true, 15))
+			side.append(Ui.button(Lang.t("Ota puukot mukaan"), _do.bind("arms", Campaign.carry_knives, Lang.t("Mukana: puukot")), true, 15))
 		else:
 			side.append(Ui.label("mukana" if packed else "varastossa", 16, PerkTree.LEARNED if packed else Ui.FADED.lightened(0.25)))
 		columns[1].add_child(_gun(Rules.knife_id(Campaign.state["knives"][i]), side))
@@ -320,23 +321,23 @@ func _gun(id: String, buttons: Array) -> VBoxContainer:
 
 
 func _craft() -> void:
-	var columns := [_column(0, "Valmistus"), _column(1)]
-	columns[0].add_child(Ui.label("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d" % ["cloth", "powder", "iron", "alcohol"].map(Campaign.number), 19))
+	var columns := [_column(0, Lang.t("Valmistus")), _column(1)]
+	columns[0].add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d", ["cloth", "powder", "iron", "alcohol"].map(Campaign.number)), 19))
 	var recipes: Array = Rules.section("recipes").keys()
 	for i in recipes.size():
 		var id: String = recipes[i]
 		var recipe: Dictionary = Rules.section("recipes")[id]
 		var parts := Campaign.parts_of(id)
-		var need := ", ".join(parts.keys().map(func(part: String) -> String: return "%s %d" % [Campaign.item_name(part).to_lower(), parts[part]]))
+		var need := Lang.join(", ", parts.keys().map(func(part: String) -> String: return Lang.f("%s %d", [Campaign.item_name(part).to_lower(), parts[part]])))
 		var known: bool = recipe["perk"] in Campaign.state["perks"]
 		var full := Campaign.number(id) >= Campaign.max_of(id)
 		var words := VBoxContainer.new()
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.add_theme_constant_override("separation", 0)
-		words.add_child(Ui.label("%s  %d / %d" % [recipe["name"], Campaign.number(id), Campaign.max_of(id)], 19))
+		words.add_child(Ui.label(Lang.f("%s  %d / %d", [recipe["name"], Campaign.number(id), Campaign.max_of(id)]), 19))
 		words.add_child(Ui.label(need, 15, Ui.GOLD, 300))
 		words.add_child(Ui.label(recipe["text"], 15, Ui.FADED, 300))
-		var make := Ui.button("Vaatii perkin" if not known else ("Täynnä" if full else "Valmista"), _do.bind("craft", Campaign.craft.bind(id), "Valmistit: %s" % recipe["name"]), Campaign.can_craft(id), 16)
+		var make := Ui.button(Lang.t("Vaatii perkin") if not known else (Lang.t("Täynnä") if full else Lang.t("Valmista")), _do.bind("craft", Campaign.craft.bind(id), Lang.f("Valmistit: %s", recipe["name"])), Campaign.can_craft(id), 16)
 		make.custom_minimum_size.x = 130
 		make.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		columns[int(i >= ceili(recipes.size() / 2.0))].add_child(Ui.row([Pictures.of(id), words, make], 10))
@@ -344,9 +345,9 @@ func _craft() -> void:
 
 func _info() -> void:
 	var facts := Facts.all()
-	var columns := [_column(0, "Tiedot"), _column(1)]
+	var columns := [_column(0, Lang.t("Tiedot")), _column(1)]
 	if facts.is_empty():
-		columns[0].add_child(Ui.label("Sivu on vielä tyhjä.", 19))
+		columns[0].add_child(Ui.label(Lang.t("Sivu on vielä tyhjä."), 19))
 	var letters := 200   # otsikko on vasemmalla sivulla
 	for fact: Array in facts:
 		letters += fact[1].length() + 110
@@ -359,17 +360,21 @@ func _info() -> void:
 
 
 func _last() -> void:
-	var left := _column(0, "Asetukset")
-	left.add_child(Ui.row([Ui.button("Äänet: %s" % ("päällä" if Sounds.sounds else "pois"), _switch.bind(false))]))
-	left.add_child(Ui.row([Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch.bind(true))]))
-	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
+	var left := _column(0, Lang.t("Asetukset"))
+	left.add_child(Ui.row([Ui.button(Lang.f("Äänet: %s", (Lang.t("päällä") if Sounds.sounds else "pois")), _switch.bind(false))]))
+	left.add_child(Ui.row([Ui.button(Lang.f("Musiikki: %s", (Lang.t("päällä") if Sounds.music else "pois")), _switch.bind(true))]))
+	_full = Ui.button(Lang.t("Koko näyttö"), FullScreenMode.toggle)
 	left.add_child(Ui.row([_full]))
+	if Lang.options().size() > 1:
+		left.add_child(Ui.row([Ui.button(Lang.f("Kieli: %s", Lang.NAMES[Lang.current]), func() -> void:
+			Lang.switch()
+			_fill())]))
 
 
 func _quit() -> void:
-	var left := _column(0, "Lopeta")
-	left.add_child(Ui.label("Päivä %d, %s" % [Campaign.number("day"), _place], 20))
-	left.add_child(Ui.row([Ui.button("Tallenna ja lopeta", asked.emit.bind("quit"))]))
+	var left := _column(0, Lang.t("Lopeta"))
+	left.add_child(Ui.label(Lang.f("Päivä %d, %s", [Campaign.number("day"), _place]), 20))
+	left.add_child(Ui.row([Ui.button(Lang.t("Tallenna ja lopeta"), asked.emit.bind("quit"))]))
 
 
 func _switch(tune: bool) -> void:
@@ -384,18 +389,18 @@ func _switch(tune: bool) -> void:
 ## Aseiden luvut yhdellä rivillä.
 static func weapon_text(id: String) -> String:
 	var data := Rules.weapon(id)
-	var parts: Array[String] = ["vaurio %d-%d" % [data["damage"][0], data["damage"][1]]]
+	var parts: Array[String] = [Lang.f("vaurio %d-%d", [data["damage"][0], data["damage"][1]])]
 	if data.has("capacity"):
-		parts.append("lipas %d" % int(data["capacity"]))
+		parts.append(Lang.f("lipas %d", int(data["capacity"])))
 	if data.has("optimal_range"):
-		parts.append("etäisyys %s%d" % ["4-" if data.has("optimal_min") else "", int(data["optimal_range"])])
+		parts.append(Lang.f("etäisyys %s%d", ["4-" if data.has("optimal_min") else "", int(data["optimal_range"])]))
 	if data.has("cone_deg"):
-		parts.append("kartio %d°" % int(data["cone_deg"]))
+		parts.append(Lang.f("kartio %d°", int(data["cone_deg"])))
 	if int(data.get("hit", 0)) != 0:
-		parts.append("%+d osumiin" % int(data["hit"]))
-	parts.append({"elephant": "2 toimintoa, 3x suojiin", "bow": "äänetön, 1 laukaus vuorossa", "knife": "voi heittää 4 ruutua",
-			"axe": "isku kolmeen ruutuun", "pick": "5x suojiin", "machete": "kaksi iskua, kumpikin %d" % int(data.get("double_hit", 0))}.get(Rules.base(id), ""))
-	return ", ".join(parts.filter(func(p: String) -> bool: return p != ""))
+		parts.append(Lang.f("%+d osumiin", int(data["hit"])))
+	parts.append({"elephant": Lang.t("2 toimintoa, 3x suojiin"), "bow": Lang.t("äänetön, 1 laukaus vuorossa"), "knife": Lang.t("voi heittää 4 ruutua"),
+			"axe": Lang.t("isku kolmeen ruutuun"), "pick": Lang.t("5x suojiin"), "machete": Lang.f("kaksi iskua, kumpikin %d", int(data.get("double_hit", 0)))}.get(Rules.base(id), ""))
+	return Lang.join(", ", parts.filter(func(p: String) -> bool: return p != ""))
 
 
 ## Nahkakannet, sivupino ja taitteeseen kaartuvat sivut.

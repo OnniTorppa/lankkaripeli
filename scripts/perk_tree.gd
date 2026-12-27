@@ -2,6 +2,7 @@ extends Control
 ## Perkkipuu oikeana puuna: ensimmäinen perkki on rungon tyvessä ja oksat kasvavat ylöspäin (rules.json "at").
 ## Survival on tammi, Crafting mänty, Social kukkiva poppeli ja tappopuu kuollut puu.
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Ui := preload("res://scripts/ui.gd")
@@ -68,7 +69,7 @@ func _init(tree: String, selected: String, grave: Variant = null, free := false)
 func _add_plate(id: String, chosen: bool) -> void:
 	var perk: Dictionary = Rules.section("perks")[id]
 	var levels := int(perk.get("levels", 1))
-	var words: String = perk["name"] + ("  %d/%d" % [_known.count(id), levels] if levels > 1 else "")
+	var words: String = Lang.t(perk["name"]) + ("  %d/%d" % [_known.count(id), levels] if levels > 1 else "")
 	var button := Ui.button(words, func() -> void: picked.emit(id), true, 14 if _tree != "kill" else 12)
 	button.name = id
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

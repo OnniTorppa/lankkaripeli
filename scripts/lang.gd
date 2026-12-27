@@ -1,0 +1,106 @@
+extends RefCounted
+## Kieli. Suomi on lähdekieli: koodissa, rules.jsonissa ja tallennuksissa on suomenkielinen teksti, ja se käännetään vasta näytettäessä.
+## Käännökset: data/en.json. Puuttuva käännös näkyy suomeksi. Valittavat kielet: rules.json "languages".
+## Käännöksessä {turn|turns} valitsee muodon edeltävän luvun mukaan.
+
+const Settings := preload("res://scripts/settings.gd")
+const PATH := "res://data/en.json"
+const NAMES := {"fi": "Suomi", "en": "English"}
+
+static var current := ""             # "" = asetuksia ei ole vielä luettu
+static var _words: Dictionary = {}   # suomi -> englanti
+static var _low: Dictionary = {}     # samat pienillä kirjaimilla
+static var _done: Dictionary = {}    # jo käännetyt
+static var _plural := RegEx.create_from_string("(-?\\d+(?:[.,]\\d+)?)([^\\d{}]*)\\{([^|{}]*)\\|([^{}]*)\\}")
+static var _tail := RegEx.create_from_string("^(.*?\\S)((?: +(?:I{1,3}|\\d+|[12]h))+)$")
+
+
+## Kielet, jotka voi valita. Yksi kieli = valintaa ei näytetä.
+static func options() -> Array:
+	var rules: Dictionary = load("res://scripts/rules.gd").all()
+	return rules.get("languages", ["fi"])
+
+
+static func english() -> bool:
+	if current == "":
+		var saved: Variant = {} if Settings.locked() else Settings.read()
+		use(str(saved.get("language", "fi")), false)
+	return current == "en"
+
+
+static func use(language: String, keep := true) -> void:
+	current = language if language in options() and NAMES.has(language) else "fi"
+	if current == "en" and _words.is_empty():
+		_words = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		for text: String in _words:
+			_low[text.to_lower()] = _words[text]
+	if keep and not Settings.locked():
+		Settings.write({"language": current})
+
+
+## Seuraava kieli listasta.
+static func switch() -> void:
+	english()
+	var all := options()
+	use(all[(all.find(current) + 1) % all.size()])
+
+
+## Yksi teksti näytettäväksi.
+static func t(text: String) -> String:
+	if not english() or text == "":
+		return text
+	if not _done.has(text):
+		if _done.size() > 4000:
+			_done.clear()
+		_done[text] = _find(text)
+	return _done[text]
+
+
+## Teksti, jossa on muuttuvia osia: Lang.f("%s, %d ruutua", [nimi, matka]). Myös osat käännetään.
+static func f(text: String, parts: Variant) -> String:
+	if not english():
+		return text % parts
+	var all: Array = parts if parts is Array else [parts]
+	return plural(t(text) % all.map(func(part: Variant) -> Variant: return t(part) if part is String else part))
+
+
+static func join(gap: String, parts: Array) -> String:
+	return gap.join(parts.map(func(part: Variant) -> String: return t(str(part))))
+
+
+static func plural(text: String) -> String:
+	while "{" in text:
+		var hit := _plural.search(text)
+		if hit == null:
+			break
+		text = text.left(hit.get_start()) + hit.get_string(1) + hit.get_string(2) + hit.get_string(3 if hit.get_string(1) == "1" else 4) + text.substr(hit.get_end())
+	return text
+
+
+static func _find(text: String) -> String:
+	var core := text.strip_edges()
+	if core == "":
+		return text
+	var out := _word(core)
+	if out == "":
+		var parts := _tail.search(core)   # "Revolveri II", "Karaistunut 2", "Kangas 3"
+		if parts != null and _word(parts.get_string(1)) != "":
+			out = _word(parts.get_string(1)) + parts.get_string(2)
+		elif ", " in core:
+			out = join(", ", Array(core.split(", ")))
+		else:
+			return text
+	var at := text.find(core)
+	return text.left(at) + out + text.substr(at + core.length())
+
+
+## Sama sana toisessa kirjainkoossa: "revolveri" -> "revolver".
+static func _word(core: String) -> String:
+	if _words.has(core):
+		return _words[core]
+	var low := core.to_lower()
+	if not _low.has(low):
+		return ""
+	if core == low:
+		return _low[low].to_lower() if _low[low] != _low[low].to_upper() else _low[low]   # TNT pysyy isona
+	return _low[low].to_upper() if core == core.to_upper() else _low[low]

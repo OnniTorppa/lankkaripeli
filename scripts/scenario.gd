@@ -1,6 +1,7 @@
 extends RefCounted
 ## Harjoituksen ja muistelun yhteinen valinta: kenttä tai pomotaistelu, maasto, tehtävä ja vaikeus.
 
+const Lang := preload("res://scripts/lang.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Maps := preload("res://scripts/maps.gd")
@@ -21,7 +22,7 @@ static func kinds_for(objective: String) -> Array:
 
 static func kind_name(choice: Dictionary) -> String:
 	if is_boss(choice):
-		return "%s, %s" % [Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["name"], Maps.NAMES[choice["kind"]].to_lower()]
+		return Lang.f("%s, %s", [Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["name"], Maps.NAMES[choice["kind"]].to_lower()])
 	return Maps.NAMES[choice["kind"]] if choice["kind"] != "" else "satunnainen"
 
 
@@ -31,7 +32,7 @@ static func goal_name(id: String) -> String:
 
 
 static func summary(choice: Dictionary) -> String:
-	return "%s, %d pääkalloa. %s" % [kind_name(choice), choice["skulls"], "" if is_boss(choice) else goal_name(choice["objective"])]
+	return Lang.f("%s, %d pääkalloa. %s", [kind_name(choice), choice["skulls"], "" if is_boss(choice) else goal_name(choice["objective"])])
 
 
 ## changed kutsutaan jokaisen vaihdon jälkeen, jotta paneeli piirretään uudelleen.
@@ -47,13 +48,13 @@ static func rows(box: Container, choice: Dictionary, changed: Callable) -> void:
 	var add := func(title: String, text: String, key: String, options: Array, enabled := true) -> void:
 		box.add_child(Ui.offer(title, text, Ui.row([Ui.button("<", turn.bind(key, options, -1), enabled), Ui.button(">", turn.bind(key, options, 1), enabled)])))
 	var boss := is_boss(choice)
-	add.call("Kenttä: " + kind_name(choice), Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["text"] if boss else "Lopussa ovat viisi pomotaistelua.",
+	add.call(Lang.t("Kenttä: ") + kind_name(choice), Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["text"] if boss else Lang.t("Lopussa ovat viisi pomotaistelua."),
 			"kind", [""] + Array(Maps.KINDS) + Maps.BOSS_KINDS.keys())
-	add.call("Tehtävä: " + ("Tapa pomo" if boss else ""), "" if boss else goal_name(choice["objective"]), "objective",
+	add.call(Lang.t("Tehtävä: ") + (Lang.t("Tapa pomo") if boss else ""), "" if boss else goal_name(choice["objective"]), "objective",
 			Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false)), not boss)
-	add.call("Maasto: %s" % (Biomes.of(choice["biome"])["name"].to_lower() if choice["biome"] != "" and not boss else "pomon oma" if boss else "satunnainen"), "",
+	add.call(Lang.f("Maasto: %s", (Biomes.of(choice["biome"])["name"].to_lower() if choice["biome"] != "" and not boss else Lang.t("pomon oma") if boss else "satunnainen")), "",
 			"biome", [""] + Biomes.ALL.keys(), not boss)
-	add.call("Vaikeus: %d / 5 pääkalloa" % choice["skulls"], "", "skulls", [1, 2, 3, 4, 5])
+	add.call(Lang.f("Vaikeus: %d / 5 pääkalloa", choice["skulls"]), "", "skulls", [1, 2, 3, 4, 5])
 
 
 ## Battle.practice-tietoihin lisättävät kohdat.

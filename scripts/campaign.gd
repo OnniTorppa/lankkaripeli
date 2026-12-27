@@ -2,6 +2,7 @@ extends RefCounted
 ## Seikkailun tila taisteluiden välillä: raha, kokemus, perkit, vammat, tehtävät ja tallennus.
 ## Luvut ovat tiedoston rules.json kohdissa "campaign", "perks", "gear", "shop" ja "injuries".
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Maps := preload("res://scripts/maps.gd")
@@ -693,12 +694,24 @@ static func _renew_bosses() -> void:
 	if number("boss_wait") >= int(Rules.section("nemesis")["renew_days"]):
 		state["boss_wait"] = 0
 		var foe := _add_boss()
-		tell("Uusi etsintäkuulutus: %s, %d $" % [foe["name"], bounty(foe)])
+		tell("Uusi etsintäkuulutus: %s, %d $", [foe["name"], bounty(foe)])
 
 
 ## Ilmoitus, joka näkyy kaupungissa kerran.
-static func tell(text: String) -> void:
-	state["notice"] = state["notice"] + "\n" + text if state.has("notice") else text
+static func tell(text: String, parts: Array = []) -> void:
+	var words := text if parts.is_empty() else text % parts
+	state["notice"] = state["notice"] + "\n" + words if state.has("notice") else words
+	state["notices"] = state.get("notices", []) + [[text, parts]]
+
+
+## Odottavat ilmoitukset valitulla kielellä. Tyhjentää ne. Vanhassa tallennuksessa on vain valmis teksti.
+static func notice() -> String:
+	var text: String = Lang.t(state["notice"])
+	if state.has("notices"):
+		text = "\n".join(state["notices"].map(func(one: Array) -> String: return Lang.t(one[0]) if one[1].is_empty() else Lang.f(one[0], one[1])))
+	state.erase("notice")
+	state.erase("notices")
+	return text
 
 
 # --- Oma farmi ---
@@ -853,8 +866,8 @@ static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: 
 static func goal_text(mission: Dictionary) -> String:
 	var text: String = Rules.section("objectives")[mission["objective"]]["text"]
 	if mission["objective"] == "ambush":
-		return text % traps(int(mission["difficulty"]))
-	return text % mission["boss"] if mission["objective"] in ["boss", "nemesis"] else text
+		return Lang.f(text, traps(int(mission["difficulty"])))
+	return Lang.f(text, mission["boss"]) if mission["objective"] in ["boss", "nemesis"] else Lang.t(text)
 
 
 ## Väijytykseen lainattavat ansalangat.
@@ -925,7 +938,7 @@ static func extra_foes(mission: Dictionary) -> int:
 static func enemy_text(mission: Dictionary) -> String:
 	var more := extra_foes(mission)
 	var counts: Array = Rules.section("difficulty")[str(int(mission["difficulty"]))]["enemies"].map(func(n: float) -> int: return Rules.elite_count(int(n) + more) if elite_of(mission) else int(n) + more)
-	return "Vihollisia %d" % counts[0] if counts[0] == counts[1] else "Vihollisia %d-%d" % counts
+	return Lang.f("Vihollisia %d", counts[0]) if counts[0] == counts[1] else Lang.f("Vihollisia %d-%d", counts)
 
 
 static func challenge_of(mission: Dictionary) -> String:
@@ -968,12 +981,16 @@ static func abandon() -> void:
 	var all := Rules.section("injuries")
 	var hurt: Array = state["injuries"].duplicate()
 	var options := all.keys().filter(func(id: String) -> bool: return hurt.count(id) < int(all[id]["max"]))
-	var what := "ei uutta vammaa"
+	var words := "Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, "
+	var name := ""
 	if not options.is_empty():
 		var id: String = options[randi() % options.size()]
 		hurt.append(id)
-		what = "vamma: %s" % all[id]["name"].to_lower()
-	tell("Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, %s" % what)
+		name = all[id]["name"].to_lower()
+	if name == "":
+		tell(words + "ei uutta vammaa")
+	else:
+		tell(words + "vamma: %s", [name])
 	finish({"outcome": "flee", "kills": 0, "healed": 0, "hp": 1, "tnt": number("tnt"), "bandages": number("bandages"), "kits": number("kits"), "injuries": hurt})
 
 
@@ -1234,12 +1251,17 @@ static func bounty(foe: Dictionary) -> int:
 ## Etsintäkuulutukset, suurin palkkio ensin: {"name", "unit", "person", "bounty", "crimes", "mission" (kartalla, -1 = ei), "dead"}.
 static func wanted() -> Array:
 	var out: Array = state.get("fallen", []).duplicate(true)
+	for poster: Dictionary in out:
+		if poster.has("deeds"):   # rikokset valitulla kielellä
+			poster["crimes"] = crimes(poster)
 	for foe: Dictionary in rivals() + state["bosses"]:
 		out.append(_poster(foe))
 	for id: String in state["story"]:
 		if not state["story"][id]["won"]:
 			var on_map := _find_mission(func(m: Dictionary) -> bool: return m["series"] == id)
 			out.append(_story_poster(id, reward_of(state["missions"][on_map]) if on_map >= 0 else 0))
+	for poster: Dictionary in out:
+		poster["listed"] = Lang.t(poster["listed"])
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["bounty"]) > int(b["bounty"]))
 	return out
 
@@ -1254,7 +1276,7 @@ static func _find_mission(fits: Callable) -> int:
 static func _poster(foe: Dictionary, dead := false) -> Dictionary:
 	var name: String = foe["name"]
 	var parts := name.rsplit(" ", true, 1)
-	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": crimes(foe), "dead": dead,
+	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": crimes(foe), "deeds": foe.get("deeds", []), "dead": dead,
 		"mission": _find_mission(func(m: Dictionary) -> bool: return m.get("rival", "") == name or (m["objective"] == "nemesis" and m["boss"] == name))}
 
 
@@ -1269,11 +1291,11 @@ static func crimes(foe: Dictionary) -> Array:
 	var out: Array = []
 	for deed: Dictionary in foe.get("deeds", []):
 		if deed.get("petty", "") != "":
-			out.push_front(_sentence(deed["petty"]))
+			out.push_front(_sentence(Lang.t(deed["petty"])))
 		var how: Array = [Rules.section("weapons").get(deed["gun"], {"name": ""})["name"].to_lower() if deed["gun"] != "tnt" else "TNT", deed["place"]]
-		out.push_front(", ".join(["Murhasi " + Rules.genitive(deed["name"])] + how.filter(func(part: String) -> bool: return part != "")))
+		out.push_front(Lang.join(", ", [Lang.t("Murhasi ") + (deed["name"] if Lang.english() else Rules.genitive(deed["name"]))] + how.filter(func(part: String) -> bool: return part != "")))
 	if out.is_empty():
-		out.append(_sentence(petty[absi(hash(foe["name"])) % petty.size()]))
+		out.append(_sentence(Lang.t(petty[absi(hash(foe["name"])) % petty.size()])))
 	return out.slice(0, int(Rules.section("nemesis")["crimes"]))
 
 
@@ -1313,8 +1335,8 @@ static func note_loaded_kill(foe: Dictionary, spot: int, named: bool, own: bool)
 ## "bossi", "bossi +2" tai "merkittävä bossi".
 static func rank(foe: Dictionary) -> String:
 	if foe.get("major", false):
-		return "merkittävä bossi"
-	return "bossi" if int(foe.get("kills", 0)) == 0 else "bossi +%d" % int(foe["kills"])
+		return Lang.t("merkittävä bossi")
+	return Lang.t("bossi") if int(foe.get("kills", 0)) == 0 else Lang.f("bossi +%d", int(foe["kills"]))
 
 
 static func branch_length() -> int:

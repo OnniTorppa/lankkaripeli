@@ -2,6 +2,7 @@ extends Control
 ## Hahmon luonti: hahmo isona vasemmalla, valinnat oikealla. Muutokset näkyvät heti.
 ## limited: vain hiukset, parta ja vaatteet voi vaihtaa (kaupungissa).
 
+const Lang := preload("res://scripts/lang.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Unit := preload("res://scripts/unit.gd")
@@ -63,15 +64,15 @@ func _ready() -> void:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
 	frame.add_child(content)
-	content.add_child(Ui.label("Hiukset ja vaatteet" if _limited else "Millainen hahmosi on?", 32, Ui.GOLD))
-	content.add_child(Ui.label("Käännä hahmoa vetämällä hiirellä.", 16, Ui.FADED.lightened(0.25)))
+	content.add_child(Ui.label(Lang.t("Hiukset ja vaatteet") if _limited else Lang.t("Millainen hahmosi on?"), 32, Ui.GOLD))
+	content.add_child(Ui.label(Lang.t("Käännä hahmoa vetämällä hiirellä."), 16, Ui.FADED.lightened(0.25)))
 	_rows.add_theme_constant_override("separation", 8)
 	_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_rows)
-	content.add_child(Ui.row([Ui.button("Arvo hahmo", shuffle), Ui.button("Palauta", reset)]))
-	var ready_button := Ui.button("Valmis", finish, true, 24)
+	content.add_child(Ui.row([Ui.button(Lang.t("Arvo hahmo"), shuffle), Ui.button(Lang.t("Palauta"), reset)]))
+	var ready_button := Ui.button(Lang.t("Valmis"), finish, true, 24)
 	ready_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_child(Ui.row([Ui.button("Takaisin", func() -> void: cancelled.emit(), true, 24), ready_button]))
+	content.add_child(Ui.row([Ui.button(Lang.t("Takaisin"), func() -> void: cancelled.emit(), true, 24), ready_button]))
 	refresh()
 
 

@@ -1,6 +1,7 @@
 extends Node3D
 ## Päävalikko: kaupunki taustalla, uusi seikkailu, jatkaminen ja harjoitus.
 
+const Lang := preload("res://scripts/lang.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Battle := preload("res://scripts/battle.gd")
 const Ui := preload("res://scripts/ui.gd")
@@ -45,7 +46,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_spin.rotation.y += delta * 0.04
 	if is_instance_valid(_full):   # tila voi vaihtua myös näppäimellä
-		_full.text = "Koko näyttö: %s [F11]" % ("päällä" if FullScreenMode.is_full() else "pois")
+		_full.text = Lang.f("Koko näyttö: %s [F11]", (Lang.t("päällä") if FullScreenMode.is_full() else "pois"))
 
 
 func _open(title: String, width: float, shut := show_main) -> VBoxContainer:
@@ -57,18 +58,22 @@ func _open(title: String, width: float, shut := show_main) -> VBoxContainer:
 
 
 func show_main() -> void:
-	var box := _open("Länkkäripeli", 520, Callable())
+	var box := _open(Lang.t("Länkkäripeli"), 520, Callable())
 	if Campaign.has_save():
-		box.add_child(Ui.button("Jatka seikkailua", resume))
-	box.add_child(Ui.button("Uusi seikkailu", choose_mode))
-	box.add_child(Ui.button("Päivän haaste", choose_daily))
-	box.add_child(Ui.button("Harjoitus", choose_practice))
-	box.add_child(Ui.button("Hautausmaa", func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")))
-	box.add_child(Ui.row([Ui.button("Äänet: %s" % ("päällä" if Sounds.sounds else "pois"), _switch_sound.bind(false)), Ui.button("Musiikki: %s" % ("päällä" if Sounds.music else "pois"), _switch_sound.bind(true))]))
-	_full = Ui.button("Koko näyttö", FullScreenMode.toggle)
+		box.add_child(Ui.button(Lang.t("Jatka seikkailua"), resume))
+	box.add_child(Ui.button(Lang.t("Uusi seikkailu"), choose_mode))
+	box.add_child(Ui.button(Lang.t("Päivän haaste"), choose_daily))
+	box.add_child(Ui.button(Lang.t("Harjoitus"), choose_practice))
+	box.add_child(Ui.button(Lang.t("Hautausmaa"), func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")))
+	box.add_child(Ui.row([Ui.button(Lang.f("Äänet: %s", (Lang.t("päällä") if Sounds.sounds else "pois")), _switch_sound.bind(false)), Ui.button(Lang.f("Musiikki: %s", (Lang.t("päällä") if Sounds.music else "pois")), _switch_sound.bind(true))]))
+	_full = Ui.button(Lang.t("Koko näyttö"), FullScreenMode.toggle)
 	box.add_child(_full)
-	box.add_child(Ui.button("Lopeta", func() -> void: get_tree().quit()))
-	box.add_child(Ui.label("Näitkö jotain outoa? F8 tallentaa vikaraportin.", 16, Ui.FADED))
+	if Lang.options().size() > 1:
+		box.add_child(Ui.button(Lang.f("Kieli: %s", Lang.NAMES[Lang.current]), func() -> void:
+			Lang.switch()
+			show_main()))
+	box.add_child(Ui.button(Lang.t("Lopeta"), func() -> void: get_tree().quit()))
+	box.add_child(Ui.label(Lang.t("Näitkö jotain outoa? F8 tallentaa vikaraportin."), 16, Ui.FADED))
 
 
 func _switch_sound(tune: bool) -> void:
@@ -85,17 +90,17 @@ func choose_daily() -> void:
 	var date := Daily.today()
 	var plan := Daily.setup(date)
 	var day := date.split("-")
-	var box := _open("Päivän haaste %d.%d." % [int(day[2]), int(day[1])], 760)
-	box.add_child(Ui.label("Kaikilla on tänään sama hahmo, aseet, kenttä ja viholliset. Oma seikkailusi ei muutu.", 18, Ui.PAPER, 700))
-	box.add_child(Ui.label("%s\n%s, %s, %d pääkalloa\n%s" % [Campaign.name_of(plan), Maps.NAMES[plan["kind"]], Maps.Biomes.of(plan["biome"])["name"].to_lower(), plan["difficulty"], Rules.section("objectives")[plan["objective"]]["text"]], 20, Ui.GOLD, 700))
-	box.add_child(Ui.label("Aseet: " + ", ".join((plan["weapons"] + [plan["melee"] if plan["melee"] != "" else "knife"]).map(func(id: String) -> String: return Rules.weapon(id)["name"])), 18, Ui.PAPER, 700))
+	var box := _open(Lang.f("Päivän haaste %d.%d.", [int(day[2]), int(day[1])]), 760)
+	box.add_child(Ui.label(Lang.t("Kaikilla on tänään sama hahmo, aseet, kenttä ja viholliset. Oma seikkailusi ei muutu."), 18, Ui.PAPER, 700))
+	box.add_child(Ui.label(Lang.f("%s\n%s, %s, %d pääkalloa\n%s", [Campaign.name_of(plan), Maps.NAMES[plan["kind"]], Maps.Biomes.of(plan["biome"])["name"].to_lower(), plan["difficulty"], Rules.section("objectives")[plan["objective"]]["text"]]), 20, Ui.GOLD, 700))
+	box.add_child(Ui.label(Lang.t("Aseet: ") + Lang.join(", ", (plan["weapons"] + [plan["melee"] if plan["melee"] != "" else "knife"]).map(func(id: String) -> String: return Rules.weapon(id)["name"])), 18, Ui.PAPER, 700))
 	var names: Array[String] = []
 	for id: String in plan["perks"]:
 		var title: String = Rules.section("perks")[id]["name"]
 		if not title in names:
 			names.append(title)
-	box.add_child(Ui.label("Perkit: " + ", ".join(names), 18, Ui.PAPER, 700))
-	box.add_child(Ui.button("Aloita", play_daily.bind(date)))
+	box.add_child(Ui.label(Lang.t("Perkit: ") + Lang.join(", ", names), 18, Ui.PAPER, 700))
+	box.add_child(Ui.button(Lang.t("Aloita"), play_daily.bind(date)))
 
 
 func play_daily(date: String) -> void:
@@ -107,16 +112,16 @@ func play_daily(date: String) -> void:
 
 
 func choose_mode() -> void:
-	var box := _open("Uusi seikkailu", 640)
+	var box := _open(Lang.t("Uusi seikkailu"), 640)
 	if Campaign.has_save():
-		box.add_child(Ui.label("Uusi seikkailu korvaa nykyisen tallennuksen.", 18, Color("ff9a70"), 580))
+		box.add_child(Ui.label(Lang.t("Uusi seikkailu korvaa nykyisen tallennuksen."), 18, Color("ff9a70"), 580))
 	var settings: Dictionary = Rules.section("settings")
 	var names: Array = settings.keys()
-	box.add_child(Ui.offer("Vaikeus: %s" % settings[_setting]["name"], settings[_setting]["text"], Ui.button("Vaihda", func() -> void:
+	box.add_child(Ui.offer(Lang.f("Vaikeus: %s", settings[_setting]["name"]), settings[_setting]["text"], Ui.button(Lang.t("Vaihda"), func() -> void:
 		_setting = names[(names.find(_setting) + 1) % names.size()]
 		choose_mode())))
-	box.add_child(Ui.offer("Ironman", "Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako.", Ui.button("Valitse", name_hero.bind(true))))
-	box.add_child(Ui.offer("Vapaa tallennus", "Kuoleman jälkeen tehtävän voi yrittää uudelleen.", Ui.button("Valitse", name_hero.bind(false))))
+	box.add_child(Ui.offer(Lang.t("Ironman"), Lang.t("Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako."), Ui.button(Lang.t("Valitse"), name_hero.bind(true))))
+	box.add_child(Ui.offer(Lang.t("Vapaa tallennus"), Lang.t("Kuoleman jälkeen tehtävän voi yrittää uudelleen."), Ui.button(Lang.t("Valitse"), name_hero.bind(false))))
 
 
 ## Lupa ja ulkonäkö ennen prologia. Kesken jäänyt hahmo on valmiina. Vanha tallennus säilyy, kunnes seikkailu alkaa.
@@ -130,10 +135,10 @@ func choose_prologue(person: Dictionary, ironman: bool) -> void:
 	if not Campaign.prologue_seen():
 		play_prologue(person, ironman)
 		return
-	var box := _open("Prologi", 640, Callable())
-	box.add_child(Ui.offer("Farmin palo", "Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa.", Ui.button("Pelaa", play_prologue.bind(person, ironman))))
-	box.add_child(Ui.offer("Ohita prologi", "Suoraan kaupunkiin.", Ui.button("Ohita", begin.bind(person, ironman))))
-	box.add_child(Ui.button("Takaisin", create.bind(person, choose_prologue.bind(ironman))))
+	var box := _open(Lang.t("Prologi"), 640, Callable())
+	box.add_child(Ui.offer(Lang.t("Farmin palo"), Lang.t("Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa."), Ui.button(Lang.t("Pelaa"), play_prologue.bind(person, ironman))))
+	box.add_child(Ui.offer(Lang.t("Ohita prologi"), Lang.t("Suoraan kaupunkiin."), Ui.button(Lang.t("Ohita"), begin.bind(person, ironman))))
+	box.add_child(Ui.button(Lang.t("Takaisin"), create.bind(person, choose_prologue.bind(ironman))))
 
 
 func play_prologue(person: Dictionary, ironman: bool) -> void:
@@ -180,9 +185,9 @@ func begin(person: Dictionary, ironman: bool) -> void:
 
 func resume() -> void:
 	if not Campaign.resume():
-		var box := _open("Tallennus ei avautunut", 560)
-		box.add_child(Ui.label("Tallennustiedosto on rikki. Voit aloittaa uuden seikkailun.", 20, Ui.PAPER, 500))
-		box.add_child(Ui.button("Uusi seikkailu", choose_mode))
+		var box := _open(Lang.t("Tallennus ei avautunut"), 560)
+		box.add_child(Ui.label(Lang.t("Tallennustiedosto on rikki. Voit aloittaa uuden seikkailun."), 20, Ui.PAPER, 500))
+		box.add_child(Ui.button(Lang.t("Uusi seikkailu"), choose_mode))
 		return
 	if Campaign.name_of(Campaign.state) == "":
 		license(func(person: Dictionary) -> void:
@@ -208,36 +213,36 @@ func _continue() -> void:
 
 ## Harjoitus: testihahmo, aseet, perkit, tarvikkeet, vaikeus ja kenttä. Mitään ei tallennu.
 func choose_practice() -> void:
-	var box := _open("Harjoitus", 860)
+	var box := _open(Lang.t("Harjoitus"), 860)
 	box.add_theme_constant_override("separation", 5)
 	var dual: bool = Campaign.effects_of(_choice["perks"]).has("dual")
-	var who: String = Rules.section("testers")[_choice["who"]]["name"] if _choice["who"] != "" else "Oma"
-	box.add_child(Ui.offer("Hahmo: %s" % who, "Valmis testihahmo. Perkkien muuttaminen tekee siitä oman.", Ui.button("Vaihda", _next_tester)))
-	box.add_child(Ui.offer("Perkit: %d Survival, %d Crafting, %d Social, %d tappopuu" % ["survival", "craft", "social", "kill"].map(_perk_count), "Valitse vapaasti ilman pisterajaa.",
-			Ui.row([Ui.button("Survival", edit_perks.bind("survival")), Ui.button("Crafting", edit_perks.bind("craft")), Ui.button("Social", edit_perks.bind("social")), Ui.button("Tappopuu", edit_perks.bind("kill"))])))
-	for part: Array in [["Yhden käden ase", "one"], ["Toinen käsi", "one2"], ["Kahden käden ase", "two"], ["Lähitaisteluase", "melee"]]:
+	var who: String = Rules.section("testers")[_choice["who"]]["name"] if _choice["who"] != "" else Lang.t("Oma")
+	box.add_child(Ui.offer(Lang.f("Hahmo: %s", who), Lang.t("Valmis testihahmo. Perkkien muuttaminen tekee siitä oman."), Ui.button(Lang.t("Vaihda"), _next_tester)))
+	box.add_child(Ui.offer(Lang.f("Perkit: %d Survival, %d Crafting, %d Social, %d tappopuu", ["survival", "craft", "social", "kill"].map(_perk_count)), Lang.t("Valitse vapaasti ilman pisterajaa."),
+			Ui.row([Ui.button(Lang.t("Survival"), edit_perks.bind("survival")), Ui.button(Lang.t("Crafting"), edit_perks.bind("craft")), Ui.button(Lang.t("Social"), edit_perks.bind("social")), Ui.button(Lang.t("Tappopuu"), edit_perks.bind("kill"))])))
+	for part: Array in [[Lang.t("Yhden käden ase"), "one"], [Lang.t("Toinen käsi"), "one2"], [Lang.t("Kahden käden ase"), "two"], [Lang.t("Lähitaisteluase"), "melee"]]:
 		if part[1] == "one2" and not dual:
 			continue
 		var id: String = _choice[part[1]]
-		box.add_child(Ui.offer("%s: %s" % [part[0], Rules.title(id) if id != "" else "Puukko"], Town.weapon_text(id if id != "" else "knife"),
-				Ui.button("Vaihda", _next_weapon.bind(part[1]))))
-	box.add_child(Ui.offer("Aseiden taso: %s" % ["0, ei parannuksia", "I, 1 arvottu parannus", "II, 2 arvottua parannusta", "III, 3 arvottua parannusta"][_choice["tier"]], "",
-			Ui.button("Vaihda", _set_choice.bind("tier", (_choice["tier"] + 1) % 4))))
-	box.add_child(Ui.offer("Tarvikkeet: %s" % ("täydet" if _choice["supplies"] else "aloitusvarusteet"), "Heitettävät, siteet, levy, luodit ja puukot.",
-			Ui.button("Vaihda", _set_choice.bind("supplies", not _choice["supplies"]))))
-	box.add_child(Ui.offer("Kenttä ja tehtävä", Scenario.summary(_choice["scene"]), Ui.button("Vaihda", choose_scene)))
-	box.add_child(Ui.offer("Toverit: %s" % ["ei ketään", "yksi", "kaksi"][_choice["pals"]], "", Ui.button("Vaihda", _set_choice.bind("pals", (_choice["pals"] + 1) % 3))))
+		box.add_child(Ui.offer(Lang.f("%s: %s", [part[0], Rules.title(id) if id != "" else Lang.t("Puukko")]), Town.weapon_text(id if id != "" else "knife"),
+				Ui.button(Lang.t("Vaihda"), _next_weapon.bind(part[1]))))
+	box.add_child(Ui.offer(Lang.f("Aseiden taso: %s", [Lang.t("0, ei parannuksia"), Lang.t("I, 1 arvottu parannus"), Lang.t("II, 2 arvottua parannusta"), Lang.t("III, 3 arvottua parannusta")][_choice["tier"]]), "",
+			Ui.button(Lang.t("Vaihda"), _set_choice.bind("tier", (_choice["tier"] + 1) % 4))))
+	box.add_child(Ui.offer(Lang.f("Tarvikkeet: %s", (Lang.t("täydet") if _choice["supplies"] else "aloitusvarusteet")), Lang.t("Heitettävät, siteet, levy, luodit ja puukot."),
+			Ui.button(Lang.t("Vaihda"), _set_choice.bind("supplies", not _choice["supplies"]))))
+	box.add_child(Ui.offer(Lang.t("Kenttä ja tehtävä"), Scenario.summary(_choice["scene"]), Ui.button(Lang.t("Vaihda"), choose_scene)))
+	box.add_child(Ui.offer(Lang.f("Toverit: %s", [Lang.t("ei ketään"), "yksi", "kaksi"][_choice["pals"]]), "", Ui.button(Lang.t("Vaihda"), _set_choice.bind("pals", (_choice["pals"] + 1) % 3))))
 	var levels: Array = Rules.section("settings").keys()
-	box.add_child(Ui.offer("Vihollisten perkit: %s" % Rules.section("settings")[_choice["setting"]]["name"].to_lower(), "",
-			Ui.button("Vaihda", _set_choice.bind("setting", levels[(levels.find(_choice["setting"]) + 1) % levels.size()]))))
-	box.add_child(Ui.button("Aloita", practice))
+	box.add_child(Ui.offer(Lang.f("Vihollisten perkit: %s", Rules.section("settings")[_choice["setting"]]["name"].to_lower()), "",
+			Ui.button(Lang.t("Vaihda"), _set_choice.bind("setting", levels[(levels.find(_choice["setting"]) + 1) % levels.size()]))))
+	box.add_child(Ui.button(Lang.t("Aloita"), practice))
 
 
 ## Kenttä, tehtävä, maasto ja vaikeus omassa paneelissaan.
 func choose_scene() -> void:
-	var box := _open("Kenttä ja tehtävä", 860)
+	var box := _open(Lang.t("Kenttä ja tehtävä"), 860)
 	Scenario.rows(box, _choice["scene"], choose_scene)
-	box.add_child(Ui.button("Valmis", choose_practice))
+	box.add_child(Ui.button(Lang.t("Valmis"), choose_practice))
 
 
 func _set_choice(key: String, value: Variant) -> void:
@@ -260,7 +265,7 @@ func _next_tester() -> void:
 
 ## Klikkaus lisää tason. Täydestä perkistä klikkaus poistaa sen ja siitä riippuvat.
 func edit_perks(tree: String, picked := "") -> void:
-	var box := _open("Testihahmon perkit", 1240)
+	var box := _open(Lang.t("Testihahmon perkit"), 1240)
 	box.add_theme_constant_override("separation", 7)
 	var view := PerkTree.new(tree, picked, _choice["perks"], true)
 	view.picked.connect(func(id: String) -> void:
@@ -271,10 +276,10 @@ func edit_perks(tree: String, picked := "") -> void:
 		_choice["who"] = ""
 		edit_perks(tree, id))
 	box.add_child(view)
-	var text := Ui.label("Klikkaus lisää tason. Täyden perkin klikkaus poistaa sen." if picked == "" else "%s: %s" % [Rules.section("perks")[picked]["name"], Rules.section("perks")[picked]["text"]], 17, Ui.PAPER, 1160)
+	var text := Ui.label(Lang.t("Klikkaus lisää tason. Täyden perkin klikkaus poistaa sen.") if picked == "" else Lang.f("%s: %s", [Rules.section("perks")[picked]["name"], Rules.section("perks")[picked]["text"]]), 17, Ui.PAPER, 1160)
 	text.custom_minimum_size.y = 74
 	box.add_child(text)
-	box.add_child(Ui.button("Takaisin", choose_practice))
+	box.add_child(Ui.button(Lang.t("Takaisin"), choose_practice))
 
 
 func _next_weapon(slot: String) -> void:

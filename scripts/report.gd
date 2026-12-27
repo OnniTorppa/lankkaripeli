@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Toimii kaikissa näkymissä. Peli pysähtyy kirjoittamisen ajaksi, eikä mikään siinä muutu.
 ## Ladataan aina pelin mukana (project.godot).
 
+const Lang := preload("res://scripts/lang.gd")
 const Battle := preload("res://scripts/battle.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Grid := preload("res://scripts/grid.gd")
@@ -34,7 +35,7 @@ class Errors extends Logger:
 
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
 		_lock.lock()
-		lines.append("%s:%d %s: %s %s" % [file, line, function, code, rationale])
+		lines.append(Lang.f("%s:%d %s: %s %s", [file, line, function, code, rationale]))
 		if lines.size() > KEEP:
 			lines.pop_front()
 		_lock.unlock()
@@ -82,15 +83,15 @@ func open() -> void:
 	get_tree().paused = true
 	if _toast != null:
 		_toast.hide()
-	var made := Ui.panel(_root, "Vikaraportti", 760, close)
+	var made := Ui.panel(_root, Lang.t("Vikaraportti"), 760, close)
 	_panel = made[0]
-	made[1].add_child(Ui.label("Mitä outoa näit? Kuvauksen voi jättää tyhjäksi. Kuva ja pelin tilanne tallentuvat vain tälle koneelle.", 18, Ui.PAPER, 700))
+	made[1].add_child(Ui.label(Lang.t("Mitä outoa näit? Kuvauksen voi jättää tyhjäksi. Kuva ja pelin tilanne tallentuvat vain tälle koneelle."), 18, Ui.PAPER, 700))
 	_words = LineEdit.new()
 	_words.max_length = 1000
 	_words.add_theme_font_size_override("font_size", 20)
 	_words.text_submitted.connect(func(_text: String) -> void: save())
 	made[1].add_child(_words)
-	made[1].add_child(Ui.row([Ui.button("Tallenna [Enter]", save), Ui.button("Peru [Esc]", close)]))
+	made[1].add_child(Ui.row([Ui.button(Lang.t("Tallenna [Enter]"), save), Ui.button(Lang.t("Peru [Esc]"), close)]))
 	_words.grab_focus()
 
 
@@ -111,7 +112,7 @@ func save() -> void:
 	var words := _words.text.strip_edges()
 	var place := _write(words)
 	close()
-	_say("Vika tallennettu\n%s" % ProjectSettings.globalize_path(place) if place != "" else "Vian tallennus epäonnistui. Onko levyllä tilaa?")
+	_say(Lang.f("Vika tallennettu\n%s", ProjectSettings.globalize_path(place)) if place != "" else Lang.t("Vian tallennus epäonnistui. Onko levyllä tilaa?"))
 
 
 ## Palauttaa kansion tai tyhjän, jos tallennus ei onnistunut.
@@ -120,7 +121,7 @@ func _write(words: String) -> String:
 	var place := folder.path_join(stamp)
 	var number := 2
 	while DirAccess.dir_exists_absolute(place):
-		place = folder.path_join("%s_%d" % [stamp, number])
+		place = folder.path_join(Lang.f("%s_%d", [stamp, number]))
 		number += 1
 	if DirAccess.make_dir_recursive_absolute(place) != OK:
 		return ""
@@ -141,15 +142,15 @@ func _store(path: String, text: String) -> bool:
 
 ## Ihmisen luettava yhteenveto.
 func _summary(words: String) -> String:
-	var lines: Array[String] = [words if words != "" else "(ei kuvausta)", "",
-		"Aika: %s" % _facts["aika"], "Versio: %s" % _facts["versio"], "Näkymä: %s" % _facts["nakyma"]]
+	var lines: Array[String] = [words if words != "" else Lang.t("(ei kuvausta)"), "",
+		Lang.f("Aika: %s", _facts["aika"]), Lang.f("Versio: %s", _facts["versio"]), Lang.f("Näkymä: %s", _facts["nakyma"])]
 	if _facts.has("taistelu"):
-		lines.append("Kenttä: %s %d, vuoro %d" % [_facts["map_kind"], _facts["map_seed"], _facts["taistelu"]["turn_number"]])
-		lines.append_array(["", "Viimeiset tapahtumat:"])
+		lines.append(Lang.f("Kenttä: %s %d, vuoro %d", [_facts["map_kind"], _facts["map_seed"], _facts["taistelu"]["turn_number"]]))
+		lines.append_array(["", Lang.t("Viimeiset tapahtumat:")])
 		lines.append_array(_facts["loki"])
-	lines.append_array(["", "Virheilmoitukset:"])
-	lines.append_array(_facts["virheet"] if not _facts["virheet"].is_empty() else ["ei ole"])
-	return "\n".join(lines) + "\n"
+	lines.append_array(["", Lang.t("Virheilmoitukset:")])
+	lines.append_array(_facts["virheet"] if not _facts["virheet"].is_empty() else [Lang.t("ei ole")])
+	return Lang.join("\n", lines) + "\n"
 
 
 func _say(text: String) -> void:
@@ -160,7 +161,7 @@ func _say(text: String) -> void:
 		_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 200)
 		_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_toast.text = text
+	_toast.text = Lang.t(text)
 	_toast.show()
 	_shown += 1
 	var mine := _shown

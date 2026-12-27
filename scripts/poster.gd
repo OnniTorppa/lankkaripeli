@@ -2,6 +2,7 @@ extends CenterContainer
 ## Yksi etsintäkuulutus isona ruudulla, voxeleista. Sulkeutuu Escillä tai klikkaamalla lapun viereen.
 ## Taulu (board.gd) ja kirja (book.gd) käyttävät samoja apufunktioita.
 
+const Lang := preload("res://scripts/lang.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Battle := preload("res://scripts/battle.gd")
@@ -30,7 +31,7 @@ func _init(poster: Dictionary, gray: bool, show_map: Callable) -> void:
 	top.frame(10, 11, 120, 185, color.lightened(0.12))
 	top.art(CURL, 13, 20, color)
 	top.art(CURL, 120, 20, color, true)
-	top.write("ETSITÄÄN", 70, 173, 2, color, true, 2)
+	top.write(Lang.t("ETSITÄÄN"), 70, 173, 2, color, true, 2)
 	top.art(STAR, 67, 163, color)
 	for side: Array in [[22, 28], [82, 82]]:
 		top.bar(side[0], 160, 36, 1, color)
@@ -38,8 +39,8 @@ func _init(poster: Dictionary, gray: bool, show_map: Callable) -> void:
 	top.frame(38, 90, 64, 65, color)
 	top.frame(40, 92, 60, 61, color, 2)
 	top.face(bust(poster), 41, 93, 58, 59, 3, gray)
-	top.write(poster["name"], 70, 78, 1, color, true)
-	var pay := "%d $" % poster["bounty"]
+	top.write(Lang.t(poster["name"]), 70, 78, 1, color, true)
+	var pay := Lang.f("%d $", poster["bounty"])
 	top.write(pay, 70, 60, 2, color, true, 2)
 	if Carving.span(pay, 2) <= 70:
 		top.art(GUN, 14, 71, color)
@@ -57,7 +58,7 @@ func _init(poster: Dictionary, gray: bool, show_map: Callable) -> void:
 	var cross := Ui.Cross.new(queue_free)
 	cross.position = Vector2(wide + 6.0, 0.0)
 	sheet.add_child(cross)
-	line(sheet, BIG, wide, "ELÄVÄNÄ TAI KUOLLEENA", Rect2(20, 172, 100, 7), 17, color)
+	line(sheet, BIG, wide, Lang.t("ELÄVÄNÄ TAI KUOLLEENA"), Rect2(20, 172, 100, 7), 17, color)
 	for i: int in poster["crimes"].size():
 		line(sheet, BIG, wide, poster["crimes"][i], Rect2(14, 57 - i * 6.4, 112, 6.4), 19, color)
 	if poster["dead"]:
@@ -65,7 +66,7 @@ func _init(poster: Dictionary, gray: bool, show_map: Callable) -> void:
 	if poster["mission"] >= 0:
 		sheet.add_child(map_button(BIG, wide, Rect2(45, 22, 50, 9), show_map.bind(poster["mission"]), color, 19))
 	else:
-		line(sheet, BIG, wide, "Olinpaikka tuntematon", Rect2(24, 22, 92, 9), 19, color.lightened(0.2))
+		line(sheet, BIG, wide, Lang.t("Olinpaikka tuntematon"), Rect2(24, 22, 92, 9), 19, color.lightened(0.2))
 
 
 func _ready() -> void:
@@ -95,17 +96,17 @@ func _input(event: InputEvent) -> void:
 static func small(poster: Dictionary, wide: float) -> TextureRect:
 	var base := paper(SMALL, absi(hash(poster["name"])) % 3, false)
 	var top: RefCounted = base[0].copy()
-	top.write("ETSITÄÄN", 36, 86, 1, INK, true)
+	top.write(Lang.t("ETSITÄÄN"), 36, 86, 1, INK, true)
 	top.frame(14, 41, 44, 42, INK)
 	top.face(bust(poster), 15, 42, 42, 40, 2, false)
-	var who: String = poster["name"]
+	var who := Lang.t(poster["name"])
 	if Carving.span(who) <= 64:
 		top.write(who, 36, 28, 1, INK, true)
 	else:
 		var cut := maxi(who.rfind(" "), who.rfind("-")) + 1
 		top.write(who.left(cut).strip_edges(), 36, 32, 1, INK, true)
 		top.write(who.substr(cut), 36, 23, 1, INK, true)
-	top.write("%d $" % poster["bounty"], 36, 6, 2, Color("7a1810"), true)
+	top.write(Lang.f("%d $", poster["bounty"]), 36, 6, 2, Color("7a1810"), true)
 	top.nail(36, 99, 2.4)
 	if poster["dead"]:
 		top.stamp(Vector2(36, 56), 1, Color("ecd8a8"))
@@ -185,6 +186,7 @@ static func bust(poster: Dictionary) -> Dictionary:
 
 ## Tavallista tekstiä korkokuvan päälle. at on voxeleina: vasen reuna, yläreuna, leveys, korkeus. Pitkä teksti pienenee mahtuakseen.
 static func line(sheet: Control, grid: Vector2i, wide: float, text: String, at: Rect2, size: int, color: Color, center := true) -> void:
+	text = Lang.t(text)
 	var room := at.size * wide / (grid.x + 6)
 	while size > 11 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room.x:
 		size -= 1
@@ -198,7 +200,7 @@ static func line(sheet: Control, grid: Vector2i, wide: float, text: String, at: 
 
 
 static func map_button(grid: Vector2i, wide: float, at: Rect2, action: Callable, color: Color, size: int) -> Button:
-	var out := Ui.button("Näytä kartalla", action, true, size)
+	var out := Ui.button(Lang.t("Näytä kartalla"), action, true, size)
 	for look: Array in [["normal", 0.0], ["hover", 0.14], ["pressed", 0.28]]:
 		out.add_theme_stylebox_override(look[0], Ui.box(Color(color, look[1]), color, 0, 0))
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color"]:

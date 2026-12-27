@@ -2,6 +2,7 @@ extends RefCounted
 ## Voxeleista koottu korkokuva: joka ruudussa on väri ja korkeus. Etsintäkuulutukset ja kirja tehdään tällä.
 ## Pohja (paperi, sivut) rakennetaan kerran, ja sen päälle tulee kopio, josta piirretään vain muuttuneet ruudut.
 
+const Lang := preload("res://scripts/lang.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 
 const NONE := -99
@@ -127,6 +128,7 @@ func write(text: String, x: int, y: int, scale: int, color: Color, center := fal
 
 ## Punainen leima nousee vinosti oikealle. Pienessä koossa kirjainten alla on paperia, jotta ne erottuvat.
 func stamp(middle: Vector2, scale: int, paper := Color(0, 0, 0, 0), word := "KUOLLUT") -> void:
+	word = Lang.t(word)
 	var box := Vector2i(span(word, scale) + 6 * scale, (13 if "Ä" in word else 11) * scale + 2)
 	var marks := {}
 	for d in dots(word, scale):

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Kuvat aseista ja tavaroista. Jokainen malli kuvataan kerran, ja kuvat pysyvät muistissa pelin ajan.
 
+const Lang := preload("res://scripts/lang.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Rules := preload("res://scripts/rules.gd")
 
@@ -65,10 +66,10 @@ static func of(id: String, height := 38.0) -> TextureRect:
 ## Näkymät ovat juuressa, joten ne säilyvät, kun paikka vaihtuu.
 static func _show(picture: TextureRect, id: String) -> void:
 	var root := picture.get_tree().root
-	var store := root.get_node_or_null("Kuvat")
+	var store := root.get_node_or_null(Lang.t("Kuvat"))
 	if store == null:
 		store = Node.new()
-		store.name = "Kuvat"
+		store.name = Lang.t("Kuvat")
 		root.add_child(store)
 	var view := store.get_node_or_null(id) as SubViewport
 	if view == null:

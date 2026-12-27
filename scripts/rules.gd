@@ -1,6 +1,7 @@
 extends RefCounted
 ## Lukee sääntöjen luvut tiedostosta data/rules.json. Säädä lukuja siellä, ei koodissa.
 
+const Lang := preload("res://scripts/lang.gd")
 const PATH := "res://data/rules.json"
 
 static var _data: Dictionary = {}
@@ -8,11 +9,15 @@ static var _tuned: Dictionary = {}   # parannetut aseet, lasketaan kerran
 
 
 static func section(key: String) -> Dictionary:
+	return all()[key]
+
+
+static func all() -> Dictionary:
 	if _data.is_empty():
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 		assert(parsed is Dictionary, "rules.json on virheellinen")
 		_data = parsed
-	return _data[key]
+	return _data
 
 
 ## Max HP: (perus + perkit ja varusteet) x kerroin, sitten vammojen vähennykset.
@@ -127,9 +132,9 @@ static func mod_text(id: String) -> String:
 	for mod: String in m:
 		var rule: Dictionary = section("mods")[mod]
 		if rule.has("text"):
-			parts.append(rule["text"])
+			parts.append(Lang.t(rule["text"]))
 			continue
-		parts.append("%s +%d%s%s" % [rule["melee"] if rule.has("melee") and has_tag(id, "melee") else rule["name"], m[mod], "" if rule["unit"].begins_with("%") else " ", rule["unit"]])
+		parts.append(Lang.f("%s +%d%s%s", [rule["melee"] if rule.has("melee") and has_tag(id, "melee") else rule["name"], m[mod], "" if rule["unit"].begins_with("%") else " ", rule["unit"]]))
 	return ", ".join(parts)
 
 

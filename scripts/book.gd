@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Avoin kirja: aukeamalla neljä bossia aakkosjärjestyksessä. Sivu vaihtuu nuolista, nuolinäppäimillä ja rullalla.
 
+const Lang := preload("res://scripts/lang.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Poster := preload("res://scripts/poster.gd")
 
@@ -31,8 +32,8 @@ func _init(posters: Array, zoom: Callable, show_map: Callable) -> void:
 	_zoom = zoom
 	add_theme_constant_override("separation", 10)
 	add_child(_spread)
-	_back = Ui.button("<  Edellinen", turn.bind(-1))
-	_next = Ui.button("Seuraava  >", turn.bind(1))
+	_back = Ui.button(Lang.t("<  Edellinen"), turn.bind(-1))
+	_next = Ui.button(Lang.t("Seuraava  >"), turn.bind(1))
 	var bar := Ui.row([_back, _number, _next], 30)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(bar)
@@ -45,7 +46,7 @@ func pages() -> int:
 
 func turn(step: int) -> void:
 	page = clampi(page + step, 0, pages() - 1)
-	_number.text = "Aukeama %d / %d" % [page + 1, pages()]
+	_number.text = Lang.f("Aukeama %d / %d", [page + 1, pages()])
 	_back.disabled = page == 0
 	_next.disabled = page == pages() - 1
 	for old in _spread.get_children():
@@ -61,7 +62,7 @@ func turn(step: int) -> void:
 			continue
 		var from: String = names[0]["listed"].left(1)
 		var to: String = names[-1]["listed"].left(1)
-		top.write("ETSITÄÄN " + (from if from == to else "%s-%s" % [from, to]), left + 61, 160, 1, Poster.BLACK, true)
+		top.write(Lang.t("ETSITÄÄN ") + (from if from == to else Lang.f("%s-%s", [from, to])), left + 61, 160, 1, Poster.BLACK, true)
 		top.bar(left, 156, 122, 1, Poster.BLACK)
 		top.bar(left, 154, 122, 1, Poster.BLACK)
 		if names.size() > 1:
@@ -89,7 +90,7 @@ func _carve(top: RefCounted, poster: Dictionary, at: Vector2i) -> void:
 		high -= 10
 		who = who.get_slice(", ", 1)
 	top.write(who, at.x + 45, high, 1, Poster.BLACK)
-	top.write("%d $" % poster["bounty"], at.x + 45, high - 18, 2, Poster.BLACK, false, 2)
+	top.write(Lang.f("%d $", poster["bounty"]), at.x + 45, high - 18, 2, Poster.BLACK, false, 2)
 	if poster["mission"] >= 0 and not poster["dead"]:
 		top.frame(at.x, at.y + 3, 42, 10, Poster.BLACK)
 	if poster["dead"]:
@@ -112,7 +113,7 @@ func _words(sheet: Control, poster: Dictionary, at: Vector2i) -> void:
 	if poster["mission"] >= 0:
 		sheet.add_child(Poster.map_button(GRID, WIDE, Rect2(at.x + 1, at.y + 12, 40, 8), _show_map.bind(poster["mission"]), Poster.BLACK, 15))
 	else:
-		Poster.line(sheet, GRID, WIDE, "Olinpaikka tuntematon", Rect2(at.x, at.y + 12, 42, 8), 14, Color("5a5a5a"))
+		Poster.line(sheet, GRID, WIDE, Lang.t("Olinpaikka tuntematon"), Rect2(at.x, at.y + 12, 42, 8), 14, Color("5a5a5a"))
 
 
 ## Punaiset kannet, kaartuvat valkoiset sivut ja taitteen läpi lyöty iso naula.

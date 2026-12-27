@@ -4,6 +4,7 @@ extends Node3D
 signal stepped
 var _roamed := 0.0             # kävelty matka edellisestä pysähdyksestä
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Prop := preload("res://scripts/prop.gd")
 const Voxels := preload("res://scripts/voxels.gd")
@@ -692,9 +693,9 @@ static func hp_color(part: float) -> Color:
 ## Palkin jakoviivat ovat 25 HP:n välein.
 func _draw_bar(shown: float) -> void:
 	_shown_hp = shown
-	_label.text = "%s  %d" % [display_name, hp]
+	_label.text = Lang.f("%s  %d", [display_name, hp])
 	if side == 1 and not weapons.is_empty() and Rules.mods(weapons[0]).has("last"):
-		_label.text += "   luoteja %d" % ammo.get(weapons[0], 0)   # viimeinen luoti on vaarallisin
+		_label.text += Lang.f("   luoteja %d", ammo.get(weapons[0], 0))   # viimeinen luoti on vaarallisin
 	if DisplayServer.get_name() == "headless":
 		return
 	var image := Image.create(BAR_SIZE.x, BAR_SIZE.y, false, Image.FORMAT_RGBA8)

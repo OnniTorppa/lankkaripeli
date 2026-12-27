@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Käyttöliittymä. Napit lähettävät komennon, jonka battle.gd toteuttaa.
 ## Aseet näkyvät pelaajan omina malleina ja ammukset yksitellen, ilman laatikoita.
 
+const Lang := preload("res://scripts/lang.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Unit := preload("res://scripts/unit.gd")
 const Ui := preload("res://scripts/ui.gd")
@@ -41,7 +42,14 @@ var _arrow := Arrow.new()
 var _root: Control
 var _choice: Control
 var _help: Control
+var _guide := Label.new()
 var in_mission := false   # tehtävässä ei voi arpoa uutta kenttää
+
+
+## Kiinteät tekstit valitulla kielellä.
+func relabel() -> void:
+	_guide.text = Lang.t("Vasen hiiri: liiku / ammu   Esc: peru\nF1: kaikki näppäimet")
+	_buttons["end"].text = Lang.t("[Space] Päätä vuoro")
 
 
 func _ready() -> void:
@@ -51,8 +59,7 @@ func _ready() -> void:
 	add_child(root)
 	_root = root
 
-	var help := Label.new()
-	help.text = "Vasen hiiri: liiku / ammu   Esc: peru\nF1: kaikki näppäimet"
+	var help := _guide
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,7 +94,7 @@ func _ready() -> void:
 		Style.free_style(button)
 		bar.add_child(button)
 		_buttons[id] = button
-	_buttons["end"].text = "[Space] Päätä vuoro"
+	relabel()
 	_buttons["act"].hide()
 	_buttons["act"].add_theme_color_override("font_color", GOLD)
 
@@ -123,7 +130,7 @@ func show_elite(skulls: int) -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title := Label.new()
 	_add_label(box, title, 40, Control.PRESET_CENTER_TOP)
-	title.text = "Eliittikenttä"
+	title.text = Lang.t("Eliittikenttä")
 	title.modulate = Color("ff6a5a")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := preload("res://scripts/ui.gd").Skulls.new(skulls, 7.0, true)
@@ -140,7 +147,7 @@ func show_elite(skulls: int) -> void:
 
 
 func show_turn(title: String, color: Color) -> void:
-	_turn.text = title
+	_turn.text = Lang.t(title)
 	_turn.modulate = color
 
 
@@ -153,20 +160,20 @@ func show_guns(ammo: Dictionary, enabled: Dictionary, selected: String) -> void:
 func show_buttons(texts: Dictionary, enabled: Dictionary) -> void:
 	for id: String in _buttons:
 		if texts.has(id):
-			_buttons[id].text = texts[id]
+			_buttons[id].text = Lang.t(texts[id])
 			_buttons[id].visible = texts[id] != ""
 		_buttons[id].disabled = not enabled.get(id, false)
 
 
 ## Tyhjä teksti piilottaa napin.
 func show_action(text: String) -> void:
-	_buttons["act"].text = text
+	_buttons["act"].text = Lang.t(text)
 	_buttons["act"].visible = text != ""
 
 
 ## angle: suunta kohteeseen ruudulla, null = ei nuolta.
 func show_goal(text: String, angle: Variant = null) -> void:
-	_goal.text = text
+	_goal.text = Lang.t(text)
 	_arrow.visible = angle != null
 	if angle != null:
 		_arrow.rotation = angle
@@ -221,7 +228,7 @@ func toggle_help() -> void:
 		_help.queue_free()
 		_help = null
 		return
-	var made := Ui.panel(_root, "Näppäimet", 1080, toggle_help)
+	var made := Ui.panel(_root, Lang.t("Näppäimet"), 1080, toggle_help)
 	_help = made[0]
 	_help.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
@@ -245,7 +252,7 @@ func toggle_help() -> void:
 					continue
 				table.add_child(Ui.label(row[0], 17, Color("e0b878")))
 				table.add_child(Ui.label(row[1], 17, PAPER))
-	made[1].add_child(Ui.label("F1 tai Esc sulkee ohjeen. Perkkien näppäimet toimivat, kun sinulla on perkki.", 17, PAPER))
+	made[1].add_child(Ui.label(Lang.t("F1 tai Esc sulkee ohjeen. Perkkien näppäimet toimivat, kun sinulla on perkki."), 17, PAPER))
 
 
 func show_status(unit: Unit, max_actions: int) -> void:
@@ -258,7 +265,7 @@ func show_status(unit: Unit, max_actions: int) -> void:
 
 
 func show_hint(text: String) -> void:
-	_hint.text = text
+	_hint.text = Lang.t(text)
 
 
 func add_log(line: String) -> void:
@@ -268,7 +275,7 @@ func add_log(line: String) -> void:
 		history.pop_front()
 	if _lines.size() > LOG_LINES:
 		_lines.pop_front()
-	_log.text = "\n".join(_lines)
+	_log.text = Lang.join("\n", _lines)
 
 
 func _add_label(root: Control, label: Label, font_size: int, preset: Control.LayoutPreset) -> void:
@@ -303,7 +310,8 @@ class Style:
 		button.add_theme_color_override("font_disabled_color", Color("94826c"))
 
 
-	static func write(on: Control, at: Vector2, text: String, size: int, color: Color) -> void:
+	static func write(on: Control, at: Vector2, words: String, size: int, color: Color) -> void:
+		var text := Lang.t(words)
 		var font := on.get_theme_default_font()
 		on.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, INK)
 		on.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
@@ -323,14 +331,14 @@ class Status extends Control:
 
 	func _draw() -> void:
 		var part := float(hp) / max_hp
-		Style.write(self, Vector2(0, 24), "%s   %d / %d" % [unit_name, hp, max_hp], 24, PAPER)
+		Style.write(self, Vector2(0, 24), Lang.f("%s   %d / %d", [unit_name, hp, max_hp]), 24, PAPER)
 		draw_rect(Rect2(0, 36, 320, 20), INK)
 		draw_rect(Rect2(3, 39, 314, 14), Color("4a382a"))
 		draw_rect(Rect2(3, 39, 314 * part, 14), Unit.hp_color(part))
 		draw_rect(Rect2(3, 39, 314 * part, 4), Unit.hp_color(part).lightened(0.3))
 		for i in range(1, 4):
 			draw_rect(Rect2(3 + 314 * i / 4.0, 39, 2, 14), INK)
-		Style.write(self, Vector2(0, 88), "Toiminnot", 20, PAPER)
+		Style.write(self, Vector2(0, 88), Lang.t("Toiminnot"), 20, PAPER)
 		for i in max_actions:
 			var center := Vector2(122 + i * 32, 81)
 			draw_circle(center, 12, INK)

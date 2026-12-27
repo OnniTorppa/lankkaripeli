@@ -1,6 +1,7 @@
 extends RefCounted
 ## Ostoskärry: tavarat kerätään ensin ja maksetaan kerralla. Varasto ja rahat muuttuvat vasta maksettaessa.
 
+const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 
@@ -31,8 +32,8 @@ static func price_of(line: Dictionary) -> int:
 ## Kärryn rivin teksti: työ ja sen kohde, ostoksesta pelkkä nimi.
 static func text_of(line: Dictionary) -> String:
 	if line["kind"] == "reroll":
-		return (JOBS["reroll"] % Rules.section("mods")[line["mod"]]["name"]) + " (%s)" % Rules.title(line["id"])
-	return JOBS.get(line["kind"], "%s") % (name_of(line) if PLAIN.has(line["kind"]) else Rules.title(line["id"]))
+		return Lang.f(JOBS["reroll"], Rules.section("mods")[line["mod"]]["name"]) + Lang.f(" (%s)", Rules.title(line["id"]))
+	return Lang.f(JOBS.get(line["kind"], "%s"), name_of(line) if PLAIN.has(line["kind"]) else Rules.title(line["id"]))
 
 
 ## Onko ase jo jollain rivillä. Sama ase voi olla kärryssä vain kerran.
@@ -70,24 +71,24 @@ func _knives() -> int:
 func why_not(kind: String, id: String, index := -1) -> String:
 	var had := count(kind, id, index)
 	match kind:
-		"sell_item": return "" if had < Campaign.number(id) else "Loppu"
-		"sell_gear": return "Kärryssä" if had > 0 else ("" if id in Campaign.state["gear"] else "Loppu")
+		"sell_item": return "" if had < Campaign.number(id) else Lang.t("Loppu")
+		"sell_gear": return Lang.t("Kärryssä") if had > 0 else ("" if id in Campaign.state["gear"] else Lang.t("Loppu"))
 		"item":
 			if Campaign.number(id) + had >= Campaign.max_of(id):
-				return "Täynnä"
+				return Lang.t("Täynnä")
 			if Campaign.in_stock(id) >= 0 and Campaign.in_stock(id) <= had:
-				return "Loppu"
+				return Lang.t("Loppu")
 		"gear":
 			if id in Campaign.state["gear"]:
-				return "Sinulla on"
+				return Lang.t("Sinulla on")
 			if had > 0:
-				return "Kärryssä"
+				return Lang.t("Kärryssä")
 		_:
 			if had > 0 and kind != "knife":
-				return "Kärryssä"
+				return Lang.t("Kärryssä")
 			if Rules.base(id) == "knife" and Campaign.owned("knife") + _knives() >= Campaign.max_of("knife"):
-				return "Täynnä"
-	return "" if left() >= price_of({"kind": kind, "id": id}) else "Ei varaa"
+				return Lang.t("Täynnä")
+	return "" if left() >= price_of({"kind": kind, "id": id}) else Lang.t("Ei varaa")
 
 
 func add(kind: String, id: String, index := -1) -> bool:

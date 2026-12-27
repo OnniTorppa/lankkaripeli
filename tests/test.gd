@@ -24,9 +24,13 @@ const Looks := preload("res://scripts/looks.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Graveyard := preload("res://scripts/graveyard.gd")
 
+const Lang := preload("res://scripts/lang.gd")
+const Town := preload("res://scripts/town.gd")
+
 const SIM_SECONDS := 30
 
 var _failures := 0
+var _finnish := {}
 var _measuring := ""
 var _mouse := Vector2.ZERO
 
@@ -57,7 +61,11 @@ func _run() -> void:
 		Rules.section("elite")["chance"] = 0.0
 		Rules.section("named")["chance"] = {}
 	Battle.map_kind = {"battle": "test", "arms": "test", "foes": "test", "smart": "test", "craft": "test", "camp": "bandit_camp"}.get(part, "")
+	if OS.has_environment("TESTI_KIELI"):   # mikä tahansa osa englanniksi: listaa ruudulla näkyneet suomenkieliset tekstit
+		Lang.use("en", false)
+		_seen_words()
 	match part:
+		"lang": await _test_lang()
 		"grid":
 			_test_grid()
 			_test_levels()
@@ -105,11 +113,95 @@ func _run() -> void:
 		_ when part.begins_with("rail"): await _stress(int(part.trim_prefix("rail")))
 		_ when part.begins_with("stress"): await _stress(int(part.trim_prefix("stress")))
 		_: await _simulate(int(part.trim_prefix("sim").trim_prefix("hard")) * 1000)
+	for text: String in _finnish:
+		print("SUOMEA: ", text.c_escape())
 	print("TULOS %s: %s" % [part, "KAIKKI OK" if _failures == 0 else "%d VIRHETTÄ" % _failures])
 	for path: String in [Campaign.save_path, Campaign.grave_path, Campaign.nemesis_path()]:
 		if path.contains("testi") and FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	quit(_failures)
+
+
+## Kerää näkyvät tekstit, joissa on suomenkielinen sana käännöstiedoston mukaan.
+func _seen_words() -> void:
+	var split := RegEx.create_from_string("[A-Za-zÄÖÅäöå]{3,}")
+	var known := {}
+	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Lang.PATH))
+	for text: String in words:
+		for hit in split.search_all(text):
+			known[hit.get_string().to_lower()] = true
+	for text: String in words.values() + Rules.section("social")["men"] + Rules.section("social")["women"] + Rules.section("social")["last_names"] + ["Länkkäripeli Kieli Suomi TNT paketti"]:
+		for hit in split.search_all(text):
+			known.erase(hit.get_string().to_lower())
+	var old := {}
+	while true:
+		await process_frame
+		for kind: String in ["Label", "Button", "Label3D"]:
+			for node: Node in root.find_children("*", kind, true, false):
+				var text: String = node.text
+				if old.has(text):
+					continue
+				old[text] = true
+				if split.search_all(text).any(func(hit: RegExMatch) -> bool: return known.has(hit.get_string().to_lower())):
+					_finnish[text] = true
+
+
+## Kohta 113: jokaisella tekstillä on käännös ja samat muuttuvat osat. Kaataa testin vain, kun englannin voi valita.
+func _test_lang() -> void:
+	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Lang.PATH))
+	var texts := {}
+	var call := RegEx.create_from_string("Lang\\.[tf]\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
+	for file in DirAccess.get_files_at("res://scripts"):
+		if file.ends_with(".gd") and file != "lang.gd":
+			for hit in call.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
+				texts[hit.get_string(1).c_unescape().strip_edges()] = file
+	var gather := func(value: Variant, me: Callable, key: String) -> void:
+		if value is Dictionary:
+			for id: String in value:
+				me.call(value[id], me, id)
+		elif value is Array:
+			for one: Variant in value:
+				me.call(one, me, key)
+		elif value is String and key in ["name", "text", "goal", "label", "act", "unit", "end", "petty"]:
+			texts[value.strip_edges()] = "rules.json"
+	gather.call(Rules.all(), gather, "")
+	for value: Variant in Maps.NAMES.values() + Town.PLACES.values() + Campaign.PLACES + Graveyard.EPITAPHS.values() + Graveyard.CAUSES.values() + Cart.JOBS.values() + Notebook.TREES.values() + Looks.CHOICES.values().map(func(kinds: Dictionary) -> Array: return kinds.values()) + [Looks.HAIR_MEN.values(), Looks.HAIR_WOMEN.values()]:
+		for text: String in (value if value is Array else [value]):
+			texts[text.strip_edges()] = "vakio"
+	var letters := RegEx.create_from_string("[A-Za-zÄÖäö]{2,}")
+	var spot := RegEx.create_from_string("%[+0-9.]*[sdf%]")
+	var missing: Array = texts.keys().filter(func(text: String) -> bool: return letters.search(spot.sub(text, "", true)) != null and not words.has(text) and Lang.NAMES.values().find(text) < 0)
+	var specs := func(text: String) -> Array: return spot.search_all(text).map(func(hit: RegExMatch) -> String: return hit.get_string())
+	var wrong: Array = words.keys().filter(func(text: String) -> bool: return "%s" in text + words[text] or "%d" in text + words[text]).filter(func(text: String) -> bool: return specs.call(text) != specs.call(words[text]) and texts.has(text))
+	for text: String in missing:
+		print("PUUTTUU %s: %s" % [texts[text], text.c_escape()])
+	for text: String in wrong:
+		print("OSAT: %s -> %s" % [text.c_escape(), words[text].c_escape()])
+	var on := "en" in Lang.options()
+	_check(texts.size() > 1000, "tekstejä löytyi %d" % texts.size())
+	_check(not on or missing.is_empty(), "käännöksiä puuttuu %d" % missing.size())
+	_check(not on or wrong.is_empty(), "väärät muuttuvat osat %d" % wrong.size())
+
+	_check(Lang.t("Kauppa") == "Kauppa" and Lang.f("%d ruutua", 3) == "3 ruutua", "suomi on oletus")
+	var old: Array = Rules.all()["languages"]
+	Rules.all()["languages"] = ["fi", "en"]
+	Lang.use("en", false)
+	_check(Lang.t("Kauppa") == "Store" and Lang.t("revolveri") == "revolver" and Lang.t("\nSaalis: ") == "\nLoot: ", "englanti, pienet kirjaimet ja reunat")
+	_check(Lang.t("Revolveri II  1h") == "Revolver II  1h" and Lang.t("Revolveri, Haulikko") == "Revolver, Shotgun", "tasot ja luettelot: %s" % Lang.t("Revolveri II  1h"))
+	_check(Lang.f("Vaatii %d toimintoa", 1) == "Needs 1 action" and Lang.f("Vaatii %d toimintoa", 2) == "Needs 2 actions", "yksikkö ja monikko")
+	_check(Lang.t("Eipä ole käännetty") == "Eipä ole käännetty" and Lang.f("%s kuoli", "Bob Virtanen") == "Bob Virtanen died", "puuttuva teksti ja nimet pysyvät")
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	Campaign.tell("Valmistui: %s", ["talo"])
+	Campaign.save()
+	var saved := FileAccess.get_file_as_string(Campaign.save_path)
+	_check("Valmistui: talo" in saved and not "Finished" in saved, "tallennuksessa on suomi")
+	_check(Campaign.notice() == "Finished: house" and not Campaign.state.has("notice"), "ilmoitus englanniksi")
+	Campaign.state["notice"] = "vanha teksti"
+	_check(Campaign.notice() == "vanha teksti", "vanhan tallennuksen ilmoitus")
+	Rules.all()["languages"] = ["fi"]
+	Lang.use("en", false)
+	_check(Lang.t("Kauppa") == "Kauppa", "kytkin pois: peli on suomeksi, vaikka englanti olisi valittu")
+	Rules.all()["languages"] = old
 
 
 func _check(ok: bool, what: String) -> void:

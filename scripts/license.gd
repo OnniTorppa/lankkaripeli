@@ -4,6 +4,7 @@ extends VBoxContainer
 signal signed(person: Dictionary)
 signal cancelled
 
+const Lang := preload("res://scripts/lang.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Carving := preload("res://scripts/carving.gd")
@@ -37,8 +38,8 @@ func _init(known: Dictionary) -> void:
 	_sheet = Carving.picture([_base[0], _base[1]], GRID, WIDE)
 	_sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(_sheet)
-	_text("Pölylaakson sheriffi myöntää tämän luvan kantaa asetta", Rect2(20, 92, 160, 9), 20)
-	for field: Array in [["Etunimi", "first", 79], ["Sukunimi", "last", 64]]:
+	_text(Lang.t("Pölylaakson sheriffi myöntää tämän luvan kantaa asetta"), Rect2(20, 92, 160, 9), 20)
+	for field: Array in [[Lang.t("Etunimi"), "first", 79], [Lang.t("Sukunimi"), "last", 64]]:
 		_text(field[0], Rect2(22, field[2], 40, 10), 20, HORIZONTAL_ALIGNMENT_LEFT)
 		_add_edit(field[1], Rect2(64, field[2] + 1, 114, 11))
 	for i in 2:
@@ -49,13 +50,13 @@ func _init(known: Dictionary) -> void:
 	_signature.add_theme_font_override("font", pen)
 	_signature.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_signature, Rect2(78, 32, 100, 14))
-	_text("Allekirjoitus", Rect2(78, 18, 100, 7), 15, HORIZONTAL_ALIGNMENT_CENTER, FAINT)
+	_text(Lang.t("Allekirjoitus"), Rect2(78, 18, 100, 7), 15, HORIZONTAL_ALIGNMENT_CENTER, FAINT)
 	_stamp = Carving.picture([_base[2]], GRID, WIDE)
 	_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stamp.hide()
 	_sheet.add_child(_stamp)
-	_sign_button = Ui.button("Allekirjoita", sign_it)
-	var buttons := Ui.row([_sign_button, Ui.button("Takaisin", func() -> void:
+	_sign_button = Ui.button(Lang.t("Allekirjoita"), sign_it)
+	var buttons := Ui.row([_sign_button, Ui.button(Lang.t("Takaisin"), func() -> void:
 		if not _done:
 			cancelled.emit())])
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -126,7 +127,7 @@ func _add_choice(woman: bool, x: int) -> void:
 	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(mark, Rect2(x, 50, 10, 10))
 	_marks.append(mark)
-	var pick := Ui.button("Nainen" if woman else "Mies", func() -> void:
+	var pick := Ui.button(Lang.t("Nainen") if woman else Lang.t("Mies"), func() -> void:
 		if _done:
 			return
 		if person["woman"] != woman:
@@ -152,7 +153,7 @@ static func _line(text: String, size: int, color: Color) -> Label:
 
 
 func _text(text: String, at: Rect2, size: int, side := HORIZONTAL_ALIGNMENT_CENTER, color := INK) -> void:
-	var out := _line(text, size, color)
+	var out := _line(Lang.t(text), size, color)
 	out.horizontal_alignment = side
 	_place(out, at)
 
@@ -190,7 +191,7 @@ static func _print() -> Array:
 	for y in range(11, GRID.y - 11, 4):
 		top.put(11, y, FAINT)
 		top.put(GRID.x - 12, y, FAINT)
-	top.write("ASEENKANTOLUPA", GRID.x / 2, 102, 2, INK, true, 2)
+	top.write(Lang.t("ASEENKANTOLUPA"), GRID.x / 2, 102, 2, INK, true, 2)
 	for y: int in [79, 64]:
 		top.bar(64, y, 114, 1, INK)
 	for x: int in [64, 110]:
@@ -201,5 +202,5 @@ static func _print() -> Array:
 			if Poster.STAR[r][i] == "#":
 				top.bar(24 + i * 4, 44 - r * 4, 4, 4, Color("c8962e").darkened(0.06 * float((i + r) % 3)), 3)
 	var ink: RefCounted = paper.copy()
-	ink.stamp(Vector2(52, 27), 1, Color("ecd8a8"), "HYVÄKSYTTY")   # tähden päälle, jotta allekirjoitus jää näkyviin
+	ink.stamp(Vector2(52, 27), 1, Color("ecd8a8"), Lang.t("HYVÄKSYTTY"))   # tähden päälle, jotta allekirjoitus jää näkyviin
 	return [paper.mesh(), top.mesh(true), ink.mesh(true)]

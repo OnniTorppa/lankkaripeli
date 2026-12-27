@@ -2,6 +2,8 @@ extends Node3D
 ## Luodinjäljet, tekstit, savu ja räjähdykset. Ei vaikuta sääntöihin.
 
 
+const Lang := preload("res://scripts/lang.gd")
+
 func tracer(from: Vector3, to: Vector3) -> void:
 	smoke(from, 5, 0.6)
 	if from.distance_to(to) < 0.1:
@@ -20,7 +22,7 @@ func tracer(from: Vector3, to: Vector3) -> void:
 
 func text(at: Vector3, message: String, color: Color) -> void:
 	var label := Label3D.new()
-	label.text = message
+	label.text = Lang.t(message)
 	label.modulate = color
 	label.font_size = 64
 	label.outline_size = 18
