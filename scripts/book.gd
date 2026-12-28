@@ -106,8 +106,10 @@ func _words(sheet: Control, poster: Dictionary, at: Vector2i) -> void:
 	sheet.add_child(area)
 	var high := at.y + (24 if Carving.span(poster["listed"]) > 78 and ", " in poster["listed"] else 34)
 	var step := minf(6.2, (high - at.y - 1) / float(maxi(1, poster["crimes"].size())))
+	# Kaikki rikokset samalla koolla, pisimmän mukaan, sivun viivojen sisällä
+	var size: int = poster["crimes"].map(func(crime: String) -> int: return Poster.fitting(crime, 74.0 * WIDE / (GRID.x + 6), 15, 9)).reduce(func(a: int, b: int) -> int: return mini(a, b), 15)
 	for i: int in poster["crimes"].size():
-		Poster.line(sheet, GRID, WIDE, poster["crimes"][i], Rect2(at.x + 45, high - i * step, 80, step), 15, Poster.BLACK, false)
+		Poster.line(sheet, GRID, WIDE, poster["crimes"][i], Rect2(at.x + 45, high - i * step, 74, step), size, Poster.BLACK, false)
 	if poster["dead"]:
 		return
 	if poster["mission"] >= 0:

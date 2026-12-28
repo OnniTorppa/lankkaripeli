@@ -185,11 +185,17 @@ static func bust(poster: Dictionary) -> Dictionary:
 
 
 ## Tavallista tekstiä korkokuvan päälle. at on voxeleina: vasen reuna, yläreuna, leveys, korkeus. Pitkä teksti pienenee mahtuakseen.
+## Suurin kirjainkoko, jolla teksti mahtuu leveyteen.
+static func fitting(text: String, room: float, size: int, least := 11) -> int:
+	while size > least and ThemeDB.fallback_font.get_string_size(Lang.t(text), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
+		size -= 1
+	return size
+
+
 static func line(sheet: Control, grid: Vector2i, wide: float, text: String, at: Rect2, size: int, color: Color, center := true) -> void:
 	text = Lang.t(text)
 	var room := at.size * wide / (grid.x + 6)
-	while size > 11 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room.x:
-		size -= 1
+	size = fitting(text, room.x, size)
 	var out := Ui.label(text, size, color)
 	out.add_theme_constant_override("outline_size", 0)
 	out.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT

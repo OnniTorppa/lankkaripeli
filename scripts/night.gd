@@ -127,9 +127,9 @@ func show_at(t: float) -> void:
 	_heaven.albedo_color = Color(SKY[k][4]).lerp(Color(SKY[k + 1][4]), part)
 	var low := HOLE.position.y - 0.4
 	_moon_disc.position.y = lerpf(HOLE.end.y + 0.1, low, smoothstep(0.25, 0.68, t))
-	_moon_disc.visible = t > 0.22
+	_moon_disc.visible = t > 0.22 and t < 0.66
 	_sun_disc.position.y = lerpf(low, HOLE.get_center().y + 0.15, smoothstep(0.64, 1.0, t))
-	_sun_disc.visible = t > 0.62
+	_sun_disc.visible = t > 0.66
 	_dark.color.a = maxf(1.0 - t * TIME / FADE, 1.0 - (1.0 - t) * TIME / FADE)
 
 

@@ -2677,6 +2677,11 @@ func _keeps_post(guard: Unit, c: Vector3i) -> bool:
 	return guard == null or guard.post.x < 0 or Combat.distance(c, guard.post) <= int(Rules.section("alert")["guard_range"])
 
 
+## Pysyykö koko matka vartijan alueella. Hälytetty kulkee vapaasti.
+func _keeps_way(guard: Unit, reach: Dictionary, c: Vector3i) -> bool:
+	return guard.alert or guard.post.x < 0 or Grid.path_to(reach, c).all(func(step: Vector3i) -> bool: return _keeps_post(guard, step))
+
+
 func _make_route(home: Vector3i, luck: RandomNumberGenerator, guard: Unit = null) -> Array:
 	var found: Array = []
 	for dims: Vector2i in [Vector2i(2, 3), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 4), Vector2i(4, 2), Vector2i(3, 4), Vector2i(4, 3), Vector2i(2, 5), Vector2i(5, 2)]:
@@ -2741,7 +2746,7 @@ func _path_towards(unit: Unit, goal: Vector3i, budget: float) -> Array[Vector3i]
 	var reach := grid.flood(unit.cell, budget)
 	var best := unit.cell
 	for c: Vector3i in reach["cost"]:
-		if routes.get(c, INF) < routes.get(best, INF):
+		if routes.get(c, INF) < routes.get(best, INF) and _keeps_way(unit, reach, c):
 			best = c
 	return Grid.path_to(reach, best)
 
@@ -2752,7 +2757,7 @@ func _search_path(enemy: Unit) -> Array[Vector3i]:
 	if enemy.search == 0:
 		_say(enemy, Lang.t("lopetti etsinnän"))
 	var reach := grid.flood(enemy.cell, enemy.move_range * 2.0)
-	var spots: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c != enemy.cell and Combat.distance(c, enemy.search_at) <= int(Rules.section("alert")["search_area"]) and _keeps_post(enemy, c))
+	var spots: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c != enemy.cell and Combat.distance(c, enemy.search_at) <= int(Rules.section("alert")["search_area"]) and _keeps_way(enemy, reach, c))
 	if spots.is_empty() and enemy.post.x >= 0:
 		return []
 	if spots.is_empty():

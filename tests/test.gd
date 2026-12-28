@@ -1717,6 +1717,7 @@ func _freed_folk() -> void:
 	var blocked: int = town._grid.blocked.size()
 	r.setup(town._grid, town._map, Campaign.freed(), 1, 12.0, town._player)
 	r.set_process(false)
+	_check(Residents._hidden(Vector3i(4, 11, 0)) and not Residents._hidden(Vector3i(9, 11, 0)), "ilmoitustaulun taakse ei istuta")
 	var moods := {}
 	var bad := 0
 	for i in 6000:
@@ -4465,7 +4466,7 @@ func _die(b: Node, who: Unit) -> void:
 ## Kohta 80: etsintäkuulutukset ja palkkiot
 func _test_board() -> void:
 	Engine.time_scale = 6.0
-	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"], ["Amos Lehto", "Amos Lehdon"], ["Diego Cortés", "Diego Cortésin"], ["Finn McCoy", "Finn McCoyn"]]:
+	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"], ["Amos Lehto", "Amos Lehdon"], ["Diego Cortés", "Diego Cortésin"], ["Finn McCoy", "Finn McCoyn"], ["Rémy Rousseau", "Rémy Rousseau'n"]]:
 		_check(Rules.genitive(pair[0]) == pair[1], "omanto %s" % Rules.genitive(pair[0]))
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
 	var story := Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["unit"].begins_with("boss_"))
@@ -4588,7 +4589,8 @@ func _test_board() -> void:
 	await _wait(2.0)
 	await _shot("80_kirja")
 	var fallen: Array = Campaign.state["fallen"]
-	Campaign.state["fallen"] = [Campaign.wanted()[0].merged({"dead": true, "name": "Wilhelmiina Kettunen", "listed": "Aa-Kettunen, Wilhelmiina", "bounty": 1100, "crimes": ["Murhasi Bob Virtasen, revolveri, Punakalliot", "Murhasi Wilhelmiina Harjumäen, norsupyssy, Preeria", "Varasti hevosen", "Murhasi Bobin, haulikko, Vuoristo", "Murhasi Bobin, jousi, Vuoristo"]}, true)]
+	Campaign.state["fallen"] = [Campaign.wanted()[0].merged({"dead": true, "name": "Wilhelmiina Kettunen", "listed": "Aa-Kettunen, Wilhelmiina", "bounty": 1100, "deeds": [["Kazimierz Zieliński", "varasti karjaa"], ["Rémy Rousseau", ""], ["Wilhelmiina Harjumäki", "varasti karjaa"]].map(func(d: Array) -> Dictionary: return {"name": d[0], "gun": "shotgun", "place": "Punakallio", "petty": d[1]})}, true)]
+	_check(Campaign.crimes(Campaign.state["fallen"][0]).size() == 5, "viisi rikosta kirjassa")
 	town.open("board")
 	await _wait(2.0)
 	await _shot("80_kirja2")
@@ -5189,7 +5191,7 @@ func _posted() -> void:
 		_check(posts.size() == mini(goals.size(), ceili(foes.size() / 2.0)) and posts.keys().all(func(c: Vector3i) -> bool: return c in foes and Combat.distance(c, posts[c]) <= 6) and _groups_ok(foes),
 				"%s %d, %d pääkalloa: vartijoita %d, kohteita %d, vihollisia %d" % [plan[2], plan[1], plan[3], posts.size(), goals.size(), foes.size()])
 		_check(map.get("supplies", []).all(func(c: Vector3i) -> bool: return g.props.has(c)), "tarvikkeet ovat kentällä")
-	for what: Array in [["ranch", "supplies", 70], ["ghost_town", "bank", 71]]:
+	for what: Array in [["ranch", "supplies", 70], ["ghost_town", "bank", 71], ["mine", "supplies", 8307]]:
 		var b := await _open_battle(what[0], what[1], what[2])
 		var guards: Array = b.enemies.filter(func(e: Unit) -> bool: return e.post.x >= 0)
 		var from: Array = guards.map(func(e: Unit) -> Vector3i: return e.cell)

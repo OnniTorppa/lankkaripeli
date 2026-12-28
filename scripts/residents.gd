@@ -7,6 +7,7 @@ const Unit := preload("res://scripts/unit.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Ui := preload("res://scripts/ui.gd")
+const Board := preload("res://scripts/board.gd")
 
 const WALK := 0.6 / Unit.STEP_TIME
 const PORCHES := ["saloon", "store", "doctor"]
@@ -203,9 +204,14 @@ func _seat() -> Vector3i:
 		var plot: Rect2i = _map["buildings"][id]
 		for x in range(plot.position.x, plot.end.x):
 			var c := Vector3i(x, plot.end.y - 1, 0)
-			if absi(x - _map["doors"][id].x) > 1 and _grid.is_free(c) and _alone(c):
+			if absi(x - _map["doors"][id].x) > 1 and _grid.is_free(c) and _alone(c) and not _hidden(c):
 				free.append(c)
 	return Vector3i(0, 0, -1) if free.is_empty() else free[_dice.randi_range(0, free.size() - 1)]
+
+
+## Ilmoitustaulun takana istuja jäisi piiloon.
+static func _hidden(c: Vector3i) -> bool:
+	return Rect2(Board.SPOT.position.x, Board.SPOT.position.z - 2.0, Board.SPOT.size.x, Board.SPOT.size.z + 2.0).has_point(Vector2(c.x + 0.5, c.y + 0.5))
 
 
 func _beside(c: Vector3i) -> Vector3i:
