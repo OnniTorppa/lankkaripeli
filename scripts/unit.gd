@@ -20,6 +20,7 @@ const SHOULDER := Vector3(4, 20, 0)
 const UPPER := 5.0
 const FORE := 5.5
 const HANG := Vector3(5.0, 10.2, 0)
+const SEAT := -0.42                       # istuvan hahmon korkeus
 ## Aseen paikka kädessä: ote, ja mihin kohtaan asetta vasen käsi tarttuu.
 const HELD := {
 	"revolver": {"at": Vector3(4, 18.5, -6)},
@@ -63,6 +64,7 @@ var effects: Dictionary = {}   # perkit, varusteet tai vaikeustaso: {"hit": 1, .
 var injuries: Array = []       # vammojen tunnukset
 var alert := false             # onko vihollinen huomannut pelaajan
 var home: Vector3i
+var post := Vector3i(-1, -1, -1)   # tehtävän kohde, jota hän vartioi
 var data: Dictionary
 var idle_turns := 0       # vihollisen peräkkäiset vuorot ilman laukausta
 var retreat_shown := false
@@ -822,6 +824,18 @@ func roam(by: Vector3, delta: float) -> void:
 	if floori(before) != floori(_roamed):
 		stepped.emit()
 	_stride(fposmod(_roamed, 1.0))
+
+
+## Istuu kuistin reunalla jalat suorina.
+func sit() -> void:
+	_model.position.y = SEAT
+	_left.rotation.x = 1.45
+	_right.rotation.x = 1.45
+
+
+func stand_up() -> void:
+	_roamed = 0.0
+	_stride(0.0)
 
 
 func stand() -> void:

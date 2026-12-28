@@ -371,6 +371,7 @@ func _build_map(map: Dictionary) -> void:
 				enemies.append(_spawn(id, spawn[1], Voxels.person(enemy_look(id, person)), ENEMY_COLOR))
 				enemies[-1].person = person
 				enemies[-1].set_meta("spot", enemies.size() - 1)
+				enemies[-1].post = map.get("guards", {}).get(spawn[1], enemies[-1].post)
 				enemies[-1].show_victims(int(person.get("skulls", 0)))
 
 				if id.begins_with("boss") or id == "nemesis":
@@ -670,9 +671,13 @@ func _wake_all() -> void:
 func _add_friend(id: String, c: Vector3i, look := {}) -> Unit:
 	var data := Rules.unit(id)
 	var parts := {}
+	var person := {}
 	if not data.get("thing", false):
-		parts = Voxels.person(Looks.marked(id, _stranger(id)) if look.is_empty() else look)
+		if look.is_empty():
+			person = _stranger(id)
+		parts = Voxels.person(Looks.marked(id, person) if look.is_empty() else look)
 	var unit := _spawn(id, c, parts, FRIEND_COLOR)
+	unit.person = person
 	unit.side = 0
 	if data.get("thing", false):
 		unit.add_child(Voxels.build(VoxelProps.thing(id)))
@@ -1849,7 +1854,7 @@ func _finish(outcome: String) -> void:
 		items.erase("trap")   # käyttämättömät lainalangat palautetaan
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()}
 		var gained := Campaign.finish(result)
 		if outcome == "death" and not ironman and not _death.get("slayer", {}).is_empty():
@@ -2661,13 +2666,18 @@ func _plan_patrols() -> void:
 		group = group.filter(func(e: Unit) -> bool: return e.cell.z == 0 and not e.data.get("boss", false) and not Rules.has_tag(e.weapons[0], "rifle"))
 		while not group.is_empty():
 			var guard: Unit = group.pop_at(luck.randi_range(0, group.size() - 1))
-			guard.route = _make_route(guard.cell, luck)
+			guard.route = _make_route(guard.cell, luck, guard)
 			if not guard.route.is_empty():
 				break
 
 
 ## Suorakaiteen kehä vartijan paikalta. Ahtaassa paikassa edestakainen reitti.
-func _make_route(home: Vector3i, luck: RandomNumberGenerator) -> Array:
+## Kohteen vartija pysyy lähellä kohdetta, kunnes hänet hälytetään.
+func _keeps_post(guard: Unit, c: Vector3i) -> bool:
+	return guard == null or guard.post.x < 0 or Combat.distance(c, guard.post) <= int(Rules.section("alert")["guard_range"])
+
+
+func _make_route(home: Vector3i, luck: RandomNumberGenerator, guard: Unit = null) -> Array:
 	var found: Array = []
 	for dims: Vector2i in [Vector2i(2, 3), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 4), Vector2i(4, 2), Vector2i(3, 4), Vector2i(4, 3), Vector2i(2, 5), Vector2i(5, 2)]:
 		var ring: Array = []
@@ -2681,7 +2691,7 @@ func _make_route(home: Vector3i, luck: RandomNumberGenerator) -> Array:
 			ring.append(Vector3i(0, y, 0))
 		for i in ring.size():
 			var way: Array = range(ring.size()).map(func(k: int) -> Vector3i: return home + ring[(i + k) % ring.size()] - ring[i])
-			if way.all(func(c: Vector3i) -> bool: return c == home or grid.is_free(c)):
+			if way.all(func(c: Vector3i) -> bool: return (c == home or grid.is_free(c)) and _keeps_post(guard, c)):
 				found.append(way)
 	if not found.is_empty():
 		var route: Array = found[luck.randi_range(0, found.size() - 1)]
@@ -2694,7 +2704,7 @@ func _make_route(home: Vector3i, luck: RandomNumberGenerator) -> Array:
 	if ends.is_empty():
 		return []
 	var there: Array = [home] + Array(Grid.path_to(reach, ends[luck.randi_range(0, ends.size() - 1)]))
-	if there.any(func(c: Vector3i) -> bool: return c.z != home.z):
+	if there.any(func(c: Vector3i) -> bool: return c.z != home.z or not _keeps_post(guard, c)):
 		return []
 	var back := there.slice(1, -1)
 	back.reverse()
@@ -2742,7 +2752,9 @@ func _search_path(enemy: Unit) -> Array[Vector3i]:
 	if enemy.search == 0:
 		_say(enemy, Lang.t("lopetti etsinnän"))
 	var reach := grid.flood(enemy.cell, enemy.move_range * 2.0)
-	var spots: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c != enemy.cell and Combat.distance(c, enemy.search_at) <= int(Rules.section("alert")["search_area"]))
+	var spots: Array = reach["cost"].keys().filter(func(c: Vector3i) -> bool: return c != enemy.cell and Combat.distance(c, enemy.search_at) <= int(Rules.section("alert")["search_area"]) and _keeps_post(enemy, c))
+	if spots.is_empty() and enemy.post.x >= 0:
+		return []
 	if spots.is_empty():
 		return _path_towards(enemy, enemy.search_at, enemy.move_range * 2.0)
 	return Grid.path_to(reach, spots[rng.randi_range(0, spots.size() - 1)])

@@ -54,7 +54,10 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 			builder.put_bell()
 		if kind != "train":
 			builder.put_extras(kind)
-		if builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill"), options.get("elite", false), options.get("named", false)) and _place_player(builder.map, rng):
+		if not builder.place_enemies(options.get("difficulty", 1), options.get("objective", "kill"), options.get("elite", false), options.get("named", false)):
+			continue
+		_post_guards(builder.map, int(options.get("difficulty", 1)), hash([rng.seed, "vartijat"]))
+		if _place_player(builder.map, rng):
 			builder.map["name"] = "%s, %s, kenttä %d" % [NAMES[kind], Biomes.of(biome)["name"].to_lower(), map_seed]
 			builder.map["attempts"] = attempt + 1
 			var extra := int(options.get("extra", 0))
@@ -404,6 +407,99 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 		map["start"] = c
 		return true
 	return false
+
+
+## Tehtävän kohteet, joita vartioidaan. Sillalla kumpikin pää on oma kohteensa.
+static func guarded(map: Dictionary, difficulty: int) -> Array:
+	if not Rules.section("objectives")[map["objective"]]["group"] in ["fetch", "destroy", "rescue"]:
+		return []
+	if map["objective"] == "demolition":
+		var ends := {}
+		for c: Vector3i in map["supplies"]:
+			ends[c.x] = ends.get(c.x, Vector3i.ZERO) + c
+		return ends.values().map(func(sum: Vector3i) -> Vector3i: return sum / 2)
+	if map.has("supplies"):
+		return map["supplies"].duplicate()
+	var goal: Variant = map.get("safe", map.get("target"))
+	if goal == null:
+		return []
+	return [goal, goal] if difficulty >= int(Rules.section("alert")["guard_skulls"]) else [goal]
+
+
+## Siirtää kaukaisimpia vihollisia vartioimaan kohdetta, jos siellä ei ole jo ketään. map["guards"]: vartijan ruutu -> kohde.
+## Enintään puolet vihollisista vartioi. Omat nopat, joten kenttä pysyy muuten samana.
+static func _post_guards(map: Dictionary, difficulty: int, dice_seed: int) -> void:
+	map["guards"] = {}
+	var goals := guarded(map, difficulty)
+	if goals.is_empty():
+		return
+	var grid := Grid.new()
+	var foes := {}   # ruutu -> kirjain
+	for s: Array in fill(map, grid):
+		foes[s[1]] = s[0]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = dice_seed
+	var gap := int(Rules.section("campaign")["group_gap"])
+	var reach := int(Rules.section("alert")["guard_range"])
+	var taken: Array = [map.get("target")] + map.get("supplies", [])
+	var plain := func(c: Vector3i) -> bool: return not ENEMIES[foes[c]].begins_with("boss") and ENEMIES[foes[c]] != "nemesis"
+	var sees := func(c: Vector3i, goal: Vector3i) -> bool:
+		return Combat.can_see(grid, c, goal) or Combat.ORTHOGONAL.any(func(d: Vector3i) -> bool: return grid.is_free(goal + d) and Combat.can_see(grid, c, goal + d))
+	for goal: Vector3i in goals.slice(0, ceili(foes.size() / 2.0)):
+		var free: Array = foes.keys().filter(func(c: Vector3i) -> bool: return plain.call(c) and not map["guards"].has(c))
+		var near: Array = free.filter(func(c: Vector3i) -> bool: return Combat.distance(c, goal) <= reach and (c.z == goal.z or sees.call(c, goal)))
+		if not near.is_empty():
+			near.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Combat.distance(a, goal) < Combat.distance(b, goal))
+			map["guards"][near[0]] = goal
+			continue
+		if free.is_empty():
+			return
+		# Tarkka-ampuja jää paikalleen, jos muitakin on.
+		var walkers: Array = free.filter(func(c: Vector3i) -> bool: return ENEMIES[foes[c]] != "sniper")
+		if walkers.is_empty():
+			walkers = free
+		walkers.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Combat.distance(a, goal) > Combat.distance(b, goal))
+		var beside: Array = Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return goal + d).filter(func(c: Vector3i) -> bool: return grid.is_free(c))
+		if beside.is_empty():
+			return
+		var cost := grid.routes_to(beside[0])
+		var spots: Array = cost.keys().filter(func(c: Vector3i) -> bool:
+			return c.z == goal.z and Combat.distance(c, goal) <= reach - 1 and grid.is_free(c) and not grid.ladders.has(c) and not c in taken \
+					and c.x > 0 and c.y > 0 and c.x < grid.size.x - 1 and c.y < grid.size.y - 1 \
+					and foes.keys().all(func(o: Vector3i) -> bool: return Combat.plan(c - o).length() >= 1.5) and sees.call(c, goal))
+		if spots.is_empty():
+			continue
+		# Yksin tai vajaaseen ryhmään, jotta hälytys ei leviä ryhmästä toiseen. Kaukaisin, jonka siirto onnistuu niin.
+		var from: Vector3i = walkers[0]
+		var apart: Array = []
+		for one: Vector3i in walkers:
+			var others: Array = foes.keys().filter(func(c: Vector3i) -> bool: return c != one)
+			apart = spots.filter(func(c: Vector3i) -> bool: return _chain(c, others, gap).size() <= 3)
+			if not apart.is_empty():
+				from = one
+				break
+		if not apart.is_empty():
+			spots = apart
+		var to: Vector3i = spots[dice.randi_range(0, spots.size() - 1)]
+		var layers: Array = map["layers"]
+		var inside := Combat.ORTHOGONAL.any(func(d: Vector3i) -> bool: return from.z == 0 and layers[0][from.y + d.y][from.x + d.x] == ",")
+		layers[from.z][from.y][from.x] = "=" if from.z > 0 else ("," if inside else ".")
+		layers[to.z][to.y][to.x] = foes[from]
+		foes[to] = foes[from]
+		foes.erase(from)
+		map["guards"][to] = goal
+
+
+## Ruutu ja kaikki, joihin siinä olevan hälytys leviäisi.
+static func _chain(first: Vector3i, others: Array, gap: int) -> Array:
+	var chain: Array = [first]
+	var left := others.duplicate()
+	for c: Vector3i in chain:
+		for o: Vector3i in left.duplicate():
+			if Combat.distance(c, o) <= gap:
+				left.erase(o)
+				chain.append(o)
+	return chain
 
 
 ## Vaikean lisäviholliset valmiiseen kenttään: ensin vajaisiin ryhmiin, sitten uusiin. Jos tila loppuu, loput jäävät pois.
@@ -1229,6 +1325,7 @@ class Builder:
 			return Vector3i(-1, -1, 0)
 		var c: Vector3i = open[rng.randi_range(0, open.size() - 1)]
 		posts.erase(c)
+		used.append(Rect2i(c.x, c.y, 1, 1))   # myöhemmät rakennukset väistävät kohdetta
 		return c
 
 	## Kohteen ruutu pidetään vapaana, ja sen vieressä on vartija.

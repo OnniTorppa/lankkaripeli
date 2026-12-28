@@ -26,6 +26,8 @@ const Sounds := preload("res://scripts/sounds.gd")
 const Graveyard := preload("res://scripts/graveyard.gd")
 
 const Lang := preload("res://scripts/lang.gd")
+const Residents := preload("res://scripts/residents.gd")
+const Night := preload("res://scripts/night.gd")
 const Town := preload("res://scripts/town.gd")
 
 const SIM_SECONDS := 30
@@ -1621,7 +1623,7 @@ func _test_combat() -> void:
 	_check(gone > 0 and carved.voxels.size() == before - gone and carved.level == Prop.Level.FULL,
 			"seinästä irtoaa voxeleita (%d / %d), suoja pysyy" % [gone, before])
 	_check(not carved.voxels.has(Vector3i(0, 9, 5)) and carved.voxels.has(Vector3i(11, 9, 5)), "reikä syntyy osumapuolelle")
-	carved.damage(400)
+	carved.damage(200)
 	carved.carve(Vector3(10.0, 0.8, 10.5))
 	var top := 0
 	for v: Vector3i in carved.voxels:
@@ -1633,12 +1635,17 @@ func _test_combat() -> void:
 	node.free()
 
 	var plank := Prop.new("B", t)
-	_check(plank.hp == 50.0 and not plank.damage(49) and plank.damage(1) and plank.level == Prop.Level.NONE, "half-lankku kestää 50")
+	_check(plank.hp == 60.0 and not plank.damage(59) and plank.damage(1) and plank.level == Prop.Level.NONE, "laatikko kestää 60")
 	var log_wall := Prop.new("W", t)
-	log_wall.damage(600)
-	_check(log_wall.level == Prop.Level.HALF and log_wall.hp == 150.0, "tukki: 600 vauriota -> half, ylimenevä jatkuu")
-	log_wall.damage(150)
-	_check(log_wall.level == Prop.Level.NONE, "tukki yhteensä 750")
+	log_wall.damage(290)
+	_check(log_wall.level == Prop.Level.HALF and log_wall.hp == 70.0, "hirsiseinä: 290 vauriota -> half, ylimenevä jatkuu")
+	log_wall.damage(70)
+	_check(log_wall.level == Prop.Level.NONE, "hirsiseinä yhteensä 360")
+	# Kohta 121: esinekohtaiset HP:t, muut materiaalista
+	var hps := {"W": 240, "T": 200, "J": 200, "U": 140, "s": 60, "M": 400, "R": 300, "n": 300, "t": 200, "K": 200, "p": 140, "I": 120, "L": 120, "V": 80, "c": 80, "Y": 70, "B": 60, "Z": 60, "b": 40, "k": 40, "O": 40, "f": 30, "g": 25,
+			"S": 1500, "X": 1000, "j": 750, "l": 750, "N": 500, "w": 200, "=": 100, "x": 100, "C": 30, "D": 20, "v": 10, "A": 10, "-": 10, "r": 10}
+	var wrong: Array = Rules.section("props").keys().filter(func(k: String) -> bool: return Prop.new(k, t).hp != float(hps.get(k, -1)))
+	_check(wrong.is_empty(), "suojien HP:t taulukon mukaan: %s" % [wrong])
 
 	_check(Combat.in_cone(open, t, Vector3i(14, 10, 0), Vector3i(14, 11, 0)), "kartioon mahtuu 14 astetta sivussa")
 	_check(not Combat.in_cone(open, t, Vector3i(14, 10, 0), Vector3i(12, 11, 0)), "27 astetta sivussa ei osu")
@@ -1673,6 +1680,103 @@ func _test_combat() -> void:
 	_check(_chance(windowed, from, Vector3i(9, 10, 0)) == 40 and not windowed.is_free(Vector3i(8, 10, 0)), "ikkuna antaa half coverin eikä siitä kävellä")
 
 	_check(Combat.blast_cells(open, t).size() == 9, "räjähdys on 3x3 ruutua")
+
+
+## Kohta 118: vapautetut elävät kaupungissa
+func _freed_folk() -> void:
+	var s := Campaign.state
+	var town: Node = current_scene
+	var freed := Campaign.freed()
+	_check(freed.size() == 3 and town._residents.folk.size() == 3 and s["deeds"]["barman"] == freed[0]["name"] and s["deeds"]["friend"] == freed[2]["name"], "vangista, tuomitusta ja matkalaisesta tulee asukkaita: %s" % [freed.map(func(p: Dictionary) -> String: return p["name"])])
+	_check(freed.all(func(p: Dictionary) -> bool: return Looks.known(p["name"])["woman"] == p["woman"] and p["look"] == Looks.clean(p["look"], p["woman"])), "nimi sopii sukupuoleen")
+	Campaign.save()
+	Campaign.resume()
+	_check(JSON.stringify(Campaign.freed()) == JSON.stringify(freed), "asukkaat säilyvät tallennuksessa")
+	s = Campaign.state
+	var told: Dictionary = Looks.stranger(Campaign._dice())
+	Campaign._settle_in(told)
+	_check(Campaign.freed()[3]["look"] == told["look"] and Campaign.freed()[3]["woman"] == told["woman"], "vapautettu näyttää samalta kuin tehtävässä")
+	var old: Dictionary = s["deeds"].duplicate(true)
+	s["deeds"] = {"friend": "Aino Lehto"}
+	_check(Campaign.freed().size() == 1 and Campaign.freed()[0]["name"] == "Aino Lehto" and Campaign.freed()[0]["woman"], "vanhan tallennuksen ystävä muuttaa kaupunkiin")
+	s["deeds"] = old
+	while Campaign.freed().size() < 11:
+		Campaign._settle_in({})
+	var names := Campaign.freed().map(func(p: Dictionary) -> String: return p["name"])
+	_check(names.all(func(n: String) -> bool: return names.count(n) == 1), "ei kahta samannimistä")
+	var met := {}
+	for day in 11:
+		var crowd := Residents.today(Campaign.freed(), day)
+		_check(crowd.size() == 8, "kadulla enintään 8")
+		for p: Dictionary in crowd:
+			met[p["name"]] = true
+	_check(met.size() == 11, "joukko vaihtuu päivittäin")
+	# Viisi minuuttia elämää: kaikki tilat, ei seinien sisällä, kaupunki pysyy käveltävänä
+	var r := Residents.new()
+	town.add_child(r)
+	var blocked: int = town._grid.blocked.size()
+	r.setup(town._grid, town._map, Campaign.freed(), 1, 12.0, town._player)
+	r.set_process(false)
+	var moods := {}
+	var bad := 0
+	for i in 6000:
+		r._process(0.05)
+		for one: Dictionary in r.folk:
+			moods[one["mood"]] = true
+			bad += int(not town._grid.is_free(one["unit"].cell))
+			bad += int(one["unit"].visible == (one["mood"] == "in"))
+	_check(moods.size() == 5 and bad == 0 and town._grid.blocked.size() == blocked, "kävelee, seisoo, istuu, juttelee ja käy sisällä: %s, virheitä %d" % [moods.keys(), bad])
+	var shown: Dictionary = r.folk.filter(func(one: Dictionary) -> bool: return one["unit"].visible)[0]
+	for i in 3:
+		await process_frame   # kamera asettuu paikalleen
+	shown["unit"].position = town._player.position + Vector3(2, 0, 0)
+	var hit := r.at(town._camera.unproject_position(shown["unit"].position + Vector3(0, 0.9, 0)), town._camera)
+	var miss := r.at(Vector2(-50, -50), town._camera)
+	_check(hit != null and miss == null, "nimi löytyy hiirellä: %s, ohi %s, hahmo %s, kamera %s" % [hit, miss, shown["unit"].position, town._camera.global_position])
+	r.queue_free()
+	await _night()
+
+
+## Kohta 119: yö näytetään, klikkaus ohittaa, ja lepo tapahtuu kerran
+func _night() -> void:
+	var s := Campaign.state
+	var town: Node = current_scene
+	_check(not Night.wanted(), "testeissä yö ohitetaan")
+	s["money"] = 600
+	var pal := Pals.roll(Campaign._dice())
+	s["pals"] = [pal]
+	for skip: bool in [false, true]:
+		s["slept"] = false
+		s["hp"] = 20
+		var day := Campaign.number("day")
+		var money := Campaign.number("money")
+		Night.forced = true
+		town._sleep("saloon", town._rest if not skip else town._sleep_rough, "Nukuit hyvin")
+		Night.forced = false
+		var night: Array = town._root.get_children().filter(func(n: Node) -> bool: return n is Night)
+		_check(night.size() == 1 and Campaign.number("day") == day + 1 and Campaign.number("hp") > 20 and night[0]._sleepers.size() == 2, "yö alkaa, lepo on jo tallessa ja toveri nukkuu vieressä")
+		if night.is_empty():
+			break
+		if skip:
+			while night[0]._time < 0.8:
+				await process_frame
+			await _shot("119_talli")
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			night[0]._input(click)
+		else:
+			await night[0].over
+		await _wait(0.1)
+		_check(not town._root.get_children().any(func(n: Node) -> bool: return n is Night) and not root.disable_3d and town._panel != null and Campaign.number("day") == day + 1, "aamulla palataan saluunaan, vain yksi yö")
+		_check(money - Campaign.number("money") == (0 if skip else 40), "hinta peritään kerran")
+	s["slept"] = true
+	Night.forced = true
+	town._sleep("saloon", town._rest, "")
+	Night.forced = false
+	_check(not town._root.get_children().any(func(n: Node) -> bool: return n is Night), "toista yötä ei näytetä")
+	s["pals"] = []
+	town.close()
 
 
 ## Kohta 117: haulikko ei vaurioita ampujan omaa suojaa. {suoja, laji, vihollinen, osuus vihollisesta}
@@ -2361,7 +2465,7 @@ func _test_arms() -> void:
 	b.add_child(b.grid.props[post].build_node())
 	b.grid.changed()
 	setup.call(guns, "pick", {}, "pick", "", Vector3i(9, 13, 0))
-	_check(await b.try_attack(post) and b.grid.props[post].hp <= 275.0, "hakku tekee seinään 5x vaurion (%d / 500)" % b.grid.props[post].hp)
+	_check(await b.try_attack(post) and b.grid.props[post].hp <= 15.0 or b.grid.props[post].level == Prop.Level.HALF, "hakku tekee seinään 5x vaurion (%d / 240)" % b.grid.props[post].hp)
 	b._damage_prop(b.grid.props[post], 5000, p.cell)
 
 	setup.call(["revolver", "revolver:2", "shotgun"], "", {"dual": 1}, "revolver", "dual", Vector3i(8, 10, 0))
@@ -5073,6 +5177,36 @@ func _find_prop(b: Node, kind: String) -> Vector3i:
 	return b.NO_CELL
 
 
+## Kohta 120: kohteella on vartija, joka ei lähde sieltä omin päin. Vika 45: jokainen laatikko on kentällä.
+func _posted() -> void:
+	for plan: Array in [["bandit_camp", 8100, "supplies", 1], ["mine", 8132, "supplies", 3], ["ranch", 60, "supplies", 5], ["mine", 61, "demolition", 1], ["bandit_camp", 62, "demolition", 4],
+			["ranch", 63, "horse", 1], ["mine", 64, "info", 2], ["ghost_town", 65, "bank", 3], ["train", 66, "train", 3], ["ghost_town", 67, "rescue", 5], ["bandit_camp", 68, "kill", 3]]:
+		var map := Maps.create(plan[0], plan[1], {"difficulty": plan[3], "objective": plan[2]})
+		var g := Grid.new()
+		var foes: Array = Maps.fill(map, g).filter(func(s: Array) -> bool: return s[0] != "P").map(func(s: Array) -> Vector3i: return s[1])
+		var goals := Maps.guarded(map, plan[3])
+		var posts: Dictionary = map["guards"]
+		_check(posts.size() == mini(goals.size(), ceili(foes.size() / 2.0)) and posts.keys().all(func(c: Vector3i) -> bool: return c in foes and Combat.distance(c, posts[c]) <= 6) and _groups_ok(foes),
+				"%s %d, %d pääkalloa: vartijoita %d, kohteita %d, vihollisia %d" % [plan[2], plan[1], plan[3], posts.size(), goals.size(), foes.size()])
+		_check(map.get("supplies", []).all(func(c: Vector3i) -> bool: return g.props.has(c)), "tarvikkeet ovat kentällä")
+	for what: Array in [["ranch", "supplies", 70], ["ghost_town", "bank", 71]]:
+		var b := await _open_battle(what[0], what[1], what[2])
+		var guards: Array = b.enemies.filter(func(e: Unit) -> bool: return e.post.x >= 0)
+		var from: Array = guards.map(func(e: Unit) -> Vector3i: return e.cell)
+		var far := 0
+		var moved := false
+		for i in 14:
+			if i == 7:   # ruumis löytyy kaukaa: vartija ei lähde kohteelta
+				for e: Unit in guards:
+					e.search = 3
+					e.search_at = e.post + Vector3i(9, 0, 0)
+			await b._patrol()
+			for k in guards.size():
+				far = maxi(far, Combat.distance(guards[k].cell, guards[k].post))
+				moved = moved or guards[k].cell != from[k]
+		_check(not guards.is_empty() and moved and far <= 6, "%s: %d vartijaa pysyy kohteella 14 vuoroa, kauimmillaan %d ruutua" % [what[1], guards.size(), far])
+
+
 ## Osa C: hirttäjäiset, räjäytys, väijytys ja haasteet.
 func _test_plots() -> void:
 	Engine.time_scale = 6.0
@@ -5087,6 +5221,8 @@ func _test_plots() -> void:
 	_check(b.state == b.State.PLAYER, "vuorolla 12 ehtii vielä")
 	b._start_player_turn()
 	_check(b.state == b.State.OVER, "vuorolla 13 tuomittu on hirtetty")
+
+	await _posted()
 
 	# Räjäytys: lainattu TNT ja kaksi panosta riittää
 	for i in 12:
@@ -6343,6 +6479,7 @@ func _test_home() -> void:
 	change_scene_to_file("res://town.tscn")
 	await _wait(1.0)
 	await _shot("140_ystava")
+	await _freed_folk()
 	await _test_farm()
 	s = Campaign.state
 	s["farm"] = ["bed", "house"]

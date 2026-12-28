@@ -28,6 +28,8 @@ const Cart := preload("res://scripts/cart.gd")
 const Stroll := preload("res://scripts/stroll.gd")
 const Notebook := preload("res://scripts/notebook.gd")
 const Sundial := preload("res://scripts/sundial.gd")
+const Residents := preload("res://scripts/residents.gd")
+const Night := preload("res://scripts/night.gd")
 
 const TREES := Notebook.TREES
 const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Etsintäkuulutukset", "farm": "Farmille", "graveyard": "Hautausmaa"}
@@ -63,6 +65,8 @@ var _cart_of := ""           # kauppa, jonka kärry on auki
 var _going := ""             # paikka, johon kävellään klikkauksesta
 var _draft: Array = []      # koulutettavan toverin uudet perkit
 var _icon := Notebook.Icon.new()
+var _residents: Residents         # vapautetut kadulla
+var _who := Ui.label("", 24)       # hiiren alla olevan asukkaan nimi
 
 
 ## Kaupungin kuva valikon taustaksi. Palauttaa solmun, jota kääntämällä kamera kiertää.
@@ -170,13 +174,14 @@ func _ready() -> void:
 	_icon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
 	_icon.pressed.connect(open.bind("book"))
 	var deeds: Dictionary = Campaign.state.get("deeds", {})
+	if not _at_farm:
+		_residents = Residents.new()
+		add_child(_residents)
+		_residents.setup(_grid, _map, Campaign.freed(), Campaign.number("day"), hour, _player)
+		_who.add_theme_constant_override("outline_size", 9)
+		_who.hide()
+		_root.add_child(_who)
 	if deeds.has("friend") and not _at_farm:
-		var friend := Unit.new()
-		_grid.blocked[Vector3i(20, 16, 0)] = Lang.t("Ystävä")
-		friend.setup("civilian", Vector3i(20, 16, 0), Voxels.person(Looks.marked("civilian", Looks.known(deeds["friend"]))), Ui.PAPER)
-		add_child(friend)
-		friend.hide_marker()
-		friend.face(_player.cell)
 		_say(Lang.f("%s: \"Hei, %s! En unohda, että autoit minua.\"", [deeds["friend"], _player.display_name]))
 	_refresh()
 	_process.call_deferred(0.0)
@@ -197,6 +202,8 @@ func _dress(at: Vector3i) -> void:
 	if spot != null:
 		_player.position = spot
 	_stroll.player = _player
+	if _residents != null:
+		_residents.player = _player
 
 
 ## Hiukset ja vaatteet. Vanhan tallennuksen hahmon voi muokata kerran kokonaan.
@@ -225,6 +232,8 @@ func _process(delta: float) -> void:
 		return
 	_prompt.text = "" if _near == "" else Lang.f("%s%s", [_places[_near], "" if _near in ROADS else Lang.t("   F: avaa")])
 	var over := "" if _panel != null or get_viewport().gui_get_hovered_control() != null else _place_at(_mouse)
+	if _name_resident(_panel == null and get_viewport().gui_get_hovered_control() == null):
+		over = ""
 	if over != _hovered:
 		_hovered = over
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if over != "" else Input.CURSOR_ARROW)
@@ -238,6 +247,17 @@ func _process(delta: float) -> void:
 		var box: AABB = _boxes[id]
 		var at := _camera.unproject_position(box.position + Vector3(box.size.x / 2.0, box.size.y, box.size.z / 2.0))
 		tag.position = (at - Vector2(tag.size.x / 2.0, tag.size.y)).clamp(Vector2(8, 8), _root.size - tag.size - Vector2(8, 8))
+
+
+## Asukkaan nimi näkyy, kun hiiri on hänen päällään.
+func _name_resident(open_view: bool) -> bool:
+	var who: Unit = _residents.at(_mouse, _camera) if _residents != null and open_view else null
+	_who.visible = who != null
+	if who != null:
+		_who.text = who.display_name
+		_who.reset_size()
+		_who.position = _camera.unproject_position(who.position + Vector3(0, 2.0, 0)) - Vector2(_who.size.x / 2.0, _who.size.y)
+	return who != null
 
 
 ## Rakennuksen tila katon harjaan asti.
@@ -514,6 +534,22 @@ func _do(id: String, action: Callable, said: String) -> void:
 	open(id)
 
 
+## Nukkuu yön: animaatio näytetään vain, jos uni onnistui.
+func _sleep(id: String, action: Callable, said: String) -> void:
+	if Night.wanted() and Campaign.can_sleep():
+		var money := Campaign.number("money")
+		if action.call() == false:
+			open(id)
+			return
+		if Campaign.number("money") != money:
+			_sounds.play("cash", _camera.global_position + _camera.global_basis * Vector3(0, -2, -8))
+		var night := Night.new([Campaign.state.get("person", {})] + Campaign.state["pals"].map(func(pal: Dictionary) -> Dictionary: return pal["person"]), action == _sleep_rough)
+		_root.add_child(night)
+		await night.over
+		action = func() -> bool: return true
+	_do(id, action, said)
+
+
 # --- Ostoskärry ---
 
 func _cart(shop: String) -> Cart:
@@ -638,10 +674,10 @@ func _saloon() -> void:
 	if deeds.has("barman"):
 		box.add_child(Ui.label(Lang.f("Baarimikko %s: \"%s\"", [deeds["barman"], Lang.t("Sinä pelastit minut. Tämä yö on ilmainen!") if deeds.has("free_night") else Lang.t("Tervetuloa takaisin, ystävä.")]), 19, Ui.PAPER, 660))
 	box.add_child(Ui.offer(Lang.t("Huone yöksi"), Lang.t("Täydet HP:t. Päivä vaihtuu."),
-			Ui.deal(price, Campaign.number("money"), Lang.t("Nuku"), _do.bind("saloon", _rest, Lang.t("Nukuit hyvin")), "" if Campaign.can_sleep() else Lang.t("Et ole väsynyt")) if price > 0
-			else Ui.button(Lang.t("Ilmainen") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _do.bind("saloon", _rest, Lang.t("Nukuit hyvin")), Campaign.can_sleep())))
+			Ui.deal(price, Campaign.number("money"), Lang.t("Nuku"), _sleep.bind("saloon", _rest, Lang.t("Nukuit hyvin")), "" if Campaign.can_sleep() else Lang.t("Et ole väsynyt")) if price > 0
+			else Ui.button(Lang.t("Ilmainen") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _sleep.bind("saloon", _rest, Lang.t("Nukuit hyvin")), Campaign.can_sleep())))
 	box.add_child(Ui.offer(Lang.t("Heinissä tallissa"), Lang.t("Parantaa HP:ta. Päivä vaihtuu."),
-			Ui.button(Lang.t("Ilmainen") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _do.bind("saloon", _sleep_rough, Lang.t("Heräsit heinä suussa")), Campaign.can_sleep())))
+			Ui.button(Lang.t("Ilmainen") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _sleep.bind("saloon", _sleep_rough, Lang.t("Heräsit heinä suussa")), Campaign.can_sleep())))
 	box.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
 	box.add_child(Ui.offer(Lang.t("Toverit"), Lang.t("Palkkaa taistelija rinnallesi.") if Pals.limit() > 0 else Lang.t("Vaatii Social-puun perkin Toveri."), Ui.button(Lang.t("Toverit"), open.bind("pals"), Pals.limit() > 0)))
 
@@ -889,7 +925,7 @@ func _room(id: String) -> void:
 		box.add_child(Ui.deal(int(room["price"]), Campaign.number("money"), Lang.t("Rakenna uudelleen"), _build_room.bind(id)))
 	elif id == "bed":
 		box.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
-		box.add_child(Ui.button(Lang.t("Nuku") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _do.bind("bed", _rest.bind(true), Lang.t("Nukuit hyvin")), Campaign.can_sleep()))
+		box.add_child(Ui.button(Lang.t("Nuku") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _sleep.bind("bed", _rest.bind(true), Lang.t("Nukuit hyvin")), Campaign.can_sleep()))
 
 
 func _build_room(id: String) -> void:

@@ -764,18 +764,22 @@ static func mark_prologue() -> void:
 # --- Kaupunki muistaa teot ---
 
 ## Kirjaa hyvän teon. Palauttaa pankin maksaman koron.
-static func _remember_deed(objective: String) -> int:
+## freed: vapautettu ihminen {"woman", "look"}.
+static func _remember_deed(objective: String, freed_one: Dictionary = {}) -> int:
 	var deeds: Dictionary = state["deeds"]
 	if not objective in ["rescue", "hanging", "person", "guard", "cart", "farmers", "sheriff"]:
 		return 0
 	deeds["helped"] = int(deeds.get("helped", 0)) + 1
+	var called := ""
+	if objective in ["rescue", "hanging", "person"]:
+		called = _settle_in(freed_one)
 	match objective:
 		"rescue", "hanging":
 			if not deeds.has("barman"):
-				deeds["barman"] = _stranger()
+				deeds["barman"] = called
 				deeds["free_night"] = true
 		"person":
-			deeds["friend"] = _stranger()
+			deeds["friend"] = called
 		"guard":
 			if not deeds.has("interest"):
 				deeds["interest"] = true
@@ -784,9 +788,25 @@ static func _remember_deed(objective: String) -> int:
 	return 0
 
 
-static func _stranger() -> String:
+## Kaupunkiin muuttaneet vapautetut: {"name", "woman", "look"}. Vanhassa tallennuksessa on vain nimiä.
+static func freed() -> Array:
+	var deeds: Dictionary = state["deeds"]
+	if not deeds.has("freed"):
+		deeds["freed"] = ["barman", "friend"].filter(func(key: String) -> bool: return deeds.has(key)).map(func(key: String) -> Dictionary: return {"name": deeds[key]}.merged(Looks.known(deeds[key])))
+	return deeds["freed"]
+
+
+## Antaa vapautetulle nimen, jota kenelläkään muulla kaupunkilaisella ei ole.
+static func _settle_in(person: Dictionary) -> String:
 	var dice := _dice()
-	return " ".join(Rules.roll_name(dice, dice.randf() < 0.5))
+	var one := person if person.has("look") else Looks.stranger(dice)
+	var called := ""
+	for i in 30:
+		called = " ".join(Rules.roll_name(dice, one["woman"]))
+		if not freed().any(func(other: Dictionary) -> bool: return other["name"] == called):
+			break
+	freed().append({"name": called, "woman": one["woman"], "look": one["look"]})
+	return called
 
 
 # --- Tehtävät ---
@@ -1090,7 +1110,7 @@ static func finish(result: Dictionary) -> Dictionary:
 		state["candidates"] = []
 	state["money"] = number("money") + int(out["money"])
 	if result["outcome"] == "win" and not mission.has("road"):
-		var interest := _remember_deed(mission["objective"])
+		var interest := _remember_deed(mission["objective"], result.get("freed", {}))
 		if interest > 0:
 			out["interest"] = interest
 			out["money"] += interest

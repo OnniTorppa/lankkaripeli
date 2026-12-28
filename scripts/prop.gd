@@ -35,7 +35,8 @@ var voxels: Dictionary = {}
 var node: MeshInstance3D
 
 var material: String          # rules.json "materials"
-var _material_hp: float
+var _own_hp: float           # HP alkuperäisellä tasolla (rules.json "hp", muuten materiaalista)
+var _cover: String           # alkuperäinen taso
 var _shown_level: int
 var _shared := false         # voxelit ovat yhteisiä, kopioi ennen muuttamista
 var _level_voxels := 0       # voxelien määrä nykyisen tason alussa
@@ -50,7 +51,8 @@ func _init(prop_kind: String, at: Vector3i, sign_letter := "", linked: Array = [
 	var data: Dictionary = Rules.section("props")[kind]
 	display_name = data["name"]
 	material = data["material"]
-	_material_hp = Rules.section("materials")[material]
+	_cover = data["cover"]
+	_own_hp = float(data.get("hp", Rules.section("materials")[material] * Rules.section("cover_level_hp")[_cover]))
 	level = Level.FULL if data["cover"] == "full" else Level.HALF
 	hp = max_hp()
 	_shown_level = level
@@ -58,8 +60,8 @@ func _init(prop_kind: String, at: Vector3i, sign_letter := "", linked: Array = [
 
 func max_hp() -> float:
 	match level:
-		Level.FULL: return _material_hp * Rules.section("cover_level_hp")["full"]
-		Level.HALF: return float(Rules.section("props")[kind].get("hp", _material_hp * Rules.section("cover_level_hp")["half"]))
+		Level.FULL: return _own_hp
+		Level.HALF: return _own_hp if _cover == "half" else _own_hp * Rules.section("cover_level_hp")["half"]
 	return 0.0
 
 
