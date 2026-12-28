@@ -1241,6 +1241,7 @@ Käyttäjän päätös 27.12.2026.
   - Sitä seuraavissa versioissa kielivalinta on pois päältä, kunnes käyttäjä sanoo toisin. Peli on silloin aina suomeksi, vaikka asetuksiin olisi tallentunut englanti.
   - Tehdyt käännökset säilytetään, jotta työtä ei tarvitse tehdä uudelleen. Uusia tekstejä ei käännetä sillä välin.
   - Kun käyttäjä pyytää englannin takaisin, käännetään vain uudet ja muuttuneet tekstit.
+  - **Käyttäjä pyysi englannin takaisin viimeisimpään versioon 29.12.2026.** Kytkin päälle ja puuttuvat tekstit käännetään. Kieli jää päälle myös seuraaviin versioihin (käyttäjä vahvisti 29.12.2026), ja uudet tekstit käännetään samalla, kun ne lisätään.
 - Oletuksia aikatauluun: valinta piilotetaan yhdellä kytkimellä (`rules.json`, esim. `languages`). Puuttuvien käännösten testi kaataa testisarjan vain, kun kytkin on päällä, muuten se vain listaa puuttuvat. Koodin uudet tekstit kirjoitetaan silti käännettävään muotoon. Englanninkielinen paketti jää GitHubiin omalla tunnuksellaan.
 - Järjestys: seuraava versio version 21 jälkeen.
 
@@ -1254,6 +1255,7 @@ Käyttäjän päätös 27.12.2026.
   - Ei uutta selittävää tekstiä, vain lokirivi kuten muissakin tapahtumissa.
 - Syy: Texin pudottaminen on oikea keino, mutta 7 putoamisesta vain 1 johti voittoon.
 - Kohdan 34 varasuunnitelmaa (tasanteet 2 kerrokseen) ei käytetä: etäisyys laskisi vain 18 -> 17, mutta putoamisen vaurio 60-120 -> 40-80.
+- Mitattu 28.12.2026 (Normaali, Tex, 80 bottitaistelua): voitot 1 -> 2, eli ero mahtuu sattumaan. Tex putosi kummassakin versiossa 7 kertaa.
 
 ### 115. Nopeat jalat ja Heittokäsi
 Kaksi uutta alkupään perkkiä selviytymispuuhun (käyttäjän pyyntö 28.12.2026). Nopeissa jaloissa on 2 tasoa (käyttäjä laski kolmesta 28.12.2026) ja Heittokädessä 3, 1 perkkipiste / taso.
@@ -1268,6 +1270,93 @@ Kaksi uutta alkupään perkkiä selviytymispuuhun (käyttäjän pyyntö 28.12.20
 - Nopeat jalat lasketaan yhteen saappaiden (+0,5), Suojasta suojaan- ja Rynnäkkö-perkkien sekä jalkavamman (-1) kanssa (oletus).
 - Viholliset voivat saada molemmat: Nopeat jalat kuka tahansa, Heittokäsi vain se, jolla on heitettävää (oletus).
 - Seurattavaa testeissä: onko 5 ruudun liike liian vahva. Varasuunnitelma on +0,5 / taso (enintään 4 ruutua).
+- Mitattu 28.12.2026 (Normaali, sama määrä perkkejä, 13 hahmoa toistuu, joten suuntaa antava):
+  - Nopeat jalat, 2 tasoa, viisi pomoa, 150 taistelua: voitot 65 -> 82 (43 % -> 55 %), kuolemat 54 -> 41. Yhdistelmää Suojasta suojaan- ja Rynnäkkö-perkkien kanssa ei mitattu.
+  - Heittokäsi, 3 tasoa, Tex, 80 taistelua: Tex putosi 4 -> 13 taistelussa, voitot 0 -> 1.
+  - Ideointisession suositus: pidetään molemmat ennallaan. Varasuunnitelma käyttöön vain, jos yhdistelmä osoittautuu liian vahvaksi.
+
+### 116. Nimiä monesta maasta
+Satunnaisilla bosseilla ja muilla hahmoilla on nimiä eri maista (käyttäjän pyyntö 29.12.2026). Nimilistat ja osuudet ovat ideointisession valitsemia.
+
+| Tausta | Osuus | Miehet | Naiset | Sukunimet |
+|---|---|---|---|---|
+| Amerikka ja Englanti | 25 % | Jesse, Wyatt, Silas, Amos, Ezra, Virgil, Caleb, Harvey | Clara, Josie, Hattie, Ruth, Mabel, Pearl, Abigail, Dorothy | Harper, Dalton, Boone, Hawkins, Whitfield, Crane, Mercer, Holloway |
+| Suomi | 15 % | Elmeri, Tuomas, Kalle, Oskari, Väinö, Urho | Aino, Elma, Venla, Helmi, Lempi, Saima | Kivijoki, Salonen, Rautio, Lehto, Hakala, Niskanen |
+| Irlanti ja Skotlanti | 10 % | Declan, Seamus, Finn, Angus, Rory, Callum | Maeve, Bridget, Fiona, Nora, Siobhan, Isla | McCoy, Quinn, O'Rourke, Gallagher, MacLeod, Brennan |
+| Meksiko | 10 % | Mateo, Joaquín, Esteban, Ramón, Ignacio, Diego | Lupita, Consuelo, Carmen, Ximena, Dolores, Rosario | Vargas, Mendoza, Salazar, Ibarra, Cortés, Montoya |
+| Saksa | 8 % | Otto, Klaus, Heinrich, Dieter, Ulrich, Konrad | Greta, Liesel, Hilde, Ingeborg, Frieda, Ursula | Vogel, Krause, Steiner, Brandt, Hoffmann, Richter |
+| Ranska | 8 % | Étienne, Lucien, Marcel, Gaston, Rémy, Bastien | Colette, Margot, Odette, Élise, Solange, Vivienne | Dubois, Lefèvre, Moreau, Girard, Beaumont, Rousseau |
+| Italia | 7 % | Enzo, Salvatore, Luca, Vittorio, Matteo, Carlo | Lucia, Bianca, Rosalia, Francesca, Giulia, Ornella | Moretti, Ricci, Bellini, Santoro, Falcone, Romano |
+| Ruotsi ja Norja | 7 % | Sven, Leif, Gunnar, Torsten, Haakon, Anders | Astrid, Sigrid, Solveig, Freja, Ingrid, Liv | Lindqvist, Berglund, Halvorsen, Nygård, Dahl, Ekström |
+| Kiina | 5 % | Wei, Jun, Bao, Feng, Longwei, Guang | Mei, Lan, Xiu, Ying, Hua, Lian | Chen, Wong, Zhao, Liang, Huang, Tang |
+| Puola ja Venäjä | 5 % | Kazimierz, Boris, Dmitri, Stanisław, Igor, Tadeusz | Zofia, Irina, Katya, Halina, Olga, Jadwiga | Nowak, Kowalski, Zieliński, Volkov, Orlov, Morozov |
+
+- Ensin arvotaan tausta, sitten etu- ja sukunimi samasta taustasta. Mahdollisia nimiä on 776 (nyt 180).
+- Koskee satunnaisia bosseja ja nimettyjä vihollisia sekä palkattavia tovereita ja muita arvottuja hahmoja (oletus). Viiden tarinabossin nimet eivät muutu.
+- Nimet ovat samat suomeksi ja englanniksi, eikä niitä käännetä.
+- Tausta näkyy vain nimessä. Se ei vaikuta ulkonäköön, perkkeihin, aseisiin eikä rikoksiin, eikä siitä kerrota erikseen (oletus).
+- Etunimi kuuluu vain joko miesten tai naisten listaan, koska `looks.gd` `known` päättelee hahmon siitä. Kaikki nykyiset nimet ovat mukana, joten vanhat tallennukset toimivat.
+- Tarkistettava: erikoismerkit (é, ñ, ł, ń, å, ') etsintäkuulutuksessa, kirjassa ja haudassa, pisimpien nimien mahtuminen sekä suomen omanto (`Rules.genitive`).
+- Nimet samalla siemenluvulla muuttuvat, joten arvonnat, joihin nimi vaikuttaa, pitää tarkistaa testeistä.
+
+### 117. Haulikko ei vaurioita ampujan omaa suojaa
+- Haulikon laukaus sivuuttaa ampujan oman suojan kokonaan: suoja ei menetä HP:ta (käyttäjän pyyntö 29.12.2026).
+- Koskee puolikasta ja täyttä suojaa, suoraan edessä ja kulmittain, yhdellä ja kahdella piipulla.
+- Oletuksia:
+  - Oma suoja on viereinen este, joka suojaa ampujaa kohteen suunnasta. Jos pelaaja tähtää itse suojaan, se vaurioituu kuten ennenkin.
+  - Jos vihollinen on heti saman suojan takana, suoja ei vaurioidu, mutta se suojaa vihollista kuten ennenkin.
+  - Kulmittain oleva oma suoja ei myöskään vähennä kauempana olevan vihollisen saamaa vauriota.
+  - Sama koskee katkaistua haulikkoa sekä vihollisia ja tovereita.
+- Toisto ja syy: `testaaja/LOYDOT.md`, vika 44.
+
+### 118. Vapautetut elävät kaupungissa
+- Kaikki vapautetut hahmot muuttavat kaupunkiin, liikkuvat siellä vapaasti ja elelevät (käyttäjän pyyntö 29.12.2026).
+- Oletuksia:
+  - Vapautettu on tehtävässä pelastettu vanki, hirttämiseltä pelastettu tai perille saatettu henkilö. Hänen nimensä ja ulkonäkönsä tallennetaan, joten hän on kaupungissa sama ihminen.
+  - He kävelevät, istuvat kuistilla, juttelevat ja menevät välillä sisään. Öisin suurin osa on sisällä.
+  - Nimi näkyy, kun hiiri on hahmon päällä, kuten kaupoissa. Ei laatikoita eikä uusia ohjetekstejä.
+  - Kadulla on enintään 8 kerrallaan suorituskyvyn takia. Jos vapautettuja on enemmän, joukko vaihtuu päivittäin.
+  - He eivät tuki pelaajan reittiä eivätkä anna rahaa tai etuja.
+  - Vanhoista tallennuksista löytyy vain ensimmäinen ystävä. Muiden nimiä ei ole tallessa.
+
+### 119. Nukkumisen animaatio
+- Kun pelaaja nukkuu yön, se näytetään animaationa, jotta hän tietää nukkuneensa (käyttäjän pyyntö 29.12.2026).
+- Oletuksia:
+  - Noin 3 sekuntia: hahmo käy makuulle, ruutu tummenee, kuu vaihtuu aurinkoon ja aamu valkenee. Klikkaus ohittaa.
+  - Huoneessa hahmo nukkuu sängyssä ja tallissa heinissä. Palkatut toverit nukkuvat vieressä.
+  - Animaatio ei muuta levon sääntöjä. Testeissä ja boteilla se on pois päältä.
+
+### 120. Viholliset vartioivat tehtävän kohdetta
+- Käyttäjä 29.12.2026: osa tehtävistä on helppoja, koska viholliset eivät vartioi kohdetta.
+- Mitattu versiolla 28-28, 8 kenttää tehtävää ja pääkallomäärää kohti. Vartioimaton = ei vihollista 6 ruudun sisällä alussa.
+
+| Kohde | 1 pääkallo | 3 pääkalloa | 5 pääkalloa |
+|---|---|---|---|
+| Tarvikelaatikot | 23/24 | 23/24 | 21/24 |
+| Sillan tuet | 28/32 | 32/32 | 15/32 |
+| Muut 10 tehtävää yhteensä | 21/80 | 4/80 | 0/80 |
+
+- Syy: `maps.gd` varaa vartijan paikan vain, kun kentällä on yksi kohde.
+- Sääntö (käyttäjä hyväksyi 29.12.2026):
+  - Vartijoita on tarvikelaatikoilla yksi laatikkoa kohti ja sillalla yksi kummassakin päässä. Yhden kohteen tehtävissä niitä on 1, ja 3 pääkallosta alkaen 2.
+  - Vartijoita on enintään puolet vihollisista, ylöspäin pyöristettynä. Yhden pääkallon tehtävässä vartijoita on siis aina tasan 1.
+  - Vartijat otetaan nykyisistä vihollisista. He pysyvät 6 ruudun sisällä kohteesta, kunnes huomaavat pelaajan tai kuulevat hälytyksen. Paikka ei saa olla katolla, jolta kohdetta ei näe.
+- Heikkous: muualla kentällä on vähemmän vihollisia, joten matka kohteelle helpottuu.
+- Ei mitattu: kuinka hyvin vartija huomaa hiipivän pelaajan.
+
+### 121. Suojien uudet HP:t
+Käyttäjä 29.12.2026: 500 HP on paljon, jokaiselle esineelle sopiva HP perusteluineen. Testaajan ehdotus, jonka käyttäjä hyväksyi 29.12.2026:
+
+| Suoja | Esineet ja HP (nyt -> ehdotus) |
+|---|---|
+| Täysi (HP ennen puolikasta) | hirsiseinä 500 -> 240, puu ja mänty 500 -> 200, kuollut puu 500 -> 140, hylly 100 -> 60 |
+| Puolikas | kaivosvaunu 750 -> 400, lohkare ja kaivo 500 -> 300, hauta 500 -> 200, tolppa 250 -> 200, puupino 250 -> 140, ikkuna ja tukkipenkki 250 -> 120, kärryt ja tiski 50 -> 80, paaluaita 50 -> 70, laatikko ja juottokaukalo 50 -> 60, pöytä ja sänky 50 -> 40, heinäpaali 30 -> 40, karja-aita 50 -> 30, kyltti 50 -> 25 |
+| Ennallaan | kassakaappi 1500, kallio 1000, kytkin ja hälytyskello 750, jättipuu 500, hiekkasäkit 200, lattia ja vesitorni 100, kaktus 30, ruutitynnyri 20, pensas, teltta, riippusilta ja kellon naru 10 |
+
+- Laskelma: täyteen suojaan ammuttaessa vihollinen osuu 15 % ja vaurioittaa suojaa keskimäärin 14 HP / laukaus (revolveri). Viiden ampujan tulessa hirsiseinä laskee puolikkaaksi nyt 6,2 vuorossa ja ehdotuksella 3,0 vuorossa.
+- Heikkous: myös pelaajan suojat heikkenevät, ja romahduksia tulee enemmän.
+- Täysi suoja laskee puolikkaaksi, kun sen HP loppuu, ja puolikas kestää puolet täyden HP:sta kuten ennenkin. Muut säännöt (räjähdysten 10x vaurio, ylimenevä vaurio) eivät muutu.
+- Testaus: samat bottitaistelut vanhoilla ja uusilla arvoilla. Jos peli vaikeutuu liikaa, ehdotetaan käyttäjälle, että nostetaan ensin hirsiseinä 300:aan ja puu 250:een.
 
 ## Harkinnassa
 
