@@ -4532,6 +4532,9 @@ func _fall(unit: Unit) -> void:
 	if unit.hp > 0 and levels >= int(Rules.section("combat")["fall_lost_turn"]):
 		if not unit.data.get("thing", false):
 			unit.fallen = true
+			unit.watch = {}
+			if unit.aiming != null:
+				_stop_aiming(unit)
 			_hud.add_log(Lang.f("%s menettää seuraavan vuoronsa", unit.display_name))
 		if unit.side == 1:
 			unit.shown_until = turn_number + 1

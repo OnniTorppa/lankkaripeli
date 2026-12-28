@@ -3803,8 +3803,11 @@ func _test_edges() -> void:
 	a = b.enemies[0]
 	b._wake_all()
 	_place(b, a, near + Vector3i(4, 0, 2))
+	a.watch = {"weapon": a.weapons[0], "aim": p.cell, "seen": {}}
+	b._start_aiming(a, p)
 	b._fall(a)
 	_check(a.cell.z == 0 and a.hp > 0 and a.fallen and a.revealed, "kaksi kerrosta pudonnut menettää vuoron ja näkyy")
+	_check(a.watch.is_empty() and a.aiming == null, "pudonneen vahti ja tähtäys päättyvät heti")
 	EnemyAI.view = 1
 	EnemyAI.lit_view = 1
 	_check(b._seen(a) and not b._in_sight(a.cell), "pudonnut näkyy sumun läpi")
@@ -3829,7 +3832,9 @@ func _test_edges() -> void:
 	b._fall_damage(p, 2, "hyppäsi")
 	_check(not p.fallen, "oma hyppy ei vie vuoroa")
 	_place(b, p, here + Vector3i(0, 0, 2))
+	p.watch = {"weapon": "revolver", "aim": a.cell, "seen": {}}
 	b._fall(p)
+	_check(p.watch.is_empty(), "pudonneen pelaajankin vahti päättyy")
 	p.hp = 1000
 	var turn: int = b.turn_number
 	_check(p.fallen and p.actions > 0, "pelaajan meneillään oleva vuoro jatkuu")
