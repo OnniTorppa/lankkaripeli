@@ -23,8 +23,8 @@ static func today() -> String:
 static func suits(id: String, weapons: Array) -> bool:
 	var foe: Variant = Rules.section("perks")[id].get("foe", true)
 	var tag: String = ONLY.get(id, foe if foe is String else "")
-	if tag == "" or tag == "melee":
-		return true   # lähitaisteluase on aina mukana
+	if tag in ["", "melee", "throw"]:
+		return true   # lähitaisteluase ja TNT ovat aina mukana
 	return weapons.any(func(gun: String) -> bool:
 			var held := gun if gun != "" else "knife"   # tyhjä lähitaistelupaikka = puukot
 			return not Rules.has_tag(held, tag.substr(1)) if tag.begins_with("!") else Rules.has_tag(held, tag))

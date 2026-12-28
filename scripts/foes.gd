@@ -1,13 +1,15 @@
 extends RefCounted
 ## Vihollisten satunnaiset perkit ja niiden tuomat esineet. Samat perkit kuin pelaajalla.
 ## Perkin kohta "foe" (rules.json): false = ei hyödytä vihollista, tunniste = vaatii sellaisen aseen,
-## "!tunniste" = ei hyödytä sellaisella aseella.
+## "!tunniste" = ei hyödytä sellaisella aseella, "throw" = vaatii heitettävän pommin.
 
 const Rules := preload("res://scripts/rules.gd")
 const Unit := preload("res://scripts/unit.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Looks := preload("res://scripts/looks.gd")
+
+const BOMBS := ["kototnt", "poltto", "naula"]   # perkit, joista saa heitettävää
 
 
 static func usable(id: String, gun: String) -> bool:
@@ -17,6 +19,8 @@ static func usable(id: String, gun: String) -> bool:
 		return false
 	if foe is bool:
 		return foe
+	if foe == "throw":
+		return true   # roll tarkistaa pommit
 	return not Rules.has_tag(gun, foe.substr(1)) if foe.begins_with("!") else Rules.has_tag(gun, foe)
 
 
@@ -29,14 +33,16 @@ static func need(id: String, gun: String) -> String:
 
 
 ## count perkkiä yhdestä lajista: kill = tappopuu, muuten XP-puut yhteensä. likes = jengin suosimat perkit,
-## blade = lähitaisteluase, jolla hahmo hyökkää.
-static func roll(rng: RandomNumberGenerator, gun: String, kill: bool, count: int, known: Array = [], likes: Array = [], blade := "") -> Array:
+## blade = lähitaisteluase, jolla hahmo hyökkää, bombs = hahmolla on pommeja ilman perkkejäkin.
+static func roll(rng: RandomNumberGenerator, gun: String, kill: bool, count: int, known: Array = [], likes: Array = [], blade := "", bombs := false) -> Array:
 	var all := Rules.section("perks")
 	var out: Array = known.duplicate()
 	for i in count:
 		var options := all.keys().filter(func(id: String) -> bool:
 				var perk: Dictionary = all[id]
 				var fits := usable(id, gun) or (blade != "" and str(perk.get("foe", "")) == "melee")
+				if str(perk.get("foe", "")) == "throw" and not bombs and not BOMBS.any(func(b: String) -> bool: return b in out):
+					return false
 				if (perk["tree"] == "kill") != kill or not fits or out.count(id) >= int(perk.get("levels", 1)):
 					return false
 				if perk.has("group") and out.any(func(o: String) -> bool: return o != id and all[o].get("group", "") == perk["group"]):
@@ -91,7 +97,8 @@ static func prepare(unit: Unit, setting: String, skulls: int, rng: RandomNumberG
 		unit.arm([gun], blade, unit.knives, models)
 	for id: String in unit.data.get("items", {}):
 		unit.add_item(id, int(unit.data["items"][id]))
-	perks = roll(rng, gun, false, _elite_perks(count_for(rng, setting, skulls), elite), perks)
+	var bombs := ["tnt", "fire", "nail"].any(func(id: String) -> bool: return unit.count(id) > 0)
+	perks = roll(rng, gun, false, _elite_perks(count_for(rng, setting, skulls), elite), perks, [], "", bombs)
 	perks = roll(rng, gun, true, _elite_perks(count_for(rng, setting, skulls), elite), perks, unit.data.get("likes", []), blade if unit.data.get("rush", false) else "")
 	var level := _gun_level(perks, skulls, rng)
 	if level > 0:

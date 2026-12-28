@@ -1699,10 +1699,15 @@ static func _ai_bomb(unit: Unit) -> String:
 	return ""
 
 
+## Heittokäsi pidentää kaikkien heitettävien kantamaa. Heittokoukku ei ole heitettävä vaan kiipeilyväline.
+static func _throw_range(unit: Unit, id: String) -> int:
+	return int(Rules.weapon(id)["throw_range"]) + int(unit.stat("throw"))
+
+
 func _ai_wants_tnt(unit: Unit, target: Unit, value: float, danger: Dictionary, bomb := "tnt") -> bool:
 	if danger.has(target.cell) or tnt_list.any(func(tnt: Dictionary) -> bool: return Combat.distance(tnt["cell"], target.cell) <= 1):
 		return false
-	if Combat.distance(unit.cell, target.cell) > int(Rules.weapon("tnt")["throw_range"]) or not Combat.can_see(grid, unit.cell, target.cell):
+	if Combat.distance(unit.cell, target.cell) > _throw_range(unit, bomb) or not Combat.can_see(grid, unit.cell, target.cell):
 		return false
 	for c in Combat.blast_cells(grid, target.cell, bomb):
 		if grid.units.has(c) and grid.units[c].side == unit.side:
@@ -3529,7 +3534,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 			out["hint"] = Lang.t("Heiton voi tähdätä vain vapaaseen ruutuun")
 		elif not grid.standable(c):
 			out["hint"] = Lang.t("Siinä ei ole lattiaa")
-		elif Combat.distance(player.cell, c) > int(Rules.weapon(weapon)["throw_range"]) + int(player.stat("throw")):
+		elif Combat.distance(player.cell, c) > _throw_range(player, weapon):
 			out["hint"] = Lang.t("Liian kaukana")
 		elif not Combat.can_see(grid, player.cell, c):
 			out["hint"] = Lang.t("Seinä on edessä")
@@ -3586,8 +3591,8 @@ func _aim_info(c: Vector3i) -> Dictionary:
 		out["hint"] = Lang.t("Valitse vihollinen")
 	elif melee and not thrown and not Combat.can_strike(grid, player.cell, c):
 		out["hint"] = Lang.t("Isku yltää vain viereiseen ruutuun")
-	elif thrown and Combat.distance(player.cell, c) > int(data["throw_range"]):
-		out["hint"] = Lang.f("Puukon heitto kantaa %d ruutua", int(data["throw_range"]))
+	elif thrown and Combat.distance(player.cell, c) > _throw_range(player, player.full_id(id)):
+		out["hint"] = Lang.f("Puukon heitto kantaa %d ruutua", _throw_range(player, player.full_id(id)))
 	elif unit == null and not _in_sight(c):
 		out["hint"] = _why_unseen(c)
 	elif not Combat.can_see(grid, player.cell, c) and not (prop != null and prop.kind == "-" and Combat.can_see(grid, player.cell, c + Grid.BELOW)):

@@ -1355,6 +1355,18 @@ func _test_town() -> void:
 	town._panel.show_perk("maihin")
 	await _wait(0.3)
 	await _shot("34_perkit")
+	var learned: Array = Campaign.state["perks"].duplicate()
+	Campaign.state["points"] = 9
+	for i in 3:
+		_check(Campaign.learn("nopeat") == (i < 2) and Campaign.learn("heitto"), "Nopeat jalat ja Heittokäsi, taso %d" % (i + 1))
+	_check(not Campaign.can_learn("nopeat") and not Campaign.can_learn("heitto") and Campaign.number("points") == 4 and Campaign.effects()["move"] == 2 and Campaign.effects()["throw"] == 3, "Nopeissa jaloissa 2 tasoa, Heittokädessä 3")
+	town.close()
+	town.open("perks")
+	await _wait(0.3)
+	town._panel.show_perk("heitto")
+	await _wait(0.3)
+	await _shot("34d_heittokasi")
+	Campaign.state["perks"] = learned
 	town.close()
 	town.open("craft")
 	await _wait(0.3)
@@ -2210,6 +2222,29 @@ func _test_arms() -> void:
 	setup.call(guns, "", {}, "knife", "throw", Vector3i(7, 10, 0))
 	_check(await b.try_attack(a.cell) and lost.call(a) >= 20 and p.knives.size() == 1 and b._dropped.size() == 1, "puukon heitto: vaurio, puukko jää maahan")
 	await _shot("51_puukko_maassa")
+
+	# Heittokäsi: kaikki heitettävät yltävät pidemmälle, heittokoukku ei. Nopeat jalat: 3 -> 5 ruutua.
+	setup.call(guns, "", {"throw": 2}, "knife", "throw", Vector3i(10, 10, 0))
+	_check(b._aim_info(a.cell)["ok"], "puukko yltää 6 ruutuun Heittokäden tasolla 2")
+	p.effects = {"throw": 1}
+	_check(not b._aim_info(a.cell)["ok"] and "5" in b._aim_info(a.cell)["hint"], "tasolla 1 ei yllä, ja vihje kertoo oikean kantaman")
+	for bomb: String in ["tnt", "smoke", "fire", "nail", "trap"]:
+		_check(b._throw_range(p, bomb) == 6, "%s: kantama 6" % bomb)
+	p.effects = {"throw": 3}
+	b.weapon = "tnt"
+	b.mode = ""
+	_place(b, a, Vector3i(16, 4, 0))
+	var goal := Vector3i(12, 10, 0)
+	_check(b._aim_info(goal)["ok"] and b._aim_info(goal)["color"] == b.THROW_OK, "TNT yltää 8 ruutuun ja alue on vihreä: %s" % b._aim_info(goal)["hint"])
+	p.effects = {"throw": 2}
+	_check(not b._aim_info(goal)["ok"], "tasolla 2 sama ruutu on liian kaukana")
+	p.equip({"move": 2}, [])
+	_check(p.move_range == 5.0, "Nopeat jalat tasolla 2: 5 ruutua")
+	p.equip({"move": 2.5}, ["jalka"])
+	_check(p.move_range == 4.5, "saappaat ja jalkavamma lasketaan mukaan")
+	p.equip({}, [])
+	setup.call(guns, "", {}, "knife", "throw", Vector3i(7, 10, 0))
+	p.knives.pop_back()   # toinen on yhä maassa
 	_place(b, a, Vector3i(9, 13, 0))
 	b.weapon = ""
 	b._refresh_player_view()
@@ -2631,6 +2666,14 @@ func _test_foes() -> void:
 	for gun: String in useless:
 		_check(useless[gun].all(func(id: String) -> bool: return not Foes.usable(id, gun)), "%s: ei hyödyttömiä perkkejä" % gun)
 	_check(Foes.usable("taito", "rifle") and Foes.usable("ap", "revolver") and Foes.usable("isku", "machete") and Foes.usable("vartio", "shotgun"), "hyödylliset perkit ovat yhä arvonnassa")
+	var throws := 0
+	var fair := true
+	for i in 300:
+		var got := Foes.roll(luck, "revolver", false, 8)
+		throws += int("heitto" in got)
+		fair = fair and (not "heitto" in got or Foes.BOMBS.any(func(id: String) -> bool: return id in got))
+	_check(fair and throws > 0, "Heittokäsi vain vihollisille, joilla on heitettävää (%d/300)" % throws)
+	_check(range(100).any(func(_i: int) -> bool: return "heitto" in Foes.roll(luck, "revolver", false, 4, [], [], "", true)), "dynamiittirosvo voi saada Heittokäden")
 	_check(kinds.size() >= 25, "arvonta antaa %d eri perkkiä" % kinds.size())
 	var counts := func(setting: String, skulls: int) -> Array:
 		var seen: Array = []
@@ -2696,6 +2739,9 @@ func _test_foes() -> void:
 	_check(not a.cell in Combat.blast_cells(b.grid, p.cell), "heittäjä ei jää räjähdysalueelle")
 	p.prone = false
 	await _shot("70_dynamiitti")
+	for reach: int in [0, 3]:
+		setup.call("dynamiter", {"throw": reach}, Vector3i(8, 16, 0), Vector3i(8, 9, 0))
+		_check(b._ai_wants_tnt(a, p, 0.0, {}) == (reach == 3), "Heittokäsi %d: heittää 7 ruudun päähän %s" % [reach, reach == 3])
 	var before := p.hp
 	b.explode(p.cell, "tnt", a)
 	_check(p.hp < before and b._killer() != "Oma TNT" or b._attacker == null, "vihollisen TNT satuttaa")
@@ -4753,7 +4799,7 @@ func _test_elite() -> void:
 		e.last_breath_used = true
 		b._hurt(e, 9999)
 	b._check_over()
-	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and foe["gun"] in Campaign.state["stash"], "kaatunut unohdetaan ja ase on saaliina: %s" % [Campaign.state["stash"]])
+	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and Campaign.owned(foe["gun"]) > 0, "kaatunut unohdetaan ja ase on saaliina: %s, varasto %s, kädessä %s" % [foe["gun"], Campaign.state["stash"], Campaign.state["arms"]])
 
 	# Etsintäkuulutettu ei ole koskaan nimetty. Koodin haltija antaa koodin karatessaan.
 	b = await _mission("capture", 3, {"named": true})
@@ -5825,6 +5871,9 @@ func _test_fame() -> void:
 	var levels: Array = Rules.section("reputation")["levels"]
 	var was := float(levels[2]["flee"])
 	levels[2]["flee"] = 0.0
+	for foe: Unit in foes:
+		foe.retreat_at = float(Rules.section("ai")["retreat_below_hp"])   # arvotut perkit eivät saa muuttaa pakorajaa
+		foe.bandages = 0
 	foes[0].hp = int(foes[0].max_hp * 0.4)
 	foes[0].alert = true
 	_check(not b._may_bolt(foes[0]), "todennäköisyys 0: ei pakene")

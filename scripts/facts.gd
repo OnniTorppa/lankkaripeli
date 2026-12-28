@@ -49,7 +49,7 @@ static func all() -> Array:
 	for id: String in ["tnt", "smoke", "fire"]:
 		if id in met or Campaign.number(id) > 0:
 			var item := Rules.weapon(id)
-			throws.append(Lang.f("%s: heitto %d ruutua, halkaisija %d%s%s.", [item["name"], int(item["throw_range"]), int(item["blast_diameter"]),
+			throws.append(Lang.f("%s: heitto %d ruutua, halkaisija %d%s%s.", [item["name"], int(item["throw_range"]) + int(Campaign.effects().get("throw", 0)), int(item["blast_diameter"]),
 					Lang.f(", %d-%d vauriota%s", [int(item["damage"][0]), int(item["damage"][1]), Lang.t(" vuorossa") if item.has("turns") else ""]) if item.has("damage") else Lang.t(", estää näkemisen"),
 					Lang.f(", kestää %d vuoroa", int(item["turns"])) if item.has("turns") else ""]))
 	if not throws.is_empty():
