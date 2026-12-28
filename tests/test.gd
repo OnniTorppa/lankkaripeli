@@ -5852,6 +5852,15 @@ func _test_fixes() -> void:
 	Rules.section("injury")["chance"] = 0.0
 	# Yksi räjähdys tappaa pelaajan ja suojeltavan: tulos on kuolema.
 	var b: Node = await _open_battle("ranch", "person", 3)
+	# Vika 42: alareunan terveyspalkki seuraa pelaajaa myös vihollisen vuorolla.
+	var turn_was: int = b.state
+	b.state = b.State.ENEMY
+	b.player.hp = b.player.max_hp
+	b._hurt(b.player, 20)
+	for i in 8:
+		await process_frame
+	_check(b._hud._status.hp == b.player.hp and b.player.hp < b.player.max_hp, "terveyspalkki päivittyy vihollisen vuorolla: %d, oikea %d" % [b._hud._status.hp, b.player.hp])
+	b.state = turn_was
 	for foe: Unit in b.enemies.duplicate():
 		if foe != b.enemies[0]:
 			b.enemies.erase(foe)

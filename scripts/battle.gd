@@ -4934,6 +4934,7 @@ func _process(_delta: float) -> void:
 		_update_roofs()
 		_shades.update(grid, _roof_state)
 		_update_goal()
+		_update_status()   # vihollisen vuorollakin: vauriot, vammat ja hoito näkyvät heti
 	var lamp_before := _on_lamp
 	var c := _cell_under_mouse()
 	var over := _enemy_under_mouse() if state == State.PLAYER and weapon == "" else null

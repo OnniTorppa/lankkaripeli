@@ -30,6 +30,7 @@ const GOLD := Color("ffc861")
 var _turn := Label.new()
 var dial := Sundial.new()
 var _status := Status.new()
+var _shown_status: Array = []   # viimeksi piirretyt luvut, samoja ei piirretä uudelleen
 var _hint := Label.new()
 var _log := Label.new()
 var _lines: Array[String] = []
@@ -256,6 +257,10 @@ func toggle_help() -> void:
 
 
 func show_status(unit: Unit, max_actions: int) -> void:
+	var now := [unit.display_name, unit.hp, unit.max_hp, unit.actions, max_actions, Lang.current]
+	if now == _shown_status:
+		return
+	_shown_status = now
 	_status.unit_name = unit.display_name
 	_status.hp = unit.hp
 	_status.max_hp = unit.max_hp
