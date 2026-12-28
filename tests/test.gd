@@ -20,6 +20,7 @@ const Foes := preload("res://scripts/foes.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Daily := preload("res://scripts/daily.gd")
+const Carving := preload("res://scripts/carving.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Graveyard := preload("res://scripts/graveyard.gd")
@@ -130,7 +131,7 @@ func _seen_words() -> void:
 	for text: String in words:
 		for hit in split.search_all(text):
 			known[hit.get_string().to_lower()] = true
-	for text: String in words.values() + Rules.section("social")["men"] + Rules.section("social")["women"] + Rules.section("social")["last_names"] + ["Länkkäripeli Kieli Suomi TNT paketti"]:
+	for text: String in words.values() + Rules.all_names("men") + Rules.all_names("women") + Rules.all_names("last") + ["Länkkäripeli Kieli Suomi TNT paketti"]:
 		for hit in split.search_all(text):
 			known.erase(hit.get_string().to_lower())
 	var old := {}
@@ -182,6 +183,7 @@ func _test_lang() -> void:
 	_check(not on or missing.is_empty(), "käännöksiä puuttuu %d" % missing.size())
 	_check(not on or wrong.is_empty(), "väärät muuttuvat osat %d" % wrong.size())
 
+	_names(words)
 	_check(Lang.t("Kauppa") == "Kauppa" and Lang.f("%d ruutua", 3) == "3 ruutua", "suomi on oletus")
 	var old: Array = Rules.all()["languages"]
 	Rules.all()["languages"] = ["fi", "en"]
@@ -202,6 +204,39 @@ func _test_lang() -> void:
 	Lang.use("en", false)
 	_check(Lang.t("Kauppa") == "Kauppa", "kytkin pois: peli on suomeksi, vaikka englanti olisi valittu")
 	Rules.all()["languages"] = old
+
+
+## Kohta 116: nimiä monesta maasta
+func _names(words: Dictionary) -> void:
+	var lands: Array = Rules.section("social")["names"]
+	var men := Rules.all_names("men")
+	var women := Rules.all_names("women")
+	var all: Array = men + women + Rules.all_names("last")
+	var count: int = lands.reduce(func(sum: int, land: Dictionary) -> int: return sum + (land["men"].size() + land["women"].size()) * land["last"].size(), 0)
+	_check(lands.size() == 10 and count == 776 and lands.reduce(func(sum: int, land: Dictionary) -> int: return sum + int(land["share"]), 0) == 100, "kymmenen maata, %d nimeä" % count)
+	_check(all.all(func(one: String) -> bool: return all.count(one) == 1), "jokainen nimi on vain yhdessä listassa")
+	var old := ["Jesse", "Wyatt", "Elmeri", "Silas", "Tuomas", "Amos", "Kalle", "Ezra", "Virgil", "Oskari"]
+	var old_women := ["Clara", "Josie", "Aino", "Hattie", "Elma", "Ruth", "Venla", "Mabel"]
+	_check(old.all(func(one: String) -> bool: return one in men) and old_women.all(func(one: String) -> bool: return one in women), "vanhat nimet ovat mukana")
+	var low := words.keys().map(func(text: String) -> String: return text.to_lower())
+	var same := all.filter(func(one: String) -> bool: return one.to_lower() in low)
+	_check(same.is_empty(), "nimiä ei käännetä: %s" % [same])
+	var odd := all.filter(func(one: String) -> bool: return Array(one.to_upper().split("")).any(func(letter: String) -> bool: return not Carving.FONT.has(Carving.BASE.get(letter, letter))))
+	_check(odd.is_empty(), "kuulutuksen kirjaimet löytyvät: %s" % [odd])
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 116
+	var hits := lands.map(func(_land: Dictionary) -> int: return 0)
+	var mixed := 0
+	for i in 10000:
+		var woman := i % 2 == 0
+		var called := Rules.roll_name(dice, woman)
+		var from := lands.filter(func(land: Dictionary) -> bool: return called[0] in land["women" if woman else "men"])
+		if from.size() != 1 or not called[1] in from[0]["last"] or Looks.known(" ".join(called))["woman"] != woman:
+			mixed += 1
+		else:
+			hits[lands.find(from[0])] += 1
+	_check(mixed == 0, "etu- ja sukunimi ovat samasta maasta ja sukupuoli täsmää")
+	_check(range(10).all(func(i: int) -> bool: return absf(hits[i] / 100.0 - float(lands[i]["share"])) < 2.0), "osuudet: %s" % [hits])
 
 
 func _check(ok: bool, what: String) -> void:
@@ -1628,6 +1663,7 @@ func _test_combat() -> void:
 	row = _grid({Vector3i(7, 10, 0): "B"})
 	_check(Combat.shotgun_share(row, s, Vector3i(9, 10, 0), Vector3i(9, 10, 0)) == 1.0, "oman laatikon yli ammutaan esteettä")
 	_check(Combat.shotgun_share(row, s, Vector3i(8, 10, 0), Vector3i(8, 10, 0)) == 0.25, "saman laatikon takana oleva on suojassa")
+	_own_cover()
 
 	# Ikkuna pitkässä seinässä
 	wall[Vector3i(8, 10, 0)] = "I"
@@ -1637,6 +1673,21 @@ func _test_combat() -> void:
 	_check(_chance(windowed, from, Vector3i(9, 10, 0)) == 40 and not windowed.is_free(Vector3i(8, 10, 0)), "ikkuna antaa half coverin eikä siitä kävellä")
 
 	_check(Combat.blast_cells(open, t).size() == 9, "räjähdys on 3x3 ruutua")
+
+
+## Kohta 117: haulikko ei vaurioita ampujan omaa suojaa. {suoja, laji, vihollinen, osuus vihollisesta}
+func _own_cover() -> void:
+	var s := Vector3i(6, 10, 0)
+	for one: Array in [[Vector3i(1, 0, 0), "W", Vector3i(3, 0, 0), 1.0], [Vector3i(1, 0, 0), "W", Vector3i(4, 0, 0), 1.0], [Vector3i(1, 0, 0), "W", Vector3i(4, 1, 0), 1.0],
+			[Vector3i(1, 0, 0), "B", Vector3i(3, 0, 0), 1.0], [Vector3i(1, 0, 0), "B", Vector3i(2, 0, 0), 0.25], [Vector3i(1, 1, 0), "B", Vector3i(2, 2, 0), 0.25],
+			[Vector3i(1, 1, 0), "B", Vector3i(2, 1, 0), 0.25], [Vector3i(1, 1, 0), "B", Vector3i(3, 2, 0), 1.0], [Vector3i(1, 1, 0), "B", Vector3i(3, 3, 0), 1.0]]:
+		var g := _grid({s + one[0]: one[1]})
+		var aim: Vector3i = s + one[2]
+		var share := Combat.shotgun_share(g, s, aim, aim)
+		_check(Combat.can_see(g, s, aim) and Combat.is_own_cover(s, s + one[0], aim) and Combat.shotgun_props(g, s, aim).is_empty() and share == one[3], "oma suoja %s %s, vihollinen %s: %.2f, esteet %s" % [one[1], one[0], one[2], share, Combat.shotgun_props(g, s, aim)])
+		_check(Combat.shotgun_props(g, s, s + one[0]).get(s + one[0]) == 1.0, "omaan suojaan tähdätty laukaus vaurioittaa sitä")
+	var both := _grid({s + Vector3i(1, 0, 0): "B", s + Vector3i(3, 0, 0): "B"})
+	_check(Combat.shotgun_props(both, s, s + Vector3i(4, 0, 0)) == {s + Vector3i(3, 0, 0): 1.0} and Combat.shotgun_share(both, s, s + Vector3i(4, 0, 0), s + Vector3i(4, 0, 0)) == 0.25, "vihollisen oma suoja vaurioituu ja suojaa kuten ennenkin")
 
 
 ## Maassa suoja on tasoa parempi, paitsi avoimessa läheltä.
@@ -4310,7 +4361,7 @@ func _die(b: Node, who: Unit) -> void:
 ## Kohta 80: etsintäkuulutukset ja palkkiot
 func _test_board() -> void:
 	Engine.time_scale = 6.0
-	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"]]:
+	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"], ["Amos Lehto", "Amos Lehdon"], ["Diego Cortés", "Diego Cortésin"], ["Finn McCoy", "Finn McCoyn"]]:
 		_check(Rules.genitive(pair[0]) == pair[1], "omanto %s" % Rules.genitive(pair[0]))
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
 	var story := Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["unit"].begins_with("boss_"))
@@ -4798,7 +4849,7 @@ func _test_elite() -> void:
 	# Hän tulee vastaan uudestaan. Kuollessa ase jää aina saaliiksi.
 	b = await _mission("kill", 3, {"named": true})   # karannut on aina seuraava
 	_check(b._named.display_name == foe["name"] and b._named.perks.size() == foe["perks"].size() + 1 and b._named.person["look"] == foe["person"]["look"] and b._named.person["flair"] == foe["person"]["flair"], "sama nimetty tulee vastaan saman näköisenä")
-	_check(foe["person"]["woman"] == (foe["name"].get_slice(" ", 0) in Rules.section("social")["women"]), "nimi sopii sukupuoleen: %s" % foe["name"])
+	_check(foe["person"]["woman"] == (foe["name"].get_slice(" ", 0) in Rules.all_names("women")), "nimi sopii sukupuoleen: %s" % foe["name"])
 	for e: Unit in b.enemies.duplicate():
 		b._attacker = b.player
 		e.last_breath_used = true
@@ -5994,6 +6045,14 @@ func _test_fixes() -> void:
 	_place(b, b.enemies[1], spot + Vector3i(2, 1, 0))
 	for foe: Unit in b.enemies:
 		foe.hp = 1
+	var own := Prop.new("B", spot + Vector3i(1, 0, 0))
+	b.grid.props[own.cell] = own
+	b.enemies[0].hp = 500
+	await b._fire_shotgun(b.player, "shotgun", spot + Vector3i(2, 0, 0), 1, [b.enemies[0]])
+	_check(own.hp == own.max_hp() and b.enemies[0].hp < 500, "haulikko ei vaurioita omaa suojaa: %s / %s, vihollinen %d" % [own.hp, own.max_hp(), b.enemies[0].hp])
+	b.grid.props.erase(own.cell)
+	b.enemies[0].hp = 1
+	b.player.ammo["shotgun"] = 2
 	await b._fire_shotgun(b.player, "shotgun", spot + Vector3i(2, 0, 0), 2, b.enemies.duplicate())
 	_check(b._kills == 2 and b.state == b.State.OVER, "haulikon molemmat tapot lasketaan: %d" % b._kills)
 

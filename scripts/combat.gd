@@ -250,7 +250,7 @@ static func shotgun_share(grid: Grid, from: Vector3i, c: Vector3i, aim: Vector3i
 		var share := shotgun_pass(cover, stats)
 		for p in _line_props(grid, origin, c):
 			var prop: Prop = grid.props[p]
-			if p != c and prop != cover and not is_own_cover(grid, from, p, aim) and _passes(origin, c, p, edge):
+			if p != c and prop != cover and not _leans_over(grid, from, p, aim, c) and _passes(origin, c, p, edge):
 				share *= shotgun_pass(prop, stats)
 		best = maxf(best, share)
 	return best
@@ -260,7 +260,7 @@ static func shotgun_props(grid: Grid, from: Vector3i, aim: Vector3i, stats := {}
 	var out := {}
 	var reach := shotgun_range(from, stats)
 	for p in _props_near(grid, from, reach, aim.z):
-		if in_cone(grid, from, aim, p, stats) and not is_own_cover(grid, from, p, aim):
+		if in_cone(grid, from, aim, p, stats) and not is_own_cover(from, p, aim):
 			var share := shotgun_share(grid, from, p, aim, stats)
 			if share > 0.0:
 				out[p] = share
@@ -294,11 +294,17 @@ static func _line_props(grid: Grid, from: Vector3i, to: Vector3i) -> Array[Vecto
 	return out
 
 
-## Ampuja nojaa viereisen puolikkaan suojansa yli, ellei tähtää siihen tai heti sen takana olevaan ruutuun.
-static func is_own_cover(grid: Grid, from: Vector3i, p: Vector3i, aim: Vector3i) -> bool:
-	if grid.props[p].level != Prop.Level.HALF or not (p - from) in ORTHOGONAL or p == aim:
+## Ampujan oma suoja: viereinen este kohteen suunnassa. Haulikko ei vaurioita sitä, ellei tähdätä siihen itseensä.
+static func is_own_cover(from: Vector3i, p: Vector3i, aim: Vector3i) -> bool:
+	return p != aim and is_adjacent(from, p) and plan(p - from).normalized().dot(plan(aim - from).normalized()) >= cos(deg_to_rad(Rules.section("combat")["cover_angle_deg"])) - 0.001
+
+
+## Ampuja nojaa puolikkaan oman suojansa yli. Heti sen takana oleva hahmo on silti suojassa.
+static func _leans_over(grid: Grid, from: Vector3i, p: Vector3i, aim: Vector3i, c: Vector3i) -> bool:
+	if grid.props[p].level != Prop.Level.HALF or not is_own_cover(from, p, aim):
 		return false
-	return not ((aim - p) in ORTHOGONAL and _passes(from, aim, p))
+	var back := (aim if grid.props.has(c) else c) - p
+	return not ((back in ORTHOGONAL or back == p - from) and _passes(from, p + back, p))
 
 
 static func blast_cells(grid: Grid, center: Vector3i, id := "tnt") -> Array[Vector3i]:

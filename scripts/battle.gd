@@ -3896,7 +3896,7 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 	for target: Unit in targets:
 		shares.append(Combat.shotgun_share_unit(grid, shooter.cell, target.cell, aim, target.defence_from(shooter), stats))
 		var cover := Combat.cover_for(grid, target.cell, shooter.cell)
-		if cover != null and not props.has(cover.cell):
+		if cover != null and not props.has(cover.cell) and not Combat.is_own_cover(shooter.cell, cover.cell, aim):
 			props[cover.cell] = Combat.shotgun_share(grid, shooter.cell, cover.cell, aim, stats)
 	_spend_shot(shooter, id, barrels, aim)
 	_effects.tracer(shooter.muzzle(), Unit.cell_to_world(aim) + Vector3(0, 0.8, 0))

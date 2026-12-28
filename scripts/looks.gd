@@ -121,7 +121,7 @@ static func dress(person: Dictionary, dice: RandomNumberGenerator, stage: int, t
 
 ## Nimen perusteella aina sama ihminen.
 static func known(full_name: String) -> Dictionary:
-	var woman: bool = full_name.get_slice(" ", 0) in Rules.section("social")["women"]
+	var woman: bool = full_name.get_slice(" ", 0) in Rules.all_names("women")
 	return {"woman": woman, "look": roll_seed(hash(full_name), woman)}
 
 

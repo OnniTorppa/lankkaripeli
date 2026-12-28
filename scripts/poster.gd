@@ -104,9 +104,9 @@ static func small(poster: Dictionary, wide: float) -> TextureRect:
 		top.write(who, 36, 28, 1, INK, true)
 	else:
 		var cut := maxi(who.rfind(" "), who.rfind("-")) + 1
-		top.write(who.left(cut).strip_edges(), 36, 32, 1, INK, true)
-		top.write(who.substr(cut), 36, 23, 1, INK, true)
-	top.write(Lang.f("%d $", poster["bounty"]), 36, 6, 2, Color("7a1810"), true)
+		top.write(who.left(cut).strip_edges(), 36, 31, 1, INK, true)
+		top.write(who.substr(cut), 36, 21, 1, INK, true)
+	top.write(Lang.f("%d $", poster["bounty"]), 36, 5, 2, Color("7a1810"), true)
 	top.nail(36, 99, 2.4)
 	if poster["dead"]:
 		top.stamp(Vector2(36, 56), 1, Color("ecd8a8"))

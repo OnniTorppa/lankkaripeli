@@ -786,9 +786,7 @@ static func _remember_deed(objective: String) -> int:
 
 static func _stranger() -> String:
 	var dice := _dice()
-	var names := Rules.section("social")
-	var firsts: Array = names["women" if dice.randf() < 0.5 else "men"]
-	return "%s %s" % [firsts[dice.randi_range(0, firsts.size() - 1)], names["last_names"][dice.randi_range(0, names["last_names"].size() - 1)]]
+	return " ".join(Rules.roll_name(dice, dice.randf() < 0.5))
 
 
 # --- Tehtävät ---

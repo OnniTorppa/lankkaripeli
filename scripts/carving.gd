@@ -21,6 +21,8 @@ const FONT := {"A": "01110100011000111111100011000110001", "B": "111101000110001
 	"7": "11111000010001000100010000100001000", "8": "01110100011000101110100011000101110", "9": "01110100011000101111000010000101110",
 	"$": "00100011111010001110001011111000100", ",": "00000000000000000000001000010001000", ".": "00000000000000000000000000000000100",
 	"-": "00000000000000011111000000000000000", "'": "00100001000000000000000000000000000"}
+const BASE := {"Ä": "A", "Å": "A", "Á": "A", "À": "A", "Ö": "O", "Ó": "O", "Ü": "U", "Ú": "U", "É": "E", "È": "E", "Í": "I", "Ñ": "N", "Ń": "N", "Ł": "L"}
+const MARKS := {"Ä": [1, 3], "Ö": [1, 3], "Ü": [1, 3], "Å": [2], "Á": [2, 3], "É": [2, 3], "Í": [2, 3], "Ó": [2, 3], "Ú": [2, 3], "Ń": [2, 3], "À": [1, 2], "È": [1, 2], "Ñ": [1, 2, 3]}
 const NARROW := [" ", ",", ".", "'"]
 
 static var _plain: StandardMaterial3D
@@ -107,13 +109,16 @@ static func dots(text: String, scale := 1) -> Array[Vector2i]:
 				out.append(Vector2i(px * scale + a, py * scale + b))
 	for letter in text.to_upper():
 		var narrow := letter in NARROW
-		var bits: String = FONT.get({"Ä": "A", "Å": "A", "Ö": "O", "É": "E", "Ü": "U"}.get(letter, letter), "")
+		var bits: String = FONT.get(BASE.get(letter, letter), "")
 		var start := out.size()
 		for k in bits.length():
 			if bits[k] == "1":
 				spot.call(k % 5 - int(narrow), 6 - k / 5)
-		for px: int in {"Ä": [1, 3], "Ö": [1, 3], "Ü": [1, 3], "Å": [2]}.get(letter, []):
+		for px: int in MARKS.get(letter, []):
 			spot.call(px, 8)
+		if letter == "Ł":
+			spot.call(1, 3)
+			spot.call(2, 4)
 		for i in range(start, out.size()):
 			out[i].x += x
 		x += (3 if narrow else 6) * scale

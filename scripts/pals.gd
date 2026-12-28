@@ -10,11 +10,11 @@ const Foes := preload("res://scripts/foes.gd")
 static func roll(rng: RandomNumberGenerator) -> Dictionary:
 	var rules := Rules.section("social")
 	var woman := rng.randf() < 0.4
-	var firsts: Array = rules["women" if woman else "men"]
 	var limits: Array = rules["pal_perks"]
 	var perks := Foes.roll(rng, "revolver", false, rng.randi_range(int(limits[0]), int(limits[1])))
 	perks = Foes.roll(rng, "revolver", true, rng.randi_range(int(limits[0]), int(limits[1])), perks)
-	var pal := {"person": {"first": firsts[rng.randi_range(0, firsts.size() - 1)], "last": rules["last_names"][rng.randi_range(0, rules["last_names"].size() - 1)], "woman": woman},
+	var called := Rules.roll_name(rng, woman)
+	var pal := {"person": {"first": called[0], "last": called[1], "woman": woman},
 			"perks": perks, "injuries": [], "hp": 0, "gun": "", "trained": false, "seed": rng.randi_range(1, 99999)}
 	pal["hp"] = max_hp(pal)
 	return pal

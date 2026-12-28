@@ -228,11 +228,9 @@ static func new_boss(setting: String) -> Dictionary:
 
 
 static func _name(rng: RandomNumberGenerator, woman: bool) -> String:
-	var names := Rules.section("social")
-	var firsts: Array = names["women" if woman else "men"]
 	var out := ""
 	for i in 30:   # muistetuilla bosseilla on eri nimet
-		out = "%s %s" % [firsts[rng.randi_range(0, firsts.size() - 1)], names["last_names"][rng.randi_range(0, names["last_names"].size() - 1)]]
+		out = " ".join(Rules.roll_name(rng, woman))
 		if Campaign.known_boss(out).is_empty():
 			break
 	return out

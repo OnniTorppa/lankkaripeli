@@ -166,9 +166,26 @@ static func elite_count(count: int) -> int:
 	return maxi(1, ceili(count * float(section("elite")["enemies"])))
 
 
+## Etu- ja sukunimi samasta maasta. Maan osuus on "share".
+static func roll_name(rng: RandomNumberGenerator, woman: bool) -> Array[String]:
+	var lands: Array = section("social")["names"]
+	var left := rng.randi_range(1, lands.reduce(func(sum: int, land: Dictionary) -> int: return sum + int(land["share"]), 0))
+	for land: Dictionary in lands:
+		left -= int(land["share"])
+		if left <= 0:
+			var firsts: Array = land["women" if woman else "men"]
+			return [firsts[rng.randi_range(0, firsts.size() - 1)], land["last"][rng.randi_range(0, land["last"].size() - 1)]]
+	return ["", ""]
+
+
+## Kaikki nimet: "men", "women" tai "last".
+static func all_names(kind: String) -> Array:
+	return section("social")["names"].reduce(func(out: Array, land: Dictionary) -> Array: return out + land[kind], [])
+
+
 ## Nimen omanto: Virtanen -> Virtasen, Korpi -> Korven, Bob -> Bobin.
 static func genitive(name: String) -> String:
-	for pair: Array in [["nen", "sen"], ["mäki", "mäen"], ["joki", "joen"], ["korpi", "korven"], ["järvi", "järven"], ["niemi", "niemen"], ["lahti", "lahden"], ["saari", "saaren"], ["koski", "kosken"], ["salmi", "salmen"], ["lampi", "lammen"], ["kivi", "kiven"], ["vuori", "vuoren"], ["nurmi", "nurmen"], ["hirvi", "hirven"], ["kallas", "kallaksen"]]:
+	for pair: Array in [["nen", "sen"], ["mäki", "mäen"], ["joki", "joen"], ["korpi", "korven"], ["järvi", "järven"], ["niemi", "niemen"], ["lahti", "lahden"], ["saari", "saaren"], ["koski", "kosken"], ["salmi", "salmen"], ["lampi", "lammen"], ["kivi", "kiven"], ["vuori", "vuoren"], ["nurmi", "nurmen"], ["hirvi", "hirven"], ["lehto", "lehdon"], ["kallas", "kallaksen"]]:
 		if name.to_lower().ends_with(pair[0]):
 			var first := name[-pair[0].length()]
 			return name.left(-pair[0].length()) + (pair[1].capitalize() if first != first.to_lower() else pair[1])
