@@ -756,6 +756,14 @@ func _start_player_turn() -> void:
 		_hud.add_log(Lang.f("Tunneli tulee, kestää %d vuoroa", _tunnel_at(turn_number)))
 	_sounds.play("turn", player.position)
 	_show_player_turn()
+	if player.fallen:
+		player.fallen = false
+		player.actions = 0
+		_update_status()
+		await _pause(1.0)
+		if is_inside_tree() and state != State.OVER:
+			_run_enemy_turn()
+		return
 	_enter_player_state()
 	player_turn_started.emit()
 
@@ -1230,6 +1238,9 @@ func _say(unit: Unit, text: String, words := "", color := Color.WHITE) -> void:
 func _run_friend(friend: Unit) -> void:
 	if friend.captive or friend.data.get("thing", false):
 		return
+	if _sits_out(friend):
+		await _beat(friend, 0.5)
+		return
 	if _boxed_in():
 		await _follow(friend)
 	elif not friend.weapons.is_empty() and not _is_quiet() and _pick_target(friend) != null:
@@ -1338,8 +1349,11 @@ func _best_gun_first(unit: Unit, target: Unit) -> void:
 
 ## Tekoälyn vuoro. Sama koodi ohjaa vihollisia ja tovereita.
 func _run_unit(unit: Unit) -> void:
+	if _sits_out(unit):
+		await _beat(unit, 0.5)
+		return
 	var healed := unit.start_turn()
-	unit.revealed = false
+	unit.revealed = turn_number < unit.shown_until
 	unit.watch = {}
 	if healed > 0 and _seen(unit):
 		_effects.text(unit.position, Lang.f("+%d HP", healed), Color("8fe070"))
@@ -4510,6 +4524,27 @@ func _fall(unit: Unit) -> void:
 	grid.units[c] = unit
 	unit.fall_to(c)
 	_fall_damage(unit, levels, "putosi")
+	if unit.hp > 0 and levels >= int(Rules.section("combat")["fall_lost_turn"]):
+		if not unit.data.get("thing", false):
+			unit.fallen = true
+			_hud.add_log(Lang.f("%s menettää seuraavan vuoronsa", unit.display_name))
+		if unit.side == 1:
+			unit.shown_until = turn_number + 1
+			unit.revealed = true
+
+
+## Korkealta pudonnut hahmo ei tee vuorollaan mitään.
+func _sits_out(unit: Unit) -> bool:
+	if not unit.fallen:
+		return false
+	unit.fallen = false
+	unit.start_turn()
+	unit.actions = 0
+	unit.watch = {}
+	unit.revealed = turn_number < unit.shown_until
+	if unit.aiming != null:
+		_stop_aiming(unit)
+	return true
 
 
 ## Vaurio kerrotaan pudottujen kerrosten määrällä.

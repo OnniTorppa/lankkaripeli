@@ -28,6 +28,7 @@
     "height_penalty": -1,
     "height_range": 1,
     "fall_damage": [20, 40],
+    "fall_lost_turn": 2,
     "debris_damage": [15, 30],
     "miss_hits_cover_chance": 0.5,
     "cover_angle_deg": 60

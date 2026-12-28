@@ -3747,7 +3747,53 @@ func _test_edges() -> void:
 	var hp: int = a.hp
 	b._push(a, roof[0] - Vector3i(1, 0, 0), 2)
 	_check(a.cell.z == 0 and a.cell != other.cell and a.hp < hp, "toisen päälle putoava päätyy viereiseen ruutuun")
+	_check(not a.fallen, "yhden kerroksen putoaminen ei vie vuoroa")
 	await whole.call("putoaminen toisen päälle")
+
+	# Kahden kerroksen putoaminen vie seuraavan vuoron ja näyttää vihollisen sumun läpi.
+	await fresh.call({})
+	b = current_scene
+	p = b.player
+	a = b.enemies[0]
+	b._wake_all()
+	_place(b, a, near + Vector3i(4, 0, 2))
+	b._fall(a)
+	_check(a.cell.z == 0 and a.hp > 0 and a.fallen and a.revealed, "kaksi kerrosta pudonnut menettää vuoron ja näkyy")
+	EnemyAI.view = 1
+	EnemyAI.lit_view = 1
+	_check(b._seen(a) and not b._in_sight(a.cell), "pudonnut näkyy sumun läpi")
+	b._set_sight()
+	_place(b, a, near + Vector3i(4, 0, 2))
+	b._fall(a)
+	var landed: Vector3i = a.cell
+	var bullets: Dictionary = a.ammo.duplicate()
+	b.end_turn()
+	await b.player_turn_started
+	_check(a.cell == landed and a.ammo == bullets and a.actions == 0 and not a.fallen, "pudonnut vihollinen ei tee vuorollaan mitään, ja vuoroja menee vain yksi")
+	_check(a.revealed, "pudonnut näkyy vielä pelaajan seuraavalla vuorolla")
+	b.end_turn()
+	await b.player_turn_started
+	_check((a.cell != landed or a.ammo != bullets or a.actions > 0 or not a.watch.is_empty()) and a.shown_until < b.turn_number, "sitä seuraavalla vuorolla hän toimii taas")
+	var pal: Unit = b._add_friend("deputy", b.grid.nearest_free(p.cell))
+	_place(b, pal, near + Vector3i(4, 0, 2))
+	b._fall(pal)
+	landed = pal.cell
+	await b._run_friend(pal)
+	_check(pal.cell == landed and pal.actions == 0 and not pal.fallen, "toverikin menettää vuoronsa")
+	b._fall_damage(p, 2, "hyppäsi")
+	_check(not p.fallen, "oma hyppy ei vie vuoroa")
+	_place(b, p, here + Vector3i(0, 0, 2))
+	b._fall(p)
+	p.hp = 1000
+	var turn: int = b.turn_number
+	_check(p.fallen and p.actions > 0, "pelaajan meneillään oleva vuoro jatkuu")
+	b.end_turn()
+	await b.player_turn_started
+	_check(b.turn_number == turn + 2 and p.actions > 0 and not p.fallen, "pelaajan vuoro jää kerran väliin (%d -> %d)" % [turn, b.turn_number])
+	await fresh.call({})
+	b = current_scene
+	p = b.player
+	a = b.enemies[0]
 	# Tikkaiden alapää
 	if not b.grid.ladders.is_empty():
 		var foot: Vector3i = b.grid.ladders.keys()[0]
@@ -5100,7 +5146,9 @@ func _test_report() -> void:
 		await process_frame
 	var newest := func() -> Dictionary:
 		var list := Array(DirAccess.get_directories_at(place))
-		list.sort_custom(func(a: String, b: String) -> bool: return FileAccess.get_modified_time(place.path_join(a).path_join("tila.txt")) < FileAccess.get_modified_time(place.path_join(b).path_join("tila.txt")) or a.length() < b.length())
+		list.sort_custom(func(a: String, b: String) -> bool:   # saman sekunnin raporteilla on pidempi nimi
+				var first := a.left(19)
+				return first < b.left(19) if first != b.left(19) else a.length() < b.length())
 		return {"määrä": list.size(), "nimi": list[-1], "tila": str_to_var(FileAccess.get_file_as_string(place.path_join(list[-1]).path_join("tila.txt")))}
 
 	# Valikko

@@ -83,6 +83,8 @@ var moved := false             # liikkunut tällä vuorolla
 var aim_used := false          # tarkka tähtäys käytetty tällä vuorolla
 var fired: Dictionary = {}     # laukaukset aseittain tällä vuorolla
 var stunned := 0               # montako toimintoa seuraava vuoro menettää
+var fallen := false            # putosi korkealta: seuraava vuoro jää väliin
+var shown_until := 0           # pudonneen paikka näkyy sumun läpi tämän vuoron loppuun
 var side := 1                  # 0 = pelaaja ja toverit, 1 = viholliset
 var revealed := false          # ampui sumusta, joten paikka näkyy vuoron ajan
 var aiming: Node3D             # norsupyssy tähtää vuoron ennen laukausta

@@ -1244,6 +1244,31 @@ Käyttäjän päätös 27.12.2026.
 - Oletuksia aikatauluun: valinta piilotetaan yhdellä kytkimellä (`rules.json`, esim. `languages`). Puuttuvien käännösten testi kaataa testisarjan vain, kun kytkin on päällä, muuten se vain listaa puuttuvat. Koodin uudet tekstit kirjoitetaan silti käännettävään muotoon. Englanninkielinen paketti jää GitHubiin omalla tunnuksellaan.
 - Järjestys: seuraava versio version 21 jälkeen.
 
+### 114. Putoaminen vie vuoron
+- Vähintään 2 kerrosta pudonnut hahmo menettää seuraavan vuoronsa. Koskee kaikkia: pelaajaa, tovereita, vihollisia ja pomoja (käyttäjä hyväksyi 28.12.2026).
+- Pudonnut vihollinen näkyy sumun läpi pelaajan seuraavan vuoron loppuun.
+- Oletuksia:
+  - Vuoro menetetään vain kerran putoamista kohti, eikä uusi putoaminen saman menetyksen aikana pidennä sitä.
+  - Vapaaehtoinen hyppy ei vie vuoroa, vaikka se satuttaisi. Junasta putoaminen noudattaa junan omaa sääntöä.
+  - Käytetään pelin nykyistä tainnutusta, jos se sopii. Muuten sama vaikutus omana tilanaan.
+  - Ei uutta selittävää tekstiä, vain lokirivi kuten muissakin tapahtumissa.
+- Syy: Texin pudottaminen on oikea keino, mutta 7 putoamisesta vain 1 johti voittoon.
+- Kohdan 34 varasuunnitelmaa (tasanteet 2 kerrokseen) ei käytetä: etäisyys laskisi vain 18 -> 17, mutta putoamisen vaurio 60-120 -> 40-80.
+
+### 115. Nopeat jalat ja Heittokäsi
+Kaksi uutta alkupään perkkiä selviytymispuuhun (käyttäjän pyyntö 28.12.2026). Nopeissa jaloissa on 2 tasoa (käyttäjä laski kolmesta 28.12.2026) ja Heittokädessä 3, 1 perkkipiste / taso.
+
+| Perkki | Vaikutus / taso | Ylimmällä tasolla | Vaatii | Paikka puussa (`at`) |
+|---|---|---|---|---|
+| **Nopeat jalat** | +1 ruutu liikettä toimintoa kohti | 3 -> 5 ruutua | Sitkeä | [2, 1], Suojassa-perkin ja Karaistuneen välissä |
+| **Heittokäsi** | +1 ruutu kaikkien heitettävien kantamaan | TNT 5 -> 8, puukko 4 -> 7 | Sitkeä | [4, 1], Karaistuneen ja Siteiden valmistuksen välissä |
+
+- Paikat ovat ideointisession valitsemia: molemmat aukeavat heti ensimmäisen perkin jälkeen, ja ruudut ovat vapaina. Kummastakaan ei jatku haaraa.
+- Heittokäsi koskee kaikkea heitettävää: TNT, savupommi, polttopullo, naulapommi, ansalanka ja puukko. Puukon oma Heittopuukko-parannus lasketaan päälle. Heittokoukku ei muutu, koska sillä kiivetään (oletus).
+- Nopeat jalat lasketaan yhteen saappaiden (+0,5), Suojasta suojaan- ja Rynnäkkö-perkkien sekä jalkavamman (-1) kanssa (oletus).
+- Viholliset voivat saada molemmat: Nopeat jalat kuka tahansa, Heittokäsi vain se, jolla on heitettävää (oletus).
+- Seurattavaa testeissä: onko 5 ruudun liike liian vahva. Varasuunnitelma on +0,5 / taso (enintään 4 ruutua).
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)
@@ -1263,6 +1288,23 @@ Ehdotus: nappi vaatii kaksi klikkausta. Ensimmäinen muuttaa tekstiksi "Varmista
 
 - Helpon ja Normaalin ero koko pelissä mahtuu sattumaan (3 voittoa, 95 % väli noin -3...+9). Ero alkaa kolmesta pääkallosta.
 - Botti ei päässyt Normaalilla yhteenkään pomotaisteluun, joten pomojen vaikeudesta Normaalilla ei ole tietoa.
+
+### Taustatietoa: 400 pomotaistelua Normaalilla versiolla 28-24 (28.12.2026)
+Reilu botti, ei huijauksia, 80 taistelua pomoa kohti. Hahmot ovat Helpon peleistä, koska Normaalilla kukaan ei päässyt pomolle. Lähde: `testaaja/pomot400/`.
+
+| Pomo | Voitto | Kuolema | Pako | Voitto-% |
+|---|---|---|---|---|
+| Kalkkaro | 60 | 4 | 16 | 75 |
+| Rautaleuka | 54 | 15 | 11 | 68 |
+| Hopeahammas | 51 | 20 | 9 | 64 |
+| Musta Jack | 34 | 28 | 18 | 43 |
+| Yksisilmä-Tex | 3 | 52 | 25 | 4 |
+
+- Tex, yksi muutos kerrallaan samoilla 80 parilla: erikoisnäkö pois 20 voittoa, kivääri kaikille 15, rohkeampi eteneminen 5.
+- Lisätesti, botti kaataa puita TNT:llä (2 x 80 taistelua): 1 voitto kummallakin tavalla. Keino toimii mekaanisesti, mutta yli puolet kuolemista tapahtui ennen ensimmäistä heittoa. Tex putosi 7 kertaa (63-120 vauriota 200:sta), ja vain yksi putoaminen johti voittoon.
+- Sama testi Helpolla: 219/400 voittoa, Tex 5/80. Tex on siis poikkeus kaikilla tasoilla.
+- Botti ei käyttänyt savupommeja eikä katkaissut siltoja. Ihminen voi pärjätä paremmin.
+- Hahmoja on vähän: ensimmäisessä vaiheessa 8, viimeisessä 5 tilannetta 3 pelistä. Vaiheita ei voi verrata suoraan.
 
 ### Taustatietoa: botin voittoprosentit ennen kohtaa 39
 Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonompi, käyttää vain tier 0 -revolveria ja -haulikkoa, ja pelejä on vähän (3-18 kohtaa kohti). Luvut ovat suuntaa antavia.
