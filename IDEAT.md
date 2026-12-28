@@ -1250,6 +1250,20 @@ Käyttäjän päätös 27.12.2026.
 Lääkäri, saluunan huone, farmin huoneet ja toverin palkkaus tapahtuvat yhdellä klikkauksella ilman kärryä.
 Ehdotus: nappi vaatii kaksi klikkausta. Ensimmäinen muuttaa tekstiksi "Varmista 150 $", toinen ostaa. Nappi palautuu, kun hiiri siirtyy pois tai 3 sekuntia kuluu. Toinen klikkaus hyväksytään aikaisintaan 0,4 sekunnin päästä, jotta tuplaklikkaus ei osta. Saluunan huone jätetään ilman varmistusta, koska virhe maksaa vain 40 $.
 
+### Taustatietoa: 300 reilua bottipeliä versiolla 21 (28.12.2026)
+100 peliä joka vaikeustasolla, ironman, ei huijauksia. Kukaan ei läpäissyt peliä. Lähde: `testaaja/tulokset300/`. Alla olevissa taisteluluvuissa ei ole mukana tiejengin väijytyksiä, joista botti pakeni aina.
+
+| | Helppo | Normaali | Vaikea |
+|---|---|---|---|
+| Voitettuja tehtäviä, mediaani / paras | 37,5 / 85 | 31,5 / 68 | 3 / 33 |
+| Tarinan voittoja 50:stä, mediaani / paras | 25 / 49 | 22,5 / 43 | 3 / 23 |
+| Vähintään yksi pomo voitettu | 5 | 0 | 0 |
+| Voitto-%, 1 / 2 / 3 / 4 / 5 pääkalloa | 98 / 96 / 86 / 80 / 57 | 97 / 93 / 69 / 80 (15 taistelua) / 0 (1 taistelu) | 81 / 48 / - / - / - |
+| Kuolema-%, 1 / 2 / 3 pääkalloa | 1,3 / 2,5 / 7,7 | 1,2 / 3,6 / 21,5 | 11,3 / 33,9 / - |
+
+- Helpon ja Normaalin ero koko pelissä mahtuu sattumaan (3 voittoa, 95 % väli noin -3...+9). Ero alkaa kolmesta pääkallosta.
+- Botti ei päässyt Normaalilla yhteenkään pomotaisteluun, joten pomojen vaikeudesta Normaalilla ei ole tietoa.
+
 ### Taustatietoa: botin voittoprosentit ennen kohtaa 39
 Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonompi, käyttää vain tier 0 -revolveria ja -haulikkoa, ja pelejä on vähän (3-18 kohtaa kohti). Luvut ovat suuntaa antavia.
 

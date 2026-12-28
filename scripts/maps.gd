@@ -387,7 +387,7 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
 	for i in 60:
 		var c := edge[rng.randi_range(0, edge.size() - 1)]
-		if not grid.is_free(c) or not cost.has(c) or not (group == "ambush" or enemies.all(func(e: Array) -> bool:
+		if not grid.is_free(c) or grid.ladders.has(c) or not cost.has(c) or not (group == "ambush" or enemies.all(func(e: Array) -> bool:
 				var away := Combat.distance(c, e[1])
 				return away >= START_DISTANCE and (away > far or not Combat.can_see(grid, e[1], c)))):
 			continue
@@ -420,7 +420,7 @@ static func _add_foes(map: Dictionary, count: int, difficulty: int) -> void:
 	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
 	var taken: Array = [map.get("target"), map.get("ambush")] + map.get("supplies", [])
 	var fits := func(c: Vector3i) -> bool:
-		if c.z != 0 or not cost.has(c) or not grid.is_free(c) or c in taken or c.x < 1 or c.y < 1 or c.x > grid.size.x - 2 or c.y > grid.size.y - 2:
+		if c.z != 0 or not cost.has(c) or not grid.is_free(c) or grid.ladders.has(c) or c in taken or c.x < 1 or c.y < 1 or c.x > grid.size.x - 2 or c.y > grid.size.y - 2:
 			return false
 		var away := Combat.distance(c, start)
 		return ambush or (away >= START_DISTANCE and (away > far or not Combat.can_see(grid, c, start)))

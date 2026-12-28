@@ -439,16 +439,25 @@ func _test_maps(first_seed: int) -> void:
 		slowest = maxi(slowest, Time.get_ticks_msec() - t)
 		var yard := Grid.new()
 		var foes := func(map: Dictionary, into: Grid) -> Array: return Maps.fill(map, into).filter(func(who: Array) -> bool: return who[0] != "P").map(func(who: Array) -> Vector3i: return who[1])
-		var few: Array = foes.call(plain, Grid.new())
+		var bare := Grid.new()
+		var few: Array = foes.call(plain, bare)
 		var many: Array = foes.call(more, yard)
 		var hoped: int = skulls if not with["elite"] else Rules.elite_count(int(more["drawn"]) + skulls) - Rules.elite_count(int(more["drawn"]))
 		missing += hoped - (many.size() - few.size())
 		var ways := yard.routes_to(more["start"])
-		if more["start"] != plain["start"] or many.size() > few.size() + hoped or many.size() < few.size() or not few.all(func(c: Vector3i) -> bool: return c in many) or not _groups_ok(many) \
+		if more["start"] != plain["start"] or many.size() > few.size() + hoped or many.size() < few.size() or not few.all(func(c: Vector3i) -> bool: return c in many) or not _groups_ok(many) or yard.ladders != bare.ladders \
 				or not many.all(func(c: Vector3i) -> bool: return ways.has(c) and Combat.distance(c, more["start"]) >= Maps.START_DISTANCE):
 			bad += 1
 			print("%s %d: Vaikean lisäys ei kelpaa, %d -> %d" % [kind, first_seed + 300 + i, few.size(), many.size()])
 	print("Vaikean lisävihollisista jäi pois %d" % missing)
+	# Vika 41: tällä siemenellä lisävihollinen tuli tikkaiden alapäähän, ja tikkaat katosivat.
+	var shaft := {"difficulty": 3, "objective": "message", "gang": "tex"}
+	var shaft_grids: Array = [Grid.new(), Grid.new()]
+	for i in 2:
+		Maps.fill(Maps.create("ranch", 9137, shaft.merged({"extra": i * 3})), shaft_grids[i])
+	if shaft_grids[0].ladders != shaft_grids[1].ladders:
+		bad += 1
+		print("ranch 9137: tikkaat katosivat lisävihollisen alta")
 	# Vika 27: jokaiselle katolle, jonka vieressä on tikkaat, pääsee maasta (yksittäistä lattianpalaa ei lasketa)
 	for at: Array in [[52613, "nemesis", [1]], [first_seed + 200, "kill", [3, 5]], [first_seed + 201, "loot", [3, 5]]]:
 		for skulls: int in at[2]:
@@ -5300,10 +5309,10 @@ func _test_prologue() -> void:
 		b.weapon = "revolver"
 		var foe: Unit = b.enemies[0]
 		if b.player.actions <= 0 or not b._aim_info(foe.cell)["ok"]:
-			b.weapon = ""
-			if b.player.actions > 0 and not b._in_sight(foe.cell):
+			if b.player.actions > 0:   # tyhjä ase ladataan, vaikka rosvo näkyisi
 				await b._on_command("reload")
 				await _until(func() -> bool: return b.state == b.State.PLAYER)
+			b.weapon = ""
 			b.end_turn()
 		else:
 			await b.try_attack(foe.cell)
