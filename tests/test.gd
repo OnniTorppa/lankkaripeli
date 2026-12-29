@@ -879,16 +879,14 @@ func _test_notebook(town: Node) -> void:
 		town._panel.turn_to(id)
 		await _wait(0.2)
 		await _shot("36_kirja_" + id)
-	var before: int = Facts.all().size()
-	Campaign.meet("tunneli")
-	Campaign.meet("tunneli")
-	_check(Facts.all().size() == before + 1 and Campaign.state["known"] == ["tunneli"], "kohdattu asia ilmestyy tietosivulle kerran")
+	_check(Facts.all().size() == 23 and Facts.all()[0][0] == "alku" and Notebook.topic == "alku", "oppaassa on heti kaikki aiheet, pomot puuttuvat")
 	for topic: String in ["yo", "saa_rain", "eliitti", "juna", "vammat", "toverit", "tnt", "smoke", "fire", "vartijat", "farmi", "boss_kalkkaro"]:
 		Campaign.meet(topic)
 	town._panel.turn_to("info")
 	await _wait(0.2)
 	await _shot("36_kirja_tiedot_kaikki")
-	_check(Facts.all().any(func(f: Array) -> bool: return f[0] == "Kalkkaro"), "pomon vihje näkyy taistelun jälkeen")
+	await _check_guide(town._panel)
+	_check(Facts.all().any(func(f: Array) -> bool: return f[0] == "boss_kalkkaro"), "pomon vihje näkyy taistelun jälkeen")
 	tab.call()
 	await _until(func() -> bool: return town._panel == null)
 	_check(town._panel == null, "Tab sulkee muistikirjan")
@@ -7482,3 +7480,32 @@ func _test_easy() -> void:
 		var text: String = Rules.section("settings")[setting]["text"]
 		_check(Lang.t(text) != text and not "perk" in text, "kuvaus käännetty: %s" % Lang.t(text))
 	Lang.use("fi", false)
+
+
+## Kohta 136: jokainen aihe mahtuu sivuille molemmilla kielillä, eikä luku tai käännös puutu.
+func _check_guide(book: Notebook) -> void:
+	for language: String in ["fi", "en"]:
+		Lang.use(language, false)
+		var tight: Array = []
+		var odd: Array = []
+		var sheets := 0
+		for fact: Array in Facts.all():
+			book.show_topic(fact[0])
+			for line: String in fact[2]:
+				if "%d" in line or "%s" in line or "{" in line or line.length() < 4:
+					odd.append(line)
+			var all: Array = book._sheets(fact[2])
+			sheets += all.size()
+			for i in all.size():
+				await _wait(0.05)
+				for scroll: ScrollContainer in book._content.get_children().filter(func(n: Node) -> bool: return n is ScrollContainer):
+					if scroll.get_child(0).size.y > scroll.size.y + 0.5 or scroll.get_child(0).size.x > scroll.size.x + 0.5:
+						tight.append([fact[0], i, scroll.get_child(0).size, scroll.size])
+				if i == 0 and fact[0] in ["alku", "aseet", "tehtavat", "maine", "nappaimet"]:
+					await _shot("136_%s_%s" % [language, fact[0]])
+				if i < all.size() - 1:
+					book._turn_leaf(1)
+		_check(tight.is_empty(), "%s: opas mahtuu %d sivulle: %s" % [language, sheets, tight])
+		_check(odd.is_empty(), "%s: oppaan tekstit ovat ehjiä: %s" % [language, odd])
+	Lang.use("fi", false)
+	book.show_topic("alku")

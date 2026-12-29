@@ -25,10 +25,14 @@ const WIDE := 1330.0
 const INK := Color("2a1a10")
 const FAINT := Color("6a5440")
 const RED := Color("8a2414")
+const LETTERS := 19   # oppaan teksti
+const LINE := 560.0
+const GAP := 9
 
 static var page := "person"
 static var _before := "person"   # Lopeta-sivulta kirja aukeaa seuraavaksi tälle sivulle
 static var tree := "survival"
+static var topic := "alku"         # oppaan avoin aihe
 static var shown := {"survival": "sitkea", "craft": "paja", "social": "maine", "kill": "taito"}
 static var _base: Array = []
 
@@ -39,6 +43,7 @@ var _content: Control
 var _marks: Control
 var _full: Button
 var _place: String
+var _leaf := 0        # avoimen aiheen sivu
 
 
 func _init(read_only := false, open_at := "", place := Lang.t("Pölylaakso")) -> void:
@@ -343,20 +348,60 @@ func _craft() -> void:
 		columns[int(i >= ceili(recipes.size() / 2.0))].add_child(Ui.row([Pictures.of(id), words, make], 10))
 
 
+## Opas: aiheet vasemmalla, valitun aiheen teksti oikealla. Pitkä aihe jatkuu seuraavalle sivulle.
 func _info() -> void:
 	var facts := Facts.all()
-	var columns := [_column(0, Lang.t("Tiedot")), _column(1)]
-	if facts.is_empty():
-		columns[0].add_child(Ui.label(Lang.t("Sivu on vielä tyhjä."), 19))
-	var letters := 200   # otsikko on vasemmalla sivulla
+	var left := _column(0, Lang.t("Tiedot"))
+	var list := GridContainer.new()
+	list.columns = 2
+	list.add_theme_constant_override("h_separation", 10)
+	list.add_theme_constant_override("v_separation", 6)
+	left.add_child(list)
+	var chosen: Array = facts[0]
 	for fact: Array in facts:
-		letters += fact[1].length() + 110
-	var used := 200
+		if fact[0] == topic:
+			chosen = fact
 	for fact: Array in facts:
-		var box: VBoxContainer = columns[int(used >= letters / 2.0)]
-		used += fact[1].length() + 110
-		box.add_child(Ui.label(fact[0], 20, Ui.GOLD))
-		box.add_child(Ui.label(fact[1], 17, Ui.PAPER, 560))
+		var pick := Ui.button(fact[1], show_topic.bind(fact[0]), fact != chosen, 17)
+		pick.custom_minimum_size = Vector2(255, 38)
+		list.add_child(pick)
+	var sheets := _sheets(chosen[2])
+	_leaf = clampi(_leaf, 0, sheets.size() - 1)
+	var right := _column(1, chosen[1])
+	right.add_theme_constant_override("separation", GAP)
+	for line: String in sheets[_leaf]:
+		right.add_child(Ui.label(line.trim_prefix("# "), LETTERS, Ui.GOLD if line.begins_with("# ") else Ui.PAPER, LINE))
+	if sheets.size() > 1:
+		right.add_child(Ui.row([Ui.button(Lang.t("Edellinen sivu"), _turn_leaf.bind(-1), _leaf > 0, 17), Ui.label("%d / %d" % [_leaf + 1, sheets.size()], 18),
+				Ui.button(Lang.t("Seuraava sivu"), _turn_leaf.bind(1), _leaf < sheets.size() - 1, 17)], 14))
+
+
+## Kappaleet sivuiksi sen mukaan, mitä sivulle mahtuu.
+func _sheets(lines: Array) -> Array:
+	var room := _area(1).size.y - 44.0 - 46.0 - 56.0   # reunat, otsikko ja sivunapit
+	var font := get_theme_default_font()
+	var out: Array = [[]]
+	var used := 0.0
+	for line: String in lines:
+		var tall := font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, LINE, LETTERS).y + GAP
+		if used + tall > room and not out[-1].is_empty():
+			out.append([])
+			used = 0.0
+		out[-1].append(line)
+		used += tall
+	return out
+
+
+func show_topic(id: String) -> void:
+	topic = id
+	_leaf = 0
+	turn_to("info")
+
+
+func _turn_leaf(step: int) -> void:
+	_leaf += step
+	_fill()
+
 
 
 func _last() -> void:

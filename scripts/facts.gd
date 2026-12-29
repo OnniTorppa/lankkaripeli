@@ -1,69 +1,331 @@
 extends RefCounted
-## Muistikirjan tietosivu: aihe näkyy vasta, kun pelaaja on kohdannut asian (Campaign.meet). Luvut luetaan rules.jsonista.
+## Muistikirjan opas: kaikki pelin mekaniikat aiheittain (kohta 136). Luvut luetaan rules.jsonista.
+## Uusi mekaniikka lisätään tänne samassa paketissa, jossa se tulee peliin.
+## Pomot näkyvät vasta, kun ne on kohdattu (Campaign.meet).
 
 const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Pals := preload("res://scripts/pals.gd")
+const KEYS := "nappaimet"
 
 
-## Kohdatut aiheet: [[otsikko, teksti], ...]
+## Aiheet järjestyksessä: [[tunnus, otsikko, [kappaleet]], ...]
 static func all() -> Array:
-	var met: Array = Campaign.state.get("known", [])
-	var alert := Rules.section("alert")
-	var fire := Rules.weapon("fire")
-	var out: Array = []
-	if "yo" in met:
-		out.append([Lang.t("Yö ja lyhdyt"), Lang.f("Klo %d-%d kaikki näkevät %d ruutua, mutta valaistuun ruutuun %d. Lyhdyn voi ampua rikki: alue pimenee, ja palava öljy tekee %d-%d vauriota vuorossa.", [
-				int(alert["night"][0]), int(alert["night"][1]), int(alert["night_sight"]), int(alert["sight"]), int(fire["damage"][0]), int(fire["damage"][1])])])
-	var skies: Array = Rules.section("weather").keys().filter(func(id: String) -> bool: return "saa_" + id in met)
-	if not skies.is_empty():
-		out.append([Lang.t("Sää"), Lang.join(" ", skies.map(func(id: String) -> String: return Lang.f("%s: %s.", [Rules.section("weather")[id]["name"], Rules.section("weather")[id]["text"]])))])
-	if "eliitti" in met:
-		var elite := Rules.section("elite")
-		out.append([Lang.t("Eliittikentät"), Lang.f("Vihollisia on %d %% tavallisesta, mutta perkkejä on %d-kertaisesti ja hyökkäyksiä %d vuorossa. Palkkio +%d %%.", [
-				roundi(elite["enemies"] * 100.0), int(elite["perks"]), int(elite["attacks"]), roundi(elite["reward"] * 100.0)])])
-	if "juna" in met:
-		out.append([Lang.t("Juna"), Lang.t("Kassakaappi on viimeisessä vaunussa veturin takana. Reunan yli putoava jää pois kyydistä, myös sinä.")])
-	if "tunneli" in met:
-		var tunnel: Array = Rules.section("train")["tunnel_turns"]
-		out.append([Lang.t("Tunneli"), Lang.f("Kestää %d-%d vuoroa. Katolla seisova putoaa junasta, maassa makaava ei. Tunnelissa näkee kuin yöllä.", [int(tunnel[0]), int(tunnel[1])])])
-	if "vammat" in met:
-		var injury := Rules.section("injury")
-		out.append([Lang.t("Vammat"), Lang.f("Yksi vähintään %d vaurion osuma jättää vamman %d %%:n todennäköisyydellä. Lääkäri parantaa sen hintaan %d $.", [int(injury["threshold"]), roundi(injury["chance"] * 100.0), Campaign.doctor_price()])])
-	if Pals.limit() > 0 or "toverit" in met:
-		out.append([Lang.t("Toverit"), Lang.f("Toverin kuolema on pysyvä. Palkka maksetaan kerran, ja ehdokkaat vaihtuvat tehtävän jälkeen. Toverit paranevat, kun nukut saluunan huoneessa, tai lääkärillä hintaan %d $.", Pals.treat_price())])
-	var fame := Rules.section("reputation")
-	if "liina" in met:
-		out.append([Lang.t("Valkoinen liina"), Lang.f("Liinan kanssa pakeneva ei enää hyökkää. Reputaatio %+d, jos hän pääsee karkuun tai antautuu, ja %d, jos tapat hänet. Muut haavoittuneet palaavat taisteluun.", [int(fame["spare"]), int(fame["flee_kill"])])])
-	if "maine" in met:
-		var level := Campaign.reputation()
-		var prices := ""
-		for part: Array in [["toverien", "pals"], [Lang.t("lääkärin"), "doctor"]]:
-			var change := roundi(level[part[1]] * 100.0) - 100
-			prices += "" if change == 0 else Lang.f("%s hinnat %+d %%, ", [part[0], change])
-		out.append([Lang.t("Reputaatio"), Lang.f("%s: %shaavoittunut vihollinen pakenee lopullisesti %d %%:n todennäköisyydellä.", [level["name"], prices, roundi(level["flee"] * 100.0)])])
-	if Campaign.trust() >= 0.0:
-		out.append([Lang.t("Luotettavuus"), Lang.f("Tehtäviesi palkkiot %+d %%.", roundi(Campaign.trust_bonus() * 100.0))])
-	var throws: Array[String] = []
-	for id: String in ["tnt", "smoke", "fire"]:
-		if id in met or Campaign.number(id) > 0:
-			var item := Rules.weapon(id)
-			throws.append(Lang.f("%s: heitto %d ruutua, halkaisija %d%s%s.", [item["name"], int(item["throw_range"]) + int(Campaign.effects().get("throw", 0)), int(item["blast_diameter"]),
-					Lang.f(", %d-%d vauriota%s", [int(item["damage"][0]), int(item["damage"][1]), Lang.t(" vuorossa") if item.has("turns") else ""]) if item.has("damage") else Lang.t(", estää näkemisen"),
-					Lang.f(", kestää %d vuoroa", int(item["turns"])) if item.has("turns") else ""]))
-	if not throws.is_empty():
-		out.append([Lang.t("Heitettävät"), Lang.join(" ", throws)])
-	if "vartijat" in met:
-		out.append([Lang.t("Vartijat ja hälytys"), Lang.f("Vartija huomaa sinut edestä %d ruudun päästä, kuulee laukauksen %d ja räjähdyksen %d ruudun päästä. Hälytys leviää %d ruutua, ja ruumis huomataan %d ruudun päästä. Ruumista raahatessa liike on puolet.", [
-				int(alert["sight"]), int(alert["gunshot"]), int(alert["explosion"]), int(alert["spread"]), int(alert["corpse_sight"])])])
-	var arms: Dictionary = Campaign.state["arms"]
-	if not Campaign.state["stash"].is_empty() or arms["two"] != "" or arms["melee"] != "":
-		out.append([Lang.t("Aseiden paikat"), Lang.f("Mukaan mahtuu yhden käden ase, kahden käden ase ja lähitaisteluase%s. Lähitaistelupaikalla on joko puukot tai yksi muu ase.", (
-				Lang.t(" sekä toinen yhden käden ase") if Campaign.effects().has("dual") else ""))])
-	if "farmi" in met:
-		out.append([Lang.t("Farmi"), Lang.t("Farmille pääsee kaupungin itäpään tienviitalta. Rakennettu huone auttaa koko loppuseikkailun ajan.")])
+	var out: Array = [
+		["alku", Lang.t("Näin aloitat"), _start()],
+		["vuoro", Lang.t("Vuoro"), _turn()],
+		["liike", Lang.t("Liikkuminen"), _movement()],
+		["osuma", Lang.t("Osuminen"), _hitting()],
+		["suoja", Lang.t("Suojat"), _cover()],
+		["paa", Lang.t("Pää ja critti"), _head()],
+		["aseet", Lang.t("Aseet"), _guns()],
+		["lahi", Lang.t("Lähitaistelu"), _melee()],
+		["rajahde", Lang.t("Räjähteet ja tuli"), _bombs()],
+		["romahdus", Lang.t("Romahtaminen"), _collapse()],
+		["hiipiminen", Lang.t("Huomaaminen"), _alert()],
+		["yo", Lang.t("Yö ja sää"), _night()],
+		["viholliset", Lang.t("Viholliset"), _foes()],
+		["terveys", Lang.t("Terveys ja vammat"), _health()],
+		["tehtavat", Lang.t("Tehtävät"), _missions()],
+		["kokemus", Lang.t("Kokemus ja perkit"), _experience()],
+		["kaupunki", Lang.t("Kaupunki"), _town()],
+		["valmistus", Lang.t("Valmistus ja tasot"), _crafting()],
+		["toverit", Lang.t("Toverit"), _pals()],
+		["maine", Lang.t("Maine"), _fame()],
+		["jengit", Lang.t("Jengit ja bossit"), _gangs()],
+		["erikois", Lang.t("Juna ja eliitit"), _special()],
+		[KEYS, Lang.t("Näppäimet"), _keys()],
+	]
 	for id: String in Rules.section("bosses"):
-		if "boss_" + id in met:
-			out.append([Rules.section("bosses")[id]["name"], Rules.section("bosses")[id]["text"]])
+		if "boss_" + id in Campaign.state.get("known", []):
+			out.append(["boss_" + id, Lang.t(Rules.section("bosses")[id]["name"]), [Lang.t(Rules.section("bosses")[id]["text"])]])
+	return out
+
+
+static func _span(limits: Array) -> String:
+	return "%d-%d" % [int(limits[0]), int(limits[1])]
+
+
+static func _percent(part: float) -> int:
+	return roundi(part * 100.0)
+
+
+static func _start() -> Array:
+	return [
+		Lang.t("Valitse talleilta kartalta tehtävä. Pääkallot kertovat vaikeuden: aloita yhdestä pääkallosta."),
+		Lang.t("Tee tehtävä ja palaa kaupunkiin. Nuku saluunassa, osta tarvikkeita kaupasta ja valitse uudet perkit tästä kirjasta."),
+		Lang.t("Taistelussa klikkaa sinistä ruutua, niin liikut. Valitse ase numeronäppäimellä ja klikkaa vihollista. Välilyönti päättää vuoron."),
+		Lang.t("Mene suojaan ennen kuin päätät vuoron."),
+		Lang.t("Ironman-tilassa kuolema on lopullinen, ja hahmo haudataan hautausmaalle. Muuten voit ladata tallennuksen."),
+	]
+
+
+static func _turn() -> Array:
+	return [
+		Lang.f("Sinulla on %d toimintoa vuorossa. Liikkuminen, laukaus, lyönti, lataus ja esineen käyttö maksavat yleensä yhden toiminnon.", int(Rules.section("turn")["actions_per_turn"])),
+		Lang.t("Vuorosi jälkeen toimivat ensin toverit ja sitten viholliset."),
+		Lang.t("Räjähteiden viive, savu ja tuli etenevät vuoro kerrallaan."),
+		Lang.f("Jokainen vuoro vie %d minuuttia, joten pitkässä taistelussa voi tulla yö.", int(Rules.section("time")["minutes_per_turn"])),
+	]
+
+
+static func _movement() -> Array:
+	var move := Rules.section("movement")
+	return [
+		Lang.f("Yhdellä toiminnolla liikut %d ruutua. Vino askel maksaa %s ruutua.", [int(Rules.unit("player")["move"]), str(move["diagonal_cost"])]),
+		Lang.f("Kun yksikään vihollinen ei ole hälytetty, liikut %d kertaa niin pitkälle.", int(Rules.section("turn")["explore_pace"])),
+		Lang.f("Tikkaat ja hyppy yhden kerroksen alas maksavat %d ruutua. Yhden kerroksen hyppy ei satuta.", int(move["drop_cost"])),
+		Lang.f("Korkeampi hyppy tai putoaminen tekee %s vauriota kerrosta kohti.", _span(Rules.section("combat")["fall_damage"])),
+		Lang.t("Puukot ja saaliit poimit kävelemällä niiden yli."),
+	]
+
+
+static func _hitting() -> Array:
+	var c := Rules.section("combat")
+	return [
+		Lang.f("Peli heittää 20-sivuisen nopan ja lisää siihen %d. Osut, kun summa on vähintään %d. Avoimeen maaliin se on %d %%.", [int(c["base_bonus"]), int(c["hit_target"]), (21 - int(c["hit_target"]) + int(c["base_bonus"])) * 5]),
+		Lang.t("Osumaprosentti näkyy ennen laukausta. Yksi piste heitossa on 5 prosenttiyksikköä."),
+		Lang.f("Half cover %d, full cover %d.", [int(c["half_cover"]), int(c["full_cover"])]),
+		Lang.f("Kohde alempana %+d kerrosta kohti, ylempänä %d kerrosta kohti.", [int(c["height_bonus"]), int(c["height_penalty"])]),
+		Lang.f("Ampuma-ase aivan vihollisen vieressä %d.", int(c["point_blank"])),
+		Lang.t("Optimietäisyyden yli -1 joka ruudulta. Kiväärillä myös liian läheltä."),
+		Lang.f("Yllätys %+d, kun kukaan ei ole vielä huomannut sinua.", int(Rules.section("alert")["surprise"])),
+	]
+
+
+static func _cover() -> Array:
+	var c := Rules.section("combat")
+	return [
+		Lang.t("Mene esteen viereen niin, että este on sinun ja vihollisen välissä. Sivusta tai takaa tuleva laukaus ei välitä suojasta."),
+		Lang.f("Matala este on half cover (%d osumiin) ja korkea full cover (%d).", [int(c["half_cover"]), int(c["full_cover"])]),
+		Lang.t("Suojan takaa voit itse ampua normaalisti. Suoja ei auta lyöntejä vastaan."),
+		Lang.f("Joka toinen huti osuu suojaan (%d %%). Suojat hajoavat: laatikot ja aidat nopeasti, tukit hitaammin. Kivi ja metalli kestävät eniten.", _percent(c["miss_hits_cover_chance"])),
+		Lang.t("Räjähteet rikkovat suojat tehokkaimmin."),
+	]
+
+
+static func _head() -> Array:
+	var c := Rules.section("combat")
+	return [
+		Lang.f("[H] vaihtaa tähtäyksen päähän. Osuma päähän tekee %dx vaurion.", int(Rules.weapon("revolver")["headshot_multiplier"])),
+		Lang.f("Päälaukaus saa %d osumiin, ja siihen heitetään kaksi noppaa. Huonompi noppa jää voimaan.", int(c["headshot"])),
+		Lang.f("Critti on satunnainen %dx vaurio. Ampuma-aseella se on mahdollinen vain, kun matka on enintään %s kertaa optimietäisyys.", [int(c["crit_multiplier"]), str(c["crit_range_factor"])]),
+		Lang.t("Haulikolla ja norsupyssyllä ei voi tähdätä päähän."),
+	]
+
+
+static func _guns() -> Array:
+	var out := [
+		Lang.t("Mukaan mahtuu yhden käden ase (1k), kahden käden ase (2k) ja lähitaisteluase. Muut aseet jäävät varastoon."),
+		Lang.t("Lataus maksaa yhden toiminnon. Varapanokset eivät lopu. Loppuun ammuttu lipas pitää ladata [R]."),
+		Lang.t("Haulikko ei heitä noppaa: se osuu kaikkiin vihollisiin kartion alueella. Suoja pysäyttää osan vauriosta."),
+		Lang.t("Jousi on äänetön, mutta ampuu vain kerran vuorossa. Norsupyssyn laukaus maksaa 2 toimintoa."),
+	]
+	for id: String in Rules.section("weapons"):
+		var gun := Rules.weapon(id)
+		if gun.has("capacity") and gun.has("price"):
+			out.append(Lang.f("%s: vaurio %s, etäisyys %d, lipas %d.", [Rules.title(id), _span(gun["damage"]), int(gun["optimal_range"]), int(gun["capacity"])]))
+	return out
+
+
+static func _melee() -> Array:
+	var m := Rules.section("melee")
+	var knife := Rules.weapon("knife")
+	var out := [
+		Lang.t("Lyödä voi viereiseen ruutuun. Suoja ei haittaa lyöntiä."),
+		Lang.f("Osuminen riippuu kunnostasi: %d, kun HP:ta on enintään %d, ja %+d, kun HP:ta on yli %d.", [int(m["by_hp"][0][1]), int(m["by_hp"][0][0]), int(m["above"]), int(m["by_hp"][-1][0])]),
+		Lang.f("Puukon voi heittää [H] %d ruudun päähän, ja critti on silloin %d %%. Puukko jää maahan. Poimi se kävelemällä yli. Voiton jälkeen omat puukot palaavat itsestään.", [int(knife["throw_range"]), _percent(knife["throw_crit"])]),
+		Lang.f("Puukkoja mahtuu mukaan %d. Lähitaistelupaikalla on joko puukot tai yksi muu ase.", int(m["max_knives"])),
+		Lang.f("Potku [H] työntää vihollista %d ruutua, myös alas reunalta. Kirveellä voit huitaista laajalle ja machetella lyödä kahdesti.", int(m["kick_push"])),
+	]
+	for id: String in ["knife", "machete", "axe", "pick", "fists"]:
+		out.append(Lang.f("%s: vaurio %s.", [Rules.weapon(id)["name"], _span(Rules.weapon(id)["damage"])]))
+	return out
+
+
+static func _bombs() -> Array:
+	var keg := Rules.weapon("keg")
+	var out := []
+	for id: String in ["tnt", "smoke", "fire", "nail"]:
+		var item := Rules.weapon(id)
+		out.append(Lang.f("%s: heitto %d ruutua, halkaisija %d%s%s.", [item["name"], int(item["throw_range"]) + int(Campaign.effects().get("throw", 0)), int(item["blast_diameter"]),
+				Lang.f(", %d-%d vauriota%s", [int(item["damage"][0]), int(item["damage"][1]), Lang.t(" vuorossa") if item.has("turns") else ""]) if item.has("damage") else Lang.t(", estää näkemisen"),
+				Lang.f(", kestää %d vuoroa", int(item["turns"])) if item.has("turns") else ""]))
+	return out + [
+		Lang.f("TNT räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
+		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
+		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),
+		Lang.t("Tuli leviää hitaasti puuta, heinää ja kangasta pitkin. Kivi ei pala, ja sade sammuttaa tulen."),
+	]
+
+
+static func _collapse() -> Array:
+	var c := Rules.section("combat")
+	return [
+		Lang.t("Katot, parvekkeet ja sillat lepäävät seinien ja tolppien varassa. Kun tuet tuhoutuvat, rakenne romahtaa."),
+		Lang.f("Romahduksen alle jäävä saa %s vauriota. Päällä seisova putoaa ja saa %s vauriota kerrosta kohti.", [_span(c["debris_damage"]), _span(c["fall_damage"])]),
+		Lang.t("Räjähteet, tuli ja hakku kaatavat tukia nopeimmin."),
+	]
+
+
+static func _alert() -> Array:
+	var a := Rules.section("alert")
+	return [
+		Lang.f("Vihollinen huomaa sinut edestä %d ruudun päästä, takaa %d ruudun päästä ja yöllä %d ruudun päästä. Hälytetty tai etsivä vihollinen näkee joka suuntaan.", [int(a["sight"]), int(a["back_sight"]), int(a["night_sight"])]),
+		Lang.f("Laukaus kuuluu %d ruutua, räjähdys %d ja lyönti %d.", [int(a["gunshot"]), int(a["explosion"]), int(Rules.section("melee")["noise"])]),
+		Lang.f("Hälytys leviää %d ruudun päässä oleviin. Ruumis huomataan %d ruudun päästä, mutta voit raahata sen piiloon [U].", [int(a["spread"]), int(a["corpse_sight"])]),
+		Lang.f("Kun kukaan ei ole huomannut sinua, saat %+d osumiin ja liikut pidemmälle.", int(a["surprise"])),
+		Lang.t("Jos päätät vuorosi vihollisen viereen, hän huomaa sinut."),
+	]
+
+
+static func _night() -> Array:
+	var a := Rules.section("alert")
+	var out := [
+		Lang.f("Klo %d-%d kaikki näkevät %d ruutua, mutta valaistuun ruutuun %d.", [int(a["night"][0]), int(a["night"][1]), int(a["night_sight"]), int(a["sight"])]),
+		Lang.t("Lyhdyn voi ampua rikki. Silloin alue pimenee ja lyhdyn öljy syttyy palamaan."),
+	]
+	for id: String in Rules.section("weather"):
+		if Rules.section("weather")[id] is Dictionary:
+			out.append(Lang.f("%s: %s.", [Rules.section("weather")[id]["name"], Rules.section("weather")[id]["text"]]))
+	return out
+
+
+static func _foes() -> Array:
+	return [
+		Lang.t("Hiiren oikea nappi vihollisen päällä näyttää hänen aseensa, perkkinsä ja vammansa."),
+		Lang.t("Rosvolla on revolveri ja haulikkorosvolla haulikko, joka on vaarallinen lähellä."),
+		Lang.t("Tarkka-ampujalla on poncho ja kivääri. Hän pysyy kaukana ja usein korkealla."),
+		Lang.t("Dynamiittirosvolla on oranssi huivi. Hän heittää TNT:tä."),
+		Lang.t("Puoskarilla on laukku. Hän parantaa muita rosvoja."),
+		Lang.t("Norsunmetsästäjän ase on hidas, mutta sen osuma on tappava."),
+		Lang.f("Vihollinen voi perääntyä, kun HP:ta on alle %d %%. Hän hoitaa haavansa ja palaa. Viimeiset %d vihollista eivät peräänny.", [_percent(Rules.section("ai")["retreat_below_hp"]), int(Rules.section("ai")["flight"]["least_foes"])]),
+		Lang.t("Valkoista liinaa pitävä pakenee lopullisesti tai antautuu eikä enää hyökkää."),
+	]
+
+
+static func _health() -> Array:
+	var injury := Rules.section("injury")
+	var out := [
+		Lang.f("Side parantaa %d HP ja maksaa toiminnon. Voit sitoa myös vieressä olevan toverin.", int(Rules.section("shop")["bandages"]["heal"])),
+		Lang.f("Saluunan huone antaa täydet HP:t. Heinissä nukkuminen on ilmaista ja antaa %d HP.", int(Rules.section("campaign")["rough_heal"])),
+		Lang.f("Yksi vähintään %d vaurion osuma jättää vamman %d %%:n todennäköisyydellä.", [int(injury["threshold"]), _percent(injury["chance"])]),
+		Lang.f("Vamma ei parane nukkumalla. Lääkäri parantaa sen hintaan %d $, ja leikkaussarjalla voit hoitaa sen itse.", Campaign.doctor_price()),
+	]
+	for id: String in Rules.section("injuries"):
+		out.append(Lang.f("%s: %s.", [Rules.section("injuries")[id]["name"], Rules.section("injuries")[id]["text"]]))
+	return out
+
+
+static func _missions() -> Array:
+	var out := [
+		Lang.t("Kun tavoite on tehty, voit kerätä saaliin ja painaa Palaa kaupunkiin. Jos vihollisia on vielä elossa, saat mukaan vain itse poimimasi saaliin."),
+		Lang.f("Voit paeta [G] lähtöpaikalta tai vihellä hevosen [M] kerran taistelussa. Se saapuu %d vuorossa. Paetessa tehtävä epäonnistuu.", Campaign.horse_turns()),
+		Lang.f("Joissakin tehtävissä on haaste. Sen täyttäminen antaa %d %% lisää palkkiota.", _percent(Rules.section("challenge")["bonus"])),
+		Lang.t("Tehtävätyypit:"),
+	]
+	for id: String in Rules.section("objectives"):
+		var goal: Dictionary = Rules.section("objectives")[id]
+		if goal.get("special", false) or id == "boss":
+			continue
+		var text := Lang.t(goal["text"])
+		out.append("- " + (text % int(goal["traps"][0]) if goal.has("traps") else text) + ".")
+	return out
+
+
+static func _experience() -> Array:
+	var c := Rules.section("campaign")
+	return [
+		Lang.f("Onnistunut tehtävä antaa %d kokemusta jokaista pääkalloa kohti. Uusi taso antaa yhden pisteen.", int(c["mission_xp"])),
+		Lang.t("Pisteellä saat perkin puista Survival, Crafting ja Social."),
+		Lang.f("Tappopuun piste tulee joka %d. taposta.", int(c["kills_per_point"])),
+		Lang.t("Perkin voi ottaa, kun siihen johtava perkki on otettu. Joissakin perkeissä on monta tasoa."),
+		Lang.t("Valitse perkit tämän kirjan sivulta Perkit."),
+	]
+
+
+static func _town() -> Array:
+	return [
+		Lang.t("Tallit: kartta, josta lähdet tehtäviin."),
+		Lang.f("Saluuna: huone yöksi (%d $) ja toverien palkkaus. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
+		Lang.t("Kauppa: siteet, TNT, tarvikkeet ja varusteet."),
+		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),
+		Lang.t("Lääkäri: parantaa vammat."),
+		Lang.t("Etsintäkuulutukset: vapaana olevat bossit ja heidän palkkionsa."),
+		Lang.t("Farmi: tie kaupungin itäpäästä. Rakennettu huone auttaa koko seikkailun ajan."),
+		Lang.t("Hautausmaa: kaatuneet hahmosi."),
+		Lang.f("Kauppojen hyllyt vaihtuvat joka vuorokausi. Myydessä saat %d %% hinnasta.", _percent(Rules.section("melee")["sell_part"])),
+	]
+
+
+static func _crafting() -> Array:
+	var out := [
+		Lang.t("Tarvikkeita saa kaatuneilta vihollisilta ja kaupasta. Valmista esineitä tämän kirjan sivulla Valmistus, kun olet kaupungissa."),
+		Lang.t("Aseen taso I-III kertoo, montako parannusta aseessa on."),
+		Lang.f("Aseseppä nostaa aseen tasolle I perkillä Asemuutokset ja tasolle II perkillä Mestariase. Yhden parannuksen voi arpoa uudelleen hintaan %d $.", Campaign.reroll_price()),
+		Lang.t("Mitä voi valmistaa ja minkä perkin se vaatii:"),
+	]
+	for id: String in Rules.section("recipes"):
+		var recipe: Dictionary = Rules.section("recipes")[id]
+		var parts: Array = recipe["parts"].keys().map(func(part: String) -> String: return "%d %s" % [int(recipe["parts"][part]), Lang.t(Campaign.item_name(part)).to_lower()])
+		out.append("- %s: %s (%s)" % [Lang.t(recipe["name"]), ", ".join(parts), Lang.t(Rules.section("perks")[recipe["perk"]]["name"])])
+	return out
+
+
+static func _pals() -> Array:
+	var rules := Rules.section("social")
+	return [
+		Lang.t("Perkillä Toveri voit palkata saluunasta taistelijan. Hän toimii itsenäisesti sinun vuorosi jälkeen."),
+		Lang.f("Palkka maksetaan kerran: %d $ ja %d $ jokaisesta perkistä. Reputaatio muuttaa hintaa. Ehdokkaat vaihtuvat tehtävän jälkeen.", [int(rules["pal_price"]), int(rules["pal_perk_price"])]),
+		Lang.f("Toverit paranevat, kun nukut saluunan huoneessa, tai lääkärillä hintaan %d $.", Pals.treat_price()),
+		Lang.t("Toverin kuolema on pysyvä."),
+	]
+
+
+static func _fame() -> Array:
+	var fame := Rules.section("reputation")
+	var level := Campaign.reputation()
+	var trust := Campaign.trust()
+	return [
+		Lang.f("Reputaatiosi: %s (%d). Toverien hinnat %+d %%, lääkärin hinnat %+d %%.", [level["name"], Campaign.number("reputation"), _percent(level["pals"]) - 100, _percent(level["doctor"]) - 100]),
+		Lang.t("Luotettavuutesi: ei vielä tunneta.") if trust < 0.0 else Lang.f("Luotettavuutesi: %d %%. Tehtäviesi palkkiot %+d %%.", [_percent(trust), _percent(Campaign.trust_bonus())]),
+		Lang.f("Reputaatio kertoo, miten kohtelet muita: pakenevan säästäminen %+d, pakenevan tappaminen %d, liittolaisen tappaminen %d, pelastettu liittolainen %+d.", [int(fame["spare"]), int(fame["flee_kill"]), int(fame["ally_kill"]), int(fame["ally_saved"])]),
+		Lang.t("Hyvä reputaatio laskee hintoja. Huonolla reputaatiolla viholliset pakenevat herkemmin."),
+		Lang.f("Luotettavuus on onnistuneiden tehtävien osuus. Se alkaa vaikuttaa palkkioihin %d tehtävän jälkeen.", int(Rules.section("trust")["needs"])),
+	]
+
+
+static func _gangs() -> Array:
+	var n := Rules.section("nemesis")
+	return [
+		Lang.f("Kartalla on viisi jengiä. Tee jengin %d tehtävää, niin löydät leirin ja pääset sen pomon luo. Peli on voitettu, kun kaikki viisi pomoa ovat kuolleet.", Campaign.story_length()),
+		Lang.t("Muut bossit ovat etsintäkuulutettuja. Heidän julisteensa ovat kaupungin taululla."),
+		Lang.t("Vihollinen, joka tappaa hahmosi, vahvistuu bossiksi ja jää odottamaan myös seuraavaa hahmoasi. Löydät hänet kartalta."),
+		Lang.f("Bossin palkkio on %d $ ja vielä %d $ jokaisesta hänen tappamastaan hahmosta. Saat myös hänen aseensa.", [int(n["bounty"]), int(n["bounty_kill"])]),
+		Lang.t("Haavoittunut bossi voi karata ja palata myöhemmin."),
+	]
+
+
+static func _special() -> Array:
+	var elite := Rules.section("elite")
+	var train := Rules.section("train")
+	return [
+		Lang.t("Kassakaappi on viimeisessä vaunussa veturin takana. Reunan yli putoava jää pois kyydistä, myös sinä."),
+		Lang.f("Tunneli kestää %s vuoroa. Katolla seisova putoaa junasta, maassa makaava ei. Tunnelissa näkee kuin yöllä.", _span(train["tunnel_turns"])),
+		Lang.f("Vaunun kytkimen voi irrottaa [G]. Se maksaa %d toimintoa.", int(train["uncouple_actions"])),
+		Lang.f("Eliittikentällä vihollisia on %d %% tavallisesta, mutta perkkejä on %d-kertaisesti ja hyökkäyksiä %d vuorossa. Palkkio +%d %%.", [_percent(elite["enemies"]), int(elite["perks"]), int(elite["attacks"]), _percent(elite["reward"])]),
+	]
+
+
+## Samat rivit kuin taistelun F1-ohjeessa.
+static func _keys() -> Array:
+	var out := []
+	for part: Array in load("res://scripts/hud.gd").HELP:
+		for group: Array in part:
+			out.append("# " + Lang.t(group[0]))
+			for row: Array in group[1]:
+				if row.size() > 2 and not row[2]:
+					continue   # vain harjoituskentällä
+				out.append((Lang.t(row[0]) + ": " if row[0] != "" else "") + Lang.t(row[1]))
 	return out

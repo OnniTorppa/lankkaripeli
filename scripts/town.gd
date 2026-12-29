@@ -305,6 +305,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_walk_to_point(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		open("book")
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F1:
+		Notebook.topic = Notebook.Facts.KEYS
+		open("info")
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F and _near != "":
 		_face_door(_near)
 		open(_near)
@@ -460,7 +463,7 @@ func open(id: String) -> void:
 		"black": _black_market()
 		"store": _store()
 		"doctor": _doctor()
-		"book", "perks", "arms", "craft", "person": _book("" if id == "book" else id)
+		"book", "perks", "arms", "craft", "person", "info": _book("" if id == "book" else id)
 		"guns": _gun_shelf()
 		"smith": _smith()
 		"farm":
