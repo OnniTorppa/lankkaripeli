@@ -104,6 +104,9 @@ func _run() -> void:
 		"home": await _test_home()
 		"wounds": await _test_wounds()
 		"return": await _test_return()
+		"surprise": await _test_surprise()
+		"sneak": await _test_sneak()
+		"errands": await _test_errands()
 		"cross": await _test_crosses()
 		"train": await _test_train()
 		"daily": await _test_daily()
@@ -4436,6 +4439,8 @@ func _test_guards() -> void:
 	await _shot("100_vartija")
 	EnemyAI.view = 12
 	var still: Array = b.enemies.filter(func(e: Unit) -> bool: return e.route.is_empty())
+	for e: Unit in still:
+		e.idle = 99
 	var homes: Array = still.map(func(e: Unit) -> Vector3i: return e.cell)
 	var seen := {}
 	for i in 5:
@@ -5297,9 +5302,11 @@ func _test_elite() -> void:
 				_place(b, one, c)
 				break
 		var most := 0   # liikkuminen vie toisen toiminnon, joten kaksi laukausta tulee vasta paikaltaan
-		for i in 6:
+		for i in (20 if elite else 6):
 			await b._run_unit(one)
 			most = maxi(most, int(one.fired.get("revolver", 0)))
+			if most == 2:
+				break
 		_check(most == (2 if elite else 1), "%s ampuu enintään %d kertaa vuorossa" % ["eliitti" if elite else "tavallinen", most])
 	# Vaikean eliitin pitkä perkkilista mahtuu ruudulle
 	b = await _open_battle("ranch", "kill", 12, {"elite": true, "difficulty": 5, "setting": "hard"})
@@ -7013,3 +7020,208 @@ func _test_return() -> void:
 		e.last_breath_used = true
 		b._hurt(e, 9999)
 	_check(b.state == b.State.OVER, "harjoitus loppuu heti")
+
+
+## Kohta 128: +5 osumiin, kun kukaan ei ole huomannut pelaajaa.
+func _test_surprise() -> void:
+	Engine.time_scale = 8.0
+	var b := await _open_battle("ranch", "kill", 73, {"difficulty": 2, "knives": 2})
+	var p: Unit = b.player
+	var foe: Unit = b.enemies[0]
+	var other: Unit = b.enemies[1]
+	for e: Unit in b.enemies:
+		e.alert = false
+	var total := func(shooter: Unit, target: Unit, id: String, head: bool, how: String) -> int:
+		return b._hit_info(shooter, target, id, head, how, 0)["total"]
+	for shot: Array in [["revolver", false, ""], ["revolver", true, ""], ["knife", false, ""], ["knife", false, "throw"]]:
+		foe.alert = false
+		var with: int = total.call(p, foe, shot[0], shot[1], shot[2])
+		foe.alert = true
+		_check(with == total.call(p, foe, shot[0], shot[1], shot[2]) + 5, "yllätys +5: %s" % [shot])
+	foe.alert = false
+	var info: Dictionary = b._hit_info(p, foe, "revolver", false, "", 0)
+	_check(info["mods"].any(func(m: Array) -> bool: return m[0] == "yllätys" and m[1] == 5), "erittelyssä on oma rivi")
+	var calm: int = info["total"]
+	other.alert = true
+	_check(total.call(p, foe, "revolver", false, "") == calm - 5, "yhdenkin vihollisen hälytys poistaa bonuksen")
+	other.alert = false
+	_check(not b._stats(foe, foe.weapons[0], p).has("surprise"), "vihollinen ei saa bonusta")
+	# Laukaus hälyttää, joten seuraava on tavallinen
+	_place(b, p, b.grid.nearest_free(foe.cell + Vector3i(3, 0, 0)))
+	foe.max_hp = 9999
+	foe.hp = 9999
+	p.actions = 2
+	await b._fire_gun(p, foe, "revolver")
+	_check(foe.alert and not b._stats(p, "revolver", foe).has("surprise"), "laukauksen jälkeen bonusta ei ole")
+	# Lyönnin ääni hälyttää kohteen, mutta isku on silti yllätys
+	for e: Unit in b.enemies:
+		e.alert = false
+	_place(b, p, b.grid.nearest_free(foe.cell + Vector3i(1, 0, 0)))
+	await b._wind_up(p, "knife", foe.cell)
+	_check(foe.alert and b._stats(p, "knife", foe).has("surprise") and b._off_guard(foe), "lyönti on yllätys, vaikka ääni hälyttää: %s" % [foe.alert])
+	b._forget_unaware()
+	for e: Unit in b.enemies:
+		e.alert = false
+	await b._strike(p, foe, "knife")
+	_check(foe.alert and b._unaware.is_empty() and not b._stats(p, "knife", foe).has("surprise"), "seuraava lyönti on tavallinen")
+	for e: Unit in b.enemies:
+		e.alert = false
+	await b._throw_knife(p, foe)
+	_check(b._unaware.is_empty() and not b._sneak, "heiton jälkeen yllätys on ohi")
+
+
+## Kohdat 129 ja 130: hiipiminen, Yllättäjä, Varjotappaja ja viereen päätetty vuoro.
+func _test_sneak() -> void:
+	Engine.time_scale = 8.0
+	var b := await _open_battle("ranch", "kill", 74, {"difficulty": 2, "weapons": ["revolver", "bow"], "melee": "axe", "perks": ["taito", "taito", "taito", "hiipija", "hiipija", "yllattaja", "varjo"]})
+	var p: Unit = b.player
+	b._errands = false
+	for e: Unit in b.enemies:
+		e.alert = false
+		e.last_breath_used = true
+	EnemyAI.view = 12
+	EnemyAI.lit = {}
+	EnemyAI.notice = 99
+	var foe: Unit = b.enemies[0]
+	# Etäisyydet avoimella rivillä
+	var far := func(behind: bool) -> int:
+		var best := 0
+		for x in b.grid.size.x:
+			for y in b.grid.size.y:
+				var c := Vector3i(x, y, 0)
+				if c == foe.cell or not Combat.can_see(b.grid, foe.cell, c):
+					continue
+				foe.looks = Vector3i(signi(foe.cell.x - x), signi(foe.cell.y - y), 0) * (1 if behind else -1)
+				if foe.is_behind(c) == behind and b._notices(foe, c, p):
+					best = maxi(best, Combat.distance(foe.cell, c))
+		return best
+	_place(b, foe, b.grid.nearest_free(Vector3i(b.grid.size.x / 2, b.grid.size.y / 2, 0)))
+	p.hold("revolver")
+	var open: int = far.call(false)
+	var back: int = far.call(true)
+	b._on_command("sneak")
+	_check(p.sneaking and p.move_range == 2.0, "hiipiessä liike 3 -> 2")
+	_check(p.stealth() == 2 and far.call(false) <= 10 and far.call(true) == back - 2, "revolverilla 2 ruutua lähempää: %s" % [[open, back, far.call(false), far.call(true)]])
+	b._refresh_player_view()
+	await _shot("129_hiipii")
+	p.hold("axe")
+	_check(p.stealth() == 4 and far.call(true) == 0 and far.call(false) <= 8, "kirveellä 4 ruutua lähempää, selän takaa ei lainkaan")
+	p.hold("bow")
+	_check(p.stealth() == 4, "jousi lasketaan samoin kuin lyömäase")
+	b._raise_alarm(foe)
+	_check(not p.sneaking and p.move_range == 3.0, "hälytys lopettaa hiipimisen")
+	b._on_command("sneak")
+	_check(not p.sneaking, "taistelussa ei voi hiipiä")
+	# Yllättäjä
+	for shot: Array in [["revolver", 0.1], ["bow", 0.2], ["axe", 0.2]]:
+		foe.alert = true
+		var plain: float = b._stats(p, shot[0], foe)["crit"]
+		foe.alert = false
+		_check(is_equal_approx(b._stats(p, shot[0], foe)["crit"] - plain, shot[1]), "Yllättäjä: %s" % [shot])
+	# Varjotappaja: hiljainen tappo antaa toiminnon ja jousi saa ampua uudelleen
+	for e: Unit in b.enemies:
+		e.alert = false
+	_place(b, p, b.grid.nearest_free(foe.cell + Vector3i(1, 0, 0)))
+	b.state = b.State.BUSY
+	p.actions = 1
+	p.shots_left = 0
+	p.fired = {"bow": 1}
+	b._mark_unaware(p)
+	b._blame(p, "bow")
+	b._hurt(foe, 9999)
+	_check(p.actions == 2 and p.shots_left == 1 and p.fired["bow"] == 0, "Varjotappaja antaa toiminnon ja hyökkäyksen")
+	b._hurt(b.enemies[0], 9999)
+	_check(p.actions == 2, "vain kerran vuorossa")
+	b._forget_unaware()
+	# Vuoro vihollisen vieressä
+	b = await _open_battle("ranch", "kill", 74, {"difficulty": 2})
+	p = b.player
+	b._errands = false
+	foe = b.enemies[0]
+	for e: Unit in b.enemies:
+		e.alert = false
+	EnemyAI.view = 0
+	_place(b, p, b.grid.nearest_free(foe.cell + Vector3i(1, 0, 0)))
+	foe.looks = foe.cell - p.cell
+	var near: bool = Combat.can_strike(b.grid, foe.cell, p.cell)
+	b._catch_beside()
+	_check(near and foe.alert, "viereen päätetty vuoro paljastaa myös selän takaa")
+	foe.alert = false
+	_place(b, p, b.grid.nearest_free(foe.cell + Vector3i(3, 0, 0)))
+	b._catch_beside()
+	_check(not foe.alert, "kauempana ei paljastu")
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["perks"] = ["taito", "taito", "taito", "vartio", "hiipija", "hiipija", "yllattaja"]
+	Campaign.state["kill_points"] = 2
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	current_scene.open("perks")
+	current_scene._panel.show_tree("kill")
+	await _wait(0.8)
+	await _shot("129_tappopuu")
+
+
+## Kohta 131: tietämättömät viholliset kulkevat asioillaan.
+func _test_errands() -> void:
+	Engine.time_scale = 40.0
+	var seen := {}
+	var told := 0
+	var most := 0
+	var slowest := 0
+	for number in 8:
+		var kind: String = ["ranch", "bandit_camp", "street", "ranch", "bandit_camp", "canyon", "mine", "street"][number]
+		if not kind in Maps.KINDS:
+			kind = Maps.KINDS[number % Maps.KINDS.size()]
+		var b := await _open_battle(kind, "kill", 900 + number, {"difficulty": 4})
+		EnemyAI.view = 0
+		var still: Array = b.enemies.filter(func(e: Unit) -> bool: return not b._is_chief(e) and Rules.has_tag(e.weapons[0], "rifle"))
+		var homes: Array = still.map(func(e: Unit) -> Vector3i: return e.cell)
+		for turn in 16:
+			var before := {}
+			for e: Unit in b.enemies:
+				before[e] = e.cell
+			var began := Time.get_ticks_usec()
+			b._patrol()
+			slowest = maxi(slowest, Time.get_ticks_usec() - began)
+			await _until(func() -> bool: return b.enemies.all(func(e: Unit) -> bool: return e.position.distance_to(Unit.cell_to_world(e.cell)) < 0.05))
+			var moved := 0
+			for e: Unit in b.enemies:
+				moved += int(before[e] != e.cell)
+				if maxi(absi(before[e].x - e.cell.x), absi(before[e].y - e.cell.y)) > 2:
+					_check(false, "liikkuu enintään 2 ruutua: %s -> %s" % [before[e], e.cell])
+				if not b._keeps_post(e, e.cell):
+					_check(false, "vartija lähti kohteelta")
+				if not e.errand.is_empty() and e.errand["kind"] != "lap" and e.errand.has("there"):
+					seen[e.errand["kind"]] = seen.get(e.errand["kind"], 0) + 1
+			if moved > maxi(1, b.enemies.size() / 2):
+				_check(false, "enintään puolet liikkuu: %d / %d" % [moved, b.enemies.size()])
+			most = maxi(most, moved)
+			if b.grid.units.size() != b.enemies.size() + b.friends.size() + 1:
+				_check(false, "ruudukon varaukset eivät täsmää")
+		_check(still.map(func(e: Unit) -> Vector3i: return e.cell) == homes, "%s: tarkka-ampujat pysyvät" % kind)
+		if number == 1:
+			for e: Unit in b.enemies:
+				told += int(not e.errand.is_empty())
+			b._raise_alarm(b.enemies[0])
+			_check(b.enemies[0].errand.is_empty(), "hälytys keskeyttää arjen")
+	# Pomotkin liikkuvat, Tex vain tasanteillaan
+	for goal: Array in [["tex", ""], ["jack", ""], ["hopea", ""], ["", "nemesis"]]:
+		var kinds: Array = Maps.BOSS_KINDS.keys().filter(func(k: String) -> bool: return Maps.BOSS_KINDS[k] == goal[0])
+		var b := await _open_battle("ranch" if kinds.is_empty() else kinds[0], "boss" if goal[1] == "" else goal[1], 950, {"difficulty": 4})
+		EnemyAI.view = 0
+		for e: Unit in b.enemies:
+			e.alert = false
+		var boss: Unit = b._boss
+		var high: bool = boss.cell.z > 0
+		var steps := 0
+		for turn in 20:
+			var at := boss.cell
+			b._patrol()
+			await _until(func() -> bool: return b.enemies.all(func(e: Unit) -> bool: return e.position.distance_to(Unit.cell_to_world(e.cell)) < 0.05))
+			steps += int(boss.cell != at)
+			if (boss.cell.z > 0) != high:
+				_check(false, "pomo vaihtoi tasoa: %s" % boss.cell)
+		_check(steps >= 3, "%s liikkuu: %d / 20 vuoroa, ylhäällä %s" % [boss.display_name, steps, high])
+		print("ok    pomo ", boss.display_name, " ", steps, " ylhäällä ", high)
+	_check(seen.size() >= 4 and most >= 2, "arki: %s, liikkeellä enintään %d, hitain vuoro %.1f ms" % [seen, most, slowest / 1000.0])
+	print("ok    arki ", seen, " hitain ", slowest / 1000.0, " ms")

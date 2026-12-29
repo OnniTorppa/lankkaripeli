@@ -128,6 +128,11 @@ var captive := false           # vanki, jota ei ole vielä vapautettu
 var route: Array = []          # vartijan kiertämä lenkki
 var route_at := 0
 var knocked := false            # kaatui, nousee seuraavan vuoronsa alussa
+var errand: Dictionary = {}    # arki: {"kind", "spot", "look", "prop", ...}, tyhjä = ei asiaa (kohta 131)
+var idle := 0                  # vuoroja, jotka seisoo ennen seuraavaa asiaa
+var last_errand := ""
+var sneaking := false          # Hiipijä päällä, vain pelaajalla
+var _move_bonus := 0.0
 var march := false             # väijytykseen kävelevä kulkee tuplavauhtia
 var known: Dictionary = {}     # vihollisen muisti: vastustaja -> {"cell", "news"}, viimeksi nähty tai kuultu paikka
 var informed := false          # onko muistissa ollut mitään. Heti alussa herätetty tietää lähtöpaikat.
@@ -328,8 +333,24 @@ func refresh_stats() -> void:
 	hp = mini(hp, max_hp)
 
 
-func _refresh_move(bonus := 0.0) -> void:
-	move_range = maxf(1.0, float(data["move"]) + stat("move") + bonus)
+func _refresh_move() -> void:
+	move_range = maxf(1.0, float(data["move"]) + stat("move") + _move_bonus - float(sneaking))
+
+
+func set_sneaking(on: bool) -> void:
+	sneaking = on
+	_refresh_move()
+
+
+## Montako ruutua lähempää hiipijä huomataan. Lyömäase tai jousi kädessä tuplaa.
+func stealth() -> int:
+	if not sneaking:
+		return 0
+	return int(stat("sneak")) * (int(Rules.section("abilities")["sneak_factor"]) if is_quiet_weapon("fists" if _held == "" else _held) else 1)
+
+
+static func is_quiet_weapon(id: String) -> bool:
+	return Rules.has_tag(id, "melee") or Rules.has_tag(id, "bow")
 
 
 ## Tarvikkeiden määrä. TNT, siteet ja leikkaussarjat ovat omia muuttujiaan.
@@ -913,7 +934,8 @@ func start_turn(rest := true) -> int:
 	aim_used = false
 	slammed = false
 	fired.clear()
-	_refresh_move((1.0 if rally_turns > 0 else 0.0) - float(slowed > 0))
+	_move_bonus = (1.0 if rally_turns > 0 else 0.0) - float(slowed > 0)
+	_refresh_move()
 	slowed = maxi(0, slowed - 1)
 	if rally_turns > 0:
 		actions += 1

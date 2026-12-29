@@ -140,6 +140,8 @@ static func hit_info(grid: Grid, from: Vector3i, target: Vector3i, headshot: boo
 		mods.append(["tekniikka", stats["extra"]])
 	if stats.get("legend", 0) != 0:
 		mods.append(["legenda", int(stats["legend"])])
+	if stats.get("surprise", 0) != 0:
+		mods.append(["yllätys", int(stats["surprise"])])
 	if stats.get("bounty", 0) != 0:
 		mods.append(["palkkio", int(stats["bounty"])])
 	var cover: Prop = null if strike or stats.get("open", false) else cover_for(grid, target, from)

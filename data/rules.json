@@ -232,7 +232,7 @@
     "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 5 + 5 perkkiä." },
     "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." }
   },
-  "alert": { "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
+  "alert": { "surprise": 5, "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {
     "chance": 0.3,
     "storm": { "name": "Hiekkamyrsky", "text": "näkyvyys 6 ruutua, laukaus kuuluu 7 ruutua", "sight": 6, "gunshot": 7 },
@@ -258,7 +258,20 @@
     "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
     "practice_difficulty": 1, "exit_radius": 3.5, "group_gap": 7
   },
+  "errands": {
+    "pace": 2, "reach": 14, "stay": [2, 4], "rest": [1, 3], "lap": 3, "stroll": 2,
+    "needs": {
+      "drink": { "at": "cVn", "text": "Jano!", "weight": 3 },
+      "warm": { "at": "fire", "text": "Kylmä!", "weight": 2 },
+      "cards": { "at": "b", "text": "Kortit!", "weight": 2, "pair": true },
+      "horse": { "at": "Z", "text": "Hevoselle vettä!", "weight": 2 },
+      "wood": { "at": "p", "text": "Puita!", "weight": 1 },
+      "smoke": { "at": "W", "text": "Tupakka!", "weight": 1, "back": true },
+      "toilet": { "at": "TUJNv", "text": "Hätä!", "weight": 1 }
+    }
+  },
   "abilities": {
+    "sneak_factor": 2, "shadow_kills": 1,
     "dash_bonus": 1, "prone_shot": -2, "prone_near": 2, "rally_turns": 2, "regen_limit": 0.5, "scar_hp": 5, "scar_max": 20,
     "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2, "drag_pace": 0.5
   },
@@ -336,6 +349,9 @@
     "taskut": { "foe": false, "tree": "craft", "needs": "levy", "at": [6, 2], "name": "Isommat taskut", "effects": { "pockets": 1 }, "text": "Jokaista tarviketta mahtuu yksi enemmän, puukkoja kaksi enemmän." },
     "taito": { "foe": "!shotgun", "tree": "kill", "needs": "", "at": [4.5, 0], "levels": 3, "name": "Asetaito", "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla joka tasolla." },
     "vartio": { "tree": "kill", "needs": "taito", "at": [6.2, 1], "name": "Overwatch", "effects": { "overwatch": 1 }, "text": "[O] Vartioi 60 asteen aluetta ja päätä vuoro, 1 toiminto. Alueella liikkuvia ampuu kunnes lipas on tyhjä, jokaista kerran. -2 osumiin, vain vartaloon. Jousi ja norsupyssy ampuvat vain kerran." },
+    "hiipija": { "foe": false, "tree": "kill", "needs": "taito", "at": [2.9, 0.7], "levels": 2, "name": "Hiipijä", "effects": { "sneak": 1 }, "text": "[V] Hiivi: -1 ruutu liikettä, ja viholliset huomaavat sinut joka tasolla 1 ruutua lähempää, 2 ruutua lyömäase tai jousi kädessä. Loppuu, kun joku huomaa sinut." },
+    "yllattaja": { "foe": false, "tree": "kill", "needs": "hiipija", "at": [1.6, 0.9], "name": "Yllättäjä", "effects": { "ambush": 0.1 }, "text": "+10 % crittiin viholliseen, joka ei ole huomannut sinua. Lyömäaseella ja jousella +20 %." },
+    "varjo": { "foe": false, "tree": "kill", "needs": "yllattaja", "at": [0.3, 1.1], "name": "Varjotappaja", "effects": { "shadow": 1 }, "text": "+1 toiminto, kun tapat vihollisen, joka ei ole huomannut sinua, kerran vuorossa." },
     "voima": { "tree": "kill", "needs": "taito", "at": [4.5, 1], "levels": 3, "name": "Kovat panokset", "effects": { "damage": 0.05 }, "text": "+5 % vauriota kaikilla aseilla joka tasolla." },
     "kaksi": { "foe": "revolver", "tree": "kill", "needs": "voima", "at": [0.5, 2], "name": "Kaksi asetta", "effects": { "dual": 1 }, "text": "Voit kantaa toista yhden käden asetta. Ammu vuorotellen tai molemmilla yhdellä toiminnolla, jolloin kumpikin saa -4 osumiin. Haulikot ampuvat aina erikseen." },
     "sormi": { "foe": "pistol", "tree": "kill", "needs": "kaksi", "at": [0.5, 3], "levels": 3, "name": "Herkkä sormi", "effects": { "pistol_crit": 0.05 }, "text": "+5 % crittiin yhden käden aseilla joka tasolla." },

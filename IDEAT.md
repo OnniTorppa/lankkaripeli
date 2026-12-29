@@ -1428,6 +1428,41 @@ Käyttäjän päätös 29.12.2026: taistelu ei lopu heti, kun tehtävä täyttyy
 - Oletus: kuolema ja junasta putoaminen ovat yhä kuolema ja epäonnistuminen, vaikka tehtävä olisi suoritettu. Ironmanin keskeytys on yhä pako (kohta 70).
 - Oletus: kun vihollisia ei ole jäljellä, Toipuja ei enää paranna. Muuten vuoroja odottamalla saisi HP:t ilmaiseksi puoleen.
 
+### 128. Yllätys: +5 osumiin huomaamatta
+Käyttäjän päätös 29.12.2026: jos vihollinen ei ole huomannut pelaajaa ja pelaaja ei ole taistelussa, hän saa +5 osumiin.
+- Ehto: kohde ei ole hälytettynä eikä yksikään muu elossa oleva vihollinen ole hälytettynä.
+- Oletus: koskee vain pelaajaa ja kaikkia osumaheittoja: vartalo, pää, lähitaistelu, puukon heitto ja jousi. Haulikko osuu muutenkin aina.
+- Oletus: koskee vain ensimmäistä laukausta. Laukaus hälyttää kuuloetäisyydellä olevat, ja yhdenkin hälytys poistaa bonuksen. Hiljaisella aseella bonus jatkuu, kunnes joku huomaa.
+- Osumaerittelyssä oma rivi "yllätys +5".
+- Revolverilla perushahmolla: avoin 65 -> 90 %, half 40 -> 65 %, full 15 -> 40 %. Päähän avoimeen 30 -> 64 %.
+
+### 129. Tappopuun uusi haara: hiipiminen
+Käyttäjän päätös 29.12.2026. Haara lähtee Asetaidosta toiselle puolelle kuin Overwatch. Perkkien nimet ovat oletuksia.
+1. **Hiipijä** (2 tasoa): päälle ja pois, aktiivisena -1 ruutu liikettä. Vihollinen huomaa sinut taso x 1 ruutua lähempää, tai taso x 2, jos kädessä on lähitaisteluase tai jousi.
+2. **Yllättäjä** (käyttäjän "ambush"): +10 % crittiin viholliseen, joka ei ole huomannut sinua, tai +20 % lähitaisteluaseella ja jousella.
+3. **Varjotappaja:** +1 toiminto, kun tapat vihollisen, joka ei ole huomannut sinua.
+- Huomaamisetäisyys tasolla 2 lähitaisteluaseella tai jousella: edestä 12 -> 8, selän takaa 4 -> 0, yöllä 8 -> 4. Muilla aseilla 10 / 2 / 6.
+- Oletus: -1 liikettä vähennetään perusliikkeestä, joten huomaamatta 6 -> 4 ruutua toimintoa kohti ja taistelussa 3 -> 2.
+- Oletus: Hiipijän kytkeminen ei maksa toimintoa. Näppäin V (vapaa) ja nappi. Toimii vain, kun kukaan ei ole hälytettynä, muuten kytkeytyy pois. Kädessä = valittuna oleva ase.
+- Oletus: Varjotappajan toiminnolla voi myös hyökätä uudelleen, vaikka aseen vuororaja olisi täynnä (jousi ampuu normaalisti kerran vuorossa).
+- Varjotappaja toimii kerran vuorossa (käyttäjän päätös 29.12.2026).
+- Vaikutukset lasketaan yhteen kohdan 128 (+5 osumiin) ja Hiljaisen kuoleman (jousi 2x) kanssa. Vain pelaajalle.
+
+### 130. Vihollisen viereen päätetty vuoro paljastaa
+Käyttäjän päätös 29.12.2026 hiipimisen tasapainoksi: jos päätät vuorosi vihollisen viereen, hän huomaa sinut omalla vuorollaan.
+- Oletus: koskee kaikkia, myös ilman Hiipijää, ja myös selän takaa ja vinottain. Ei seinän läpi: samat viereiset ruudut, joihin lähitaistelu yltää.
+
+### 131. Vihollisten arki
+Käyttäjän päätös 29.12.2026: viholliset "elelevät omaa elämäänsä", liikkuvat ja tekevät asioita päämäärän mukaan, esim. janoinen menee kärryille tai baariin juomaan.
+- Nyt vain yksi kustakin ryhmästä partioi, muut seisovat paikallaan ja kääntyilevät.
+- Tietämätön vihollinen valitsee tarpeen, kävelee paikalle 2 ruutua vuorossa (kuten partio), viipyy 2-4 vuoroa ja valitsee uuden.
+- Oletuspaikat, jos kentällä on niitä: juominen (tiski, kärryt, kaivo), lämmittely nuotiolla, kortit pöydässä (kaksi yhdessä), hevosen juotto kaukalolla, puiden haku puupinolta, tupakka seinän vieressä, tarpeilla puun tai pensaan takana.
+- Oletus: näkyvän vihollisen päällä näkyy lyhyt puhekupla ("Jano!"), josta reitin voi päätellä.
+- Oletus: enintään puolet vihollisista on liikkeellä yhtä aikaa. Kohteen vartijat pysyvät 6 ruudun sisällä (kohta 120). Tarkka-ampujat eivät lähde paikaltaan.
+- Myös pomot elävät arkea ja liikkuvat (käyttäjän päätös 29.12.2026): tarinapomot, nemesis ja nimetyt. Oletus: Tex liikkuu vain tasanteillaan ja silloillaan, eikä hän laskeudu maahan.
+- Oletus: ruumiin näkeminen, laukaus tai pelaajan huomaaminen keskeyttää arjen kuten partion.
+- Heikkous: liikkuvaa on vaikeampi kiertää, joten hiipimisen onnistuminen (tavoite 25-35 %) mitataan kohtien 128-131 jälkeen uudelleen.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)
