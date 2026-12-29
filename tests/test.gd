@@ -3810,6 +3810,29 @@ func _test_horse() -> void:
 		p = b.player
 		var c: Vector3i = b._nearest_edge()
 		_check(c != b.NO_CELL and b.grid.routes_to(p.cell).has(c), "%s: hevonen löytää reunan %s" % [kind, c])
+	# Vika 46: hevonen ei saa tukkia ainoaa reittiä ulos kentän reunan kolosta
+	var stood: Vector3i = p.cell
+	var row: int = range(6, b.grid.size.y - 6).filter(func(y: int) -> bool: return range(y - 1, y + 4).all(func(at: int) -> bool: return b.grid.is_free(Vector3i(0, at, 0))) and b.grid.routes_to(p.cell).has(Vector3i(0, y, 0)))[0]
+	var rocks: Array = [Vector3i(0, row - 1, 0), Vector3i(1, row - 1, 0), Vector3i(1, row, 0), Vector3i(1, row + 1, 0)].filter(func(c: Vector3i) -> bool: return b.grid.is_free(c))
+	for c: Vector3i in rocks:
+		b.grid.blocked[c] = "koe"
+	b.grid.changed()
+	_place(b, p, Vector3i(0, row, 0))
+	var gate := Vector3i(0, row + 1, 0)
+	_check(b._nearest_edge() == gate and b._shuts_in(gate) and b.grid.is_free(gate), "lähin reuna on kolon ainoa uloskäynti")
+	var stall: Vector3i = b._horse_edge()
+	_check(stall != b.NO_CELL and stall != gate and not b._shuts_in(stall), "hevonen jättää reitin auki: %s, ei %s" % [stall, gate])
+	b._horse_cell = gate
+	b._bring_horse()
+	_check(b._horse_cell == stall and b.grid.routes_to(p.cell).has(stood), "myös saapuessa tarkistetaan reitti")
+	b.grid.blocked.erase(b._horse_cell)
+	b._horse.queue_free()
+	b._horse = null
+	b._horse_cell = b.NO_CELL
+	for c: Vector3i in rocks:
+		b.grid.blocked.erase(c)
+	b.grid.changed()
+	_place(b, p, stood)
 	var actions: int = p.actions
 	_key(KEY_M)
 	await _until(func() -> bool: return b._whistled and b.state == b.State.PLAYER)

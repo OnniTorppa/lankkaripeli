@@ -2904,12 +2904,35 @@ func _nearest_edge(from := player.cell) -> Vector3i:
 	return best
 
 
+## Hevosen paikka: lähin reunan ruutu, jossa hevonen ei tuki pelaajan reittiä. Jos sellaista ei ole, lähin.
+func _horse_edge() -> Vector3i:
+	var routes := grid.routes_to(player.cell).duplicate()
+	var edges: Array = routes.keys().filter(func(c: Vector3i) -> bool:
+		return c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1) and grid.is_free(c))
+	edges.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return routes[a] < routes[b])
+	for c: Vector3i in edges.slice(0, 40):
+		if not _shuts_in(c):
+			return c
+	return NO_CELL if edges.is_empty() else edges[0]
+
+
+## Jäisikö pelaaja suljettuun koloon, jos ruutu tukitaan.
+func _shuts_in(c: Vector3i) -> bool:
+	var before: int = grid.routes_to(player.cell).size()
+	grid.blocked[c] = ""
+	grid.changed()
+	var after: int = grid.routes_to(player.cell).size()
+	grid.blocked.erase(c)
+	grid.changed()
+	return after < before / 2
+
+
 ## Kerran tehtävässä: hevonen saapuu lähimpään reunaan, ja sen vierestä voi paeta.
 func try_whistle() -> bool:
 	if state != State.PLAYER or player.actions <= 0 or mission.is_empty() or _whistled:
 		return false
 	_note("vihellys")
-	var c := _nearest_edge()
+	var c := _horse_edge()
 	if c == NO_CELL:
 		_hud.add_log(Lang.t("Hevonen ei pääse luoksesi täältä"))
 		return false
@@ -2927,8 +2950,8 @@ func try_whistle() -> bool:
 
 
 func _bring_horse() -> void:
-	if not grid.is_free(_horse_cell):
-		var other := _nearest_edge()
+	if not grid.is_free(_horse_cell) or _shuts_in(_horse_cell):
+		var other := _horse_edge()
 		if other == NO_CELL:
 			return   # yritetään uudelleen seuraavalla vuorolla
 		_horse_cell = other
