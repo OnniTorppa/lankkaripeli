@@ -63,7 +63,95 @@ static func is_retreating(unit: Unit) -> bool:
 	# Loputon pakoilu ei johda mihinkään: hetken päästä haavoittunutkin palaa.
 	if unit.idle_turns > int(Rules.section("ai")["retreat_turns"]):
 		return false
+	return is_wounded(unit)
+
+
+static func is_wounded(unit: Unit) -> bool:
 	return unit.hp <= unit.max_hp * (unit.retreat_at + (scare if unit.side == 1 else 0.0))
+
+
+# --- Perääntyminen (kohta 122) ---
+
+## Etäisyys lähimpään katsojaan.
+static func gap(c: Vector3i, eyes: Array) -> float:
+	return eyes.reduce(func(least: float, eye: Vector3i) -> float: return minf(least, Combat.plan(c - eye).length()), INF)
+
+
+## Onko ruutu turvassa: kaukana kaikista katsojista eikä kenenkään näkyvissä.
+static func is_away(grid: Grid, c: Vector3i, eyes: Array) -> bool:
+	return gap(c, eyes) >= float(Rules.section("ai")["flight"]["distance"]) and eyes.all(func(eye: Vector3i) -> bool: return not Combat.can_see(grid, eye, c))
+
+
+## Kuinka kauas tällä vuorolla pitää vähintään päästä: selvästi kauemmas kuin nyt, tai turvallisen matkan päähän.
+static func _flee_least(unit: Unit, eyes: Array) -> float:
+	var rules: Dictionary = Rules.section("ai")["flight"]
+	return minf(gap(unit.cell, eyes) + float(rules["gain"]), float(rules["distance"]))
+
+
+## Turvallinen paikka, johon kannattaa pyrkiä: lähimmistä se, joka on lisäpisteiltään paras. Oma ruutu = sellaista ei ole.
+static func haven(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, pull: Callable) -> Vector3i:
+	var routes: Dictionary = grid.routes_to(unit.cell)
+	var least := float(Rules.section("ai")["flight"]["distance"])
+	var far: Array = routes.keys().filter(func(c: Vector3i) -> bool: return c != unit.cell and not danger.has(c) and gap(c, eyes) >= least and grid.is_free(c))
+	far.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return routes[a] < routes[b])
+	var best := unit.cell
+	var best_score := -INF
+	var found := 0
+	for c: Vector3i in far:
+		if not is_away(grid, c, eyes):
+			continue
+		var score: float = pull.call(c) - routes[c]
+		if score > best_score:
+			best = c
+			best_score = score
+		found += 1
+		if found >= 15:
+			break
+	return best
+
+
+## Reitti pois annetuilla toiminnoilla. Joka vuorolla pitää päästä selvästi kauemmas, joten suojaan ei jäädä. Tyhjä = reittiä ei ole.
+## pull = ruudun lisäpisteet: vihollinen hakeutuu omiensa luo, toveri pelaajan taakse.
+static func flee_path(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, steps: int, pull: Callable) -> Array[Vector3i]:
+	var reach := grid.flood(unit.cell, unit.move_range * steps)
+	var least := _flee_least(unit, eyes)
+	var goal := haven(grid, unit, eyes, danger, pull)
+	var rest: Dictionary = {} if goal == unit.cell else grid.routes_to(goal)
+	var best := unit.cell
+	var best_score := -INF
+	for c: Vector3i in reach["cost"]:
+		var far := gap(c, eyes)
+		if c == unit.cell or danger.has(c) or (far < least and not is_away(grid, c, eyes)):
+			continue
+		if not rest.is_empty() and rest.get(c, INF) > rest.get(unit.cell, INF) - 1.0 and far >= float(Rules.section("ai")["flight"]["distance"]) and not is_away(grid, c, eyes):
+			continue   # tarpeeksi kaukana: enää vain kohti piiloa
+		var score: float = minf(far, 20.0) - 0.3 * reach["cost"][c] - 6.0 * exposure(grid, c, eyes)
+		score += pull.call(c) if rest.is_empty() else -2.0 * minf(rest.get(c, 200.0), 200.0)
+		if is_away(grid, c, eyes):
+			score += 60.0
+		if score > best_score:
+			best = c
+			best_score = score
+	return Grid.path_to(reach, best)
+
+
+## Yhden toiminnon reitti kauempana olevaan suojaan, josta voi ampua jotakuta kohteista. Tyhjä = sellaista ei ole.
+static func flee_cover(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, targets: Array) -> Array[Vector3i]:
+	var reach := grid.flood(unit.cell, unit.move_range)
+	var least := gap(unit.cell, eyes) + float(Rules.section("ai")["flight"]["gain"])   # samaan suojaan ei jäädä
+	var best := unit.cell
+	var best_score := -INF
+	for c: Vector3i in reach["cost"]:
+		if danger.has(c) or gap(c, eyes) < least:
+			continue
+		for target: Vector3i in targets:
+			var cover := Combat.cover_for(grid, c, target)
+			var shot := shot_value(grid, unit, c, target) if cover != null else 0.0
+			var score := 40.0 * shot + 2.0 * gap(c, eyes) - 20.0 * exposure(grid, c, eyes)
+			if shot > 0.0 and score > best_score:
+				best = c
+				best_score = score
+	return Grid.path_to(reach, best)
 
 
 ## Kuinka hyvä laukaus ruudusta c on, 0..1. Nolla = ei kannata ampua.

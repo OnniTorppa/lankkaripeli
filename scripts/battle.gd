@@ -901,8 +901,16 @@ func _pace() -> float:
 	return float(Rules.section("turn")["explore_pace"]) if _is_quiet() else 1.0
 
 
+## Tietämätön näkee selkänsä taakse vain lähelle. Hälytetty ja etsivä vilkuilee joka suuntaan (kohta 124).
 func _notices(enemy: Unit, c: Vector3i) -> bool:
-	return Combat.distance(enemy.cell, c) <= mini(EnemyAI.notice, EnemyAI.lit_view if EnemyAI.lit.has(c) else EnemyAI.view) and Combat.can_see(grid, enemy.cell, c)
+	var reach := mini(EnemyAI.notice, EnemyAI.lit_view if EnemyAI.lit.has(c) else EnemyAI.view)
+	if _back_turned(enemy, c):
+		reach = mini(reach, int(Rules.section("alert")["back_sight"]))
+	return Combat.distance(enemy.cell, c) <= reach and Combat.can_see(grid, enemy.cell, c)
+
+
+func _back_turned(enemy: Unit, c: Vector3i) -> bool:
+	return not enemy.alert and enemy.search <= 0 and enemy.is_behind(c)
 
 
 ## Näköetäisyys kentän, sään ja kellonajan mukaan. Pienin jää voimaan.
@@ -1184,6 +1192,8 @@ func _patrol() -> void:
 			path = _path_towards(enemy, enemy.home, enemy.move_range * (2.0 if enemy.march else 1.0))
 		if path.is_empty():
 			enemy.march = false
+			if enemy.route.is_empty() and enemy.search <= 0:
+				_glance_around(enemy)
 			continue
 		path = _stop_at_wire(enemy, path)
 		grid.units.erase(enemy.cell)
@@ -1191,6 +1201,17 @@ func _patrol() -> void:
 		_stroll(enemy, path, walking)
 	while walking[0] > 0 and is_inside_tree():
 		await get_tree().process_frame
+
+
+## Paikallaan seisova kääntyy joka toisella vuorolla. Seinää ei jäädä tuijottamaan, jos muutakin on.
+func _glance_around(enemy: Unit) -> void:
+	if enemy.data.get("thing", false) or posmod(turn_number + enemy.cell.x + enemy.cell.y, int(Rules.section("alert")["turn_every"])) != 0:
+		return
+	var ways: Array = Grid.DIRS.filter(func(d: Vector3i) -> bool: return d.x * enemy.looks.y != d.y * enemy.looks.x or d.x * enemy.looks.x + d.y * enemy.looks.y < 0)
+	var open: Array = ways.filter(func(d: Vector3i) -> bool: return grid.in_bounds(enemy.cell + d * 2) and Combat.can_see(grid, enemy.cell, enemy.cell + d * 2))
+	if not open.is_empty():
+		ways = open
+	enemy.turn_to(ways[rng.randi_range(0, ways.size() - 1)])
 
 
 ## Matka katkeaa ensimmäiseen ruutuun, jossa toisen puolen ansalanka laukeaa.
@@ -1248,7 +1269,7 @@ func _run_friend(friend: Unit) -> void:
 		return
 	if _boxed_in():
 		await _follow(friend)
-	elif not friend.weapons.is_empty() and not _is_quiet() and _pick_target(friend) != null:
+	elif not friend.weapons.is_empty() and not _is_quiet() and (friend.flight > 0 or _pick_target(friend) != null):
 		await _run_unit(friend)
 	else:
 		await _follow(friend)
@@ -1370,7 +1391,9 @@ func _run_unit(unit: Unit) -> void:
 	if unit.unit_id in ["nemesis", "named"] and unit.hp < unit.max_hp * float(Rules.section("nemesis")["escape_hp"]):
 		if await _slip_away(unit):
 			return
-	if not unit.bolting and not unit.retreat_shown and unit.side == 1 and EnemyAI.is_retreating(unit) and _may_bolt(unit):
+	var asked := not unit.bolting and not unit.retreat_shown and not unit.cloth_asked and unit.side == 1 and EnemyAI.is_retreating(unit)
+	unit.cloth_asked = unit.cloth_asked or asked
+	if asked and _may_bolt(unit):
 		unit.retreat_shown = true
 		unit.wave_cloth()
 		if unit.aiming != null:
@@ -1385,6 +1408,8 @@ func _run_unit(unit: Unit) -> void:
 	var remembers := unit.side == 1 and _smart(unit, "memory")
 	if remembers:
 		_look(unit)
+	if await _withdraw(unit):
+		return
 	var target := _pick_target(unit)
 	if target == null and remembers and await _hunt(unit):
 		target = _pick_target(unit)
@@ -1410,7 +1435,7 @@ func _run_unit(unit: Unit) -> void:
 	var moved := false
 	var fired := false
 	var aim := _aim_at(unit, target)
-	if EnemyAI.is_retreating(unit) and not unit.retreat_shown and (not _smart(unit, "retreat") or EnemyAI.can_hide(grid, unit, _eyes(unit, aim), danger)):
+	if _shies(unit) and not unit.retreat_shown and (not _smart(unit, "retreat") or EnemyAI.can_hide(grid, unit, _eyes(unit, aim), danger)):
 		unit.retreat_shown = true
 		_say(unit, Lang.t("perääntyy"), Lang.t("Perääntyy!"), Color("ffd890"))
 	if unit.prone and not _under_rock(unit) and (unit.prone_turns >= int(Rules.section("ai")["prone_turns"]) or danger.has(unit.cell)):
@@ -1430,7 +1455,7 @@ func _run_unit(unit: Unit) -> void:
 		aim = _aim_at(unit, target)
 		var eyes := _eyes(unit, aim)
 		var spotted := _spies(unit, target.cell)
-		var fleeing := EnemyAI.is_retreating(unit)
+		var fleeing := _shies(unit)
 		if fleeing and _smart(unit, "retreat"):
 			fleeing = EnemyAI.can_hide(grid, unit, eyes, danger)
 		if unit.data.get("medic", false) and await _ai_medic(unit, danger):
@@ -1453,14 +1478,14 @@ func _run_unit(unit: Unit) -> void:
 			_say(unit, Lang.f("huutaa: kädet ylös! %s menettää toiminnon", target.display_name), Lang.t("Kädet ylös!"), Color("ffd040"))
 			await _beat(unit, 0.6)
 			continue
-		if unit.stat("duel") > 0.0 and not unit.duel_used and unit.shots_left > 0 and not EnemyAI.is_retreating(unit) and not Rules.weapon(gun).has("cone_deg") \
+		if unit.stat("duel") > 0.0 and not unit.duel_used and unit.shots_left > 0 and not _shies(unit) and not Rules.weapon(gun).has("cone_deg") \
 				and Combat.can_see(grid, unit.cell, target.cell) and Combat.cover_for(grid, target.cell, unit.cell) != null:
 			_begin_duel(unit, target, turn_number + (1 if unit.side == 0 else 2))
 			value = EnemyAI.shot_value(grid, unit, unit.cell, target.cell)
 		if _ai_treat(unit, value):
 			await _beat(unit, 0.6)
 			continue
-		if unit.count("smoke") > 0 and EnemyAI.is_retreating(unit) and Combat.can_see(grid, unit.cell, target.cell):
+		if unit.count("smoke") > 0 and _shies(unit) and Combat.can_see(grid, unit.cell, target.cell):
 			unit.actions -= 1
 			await _throw_item(unit, unit.cell, "smoke")
 			await _beat(unit, 0.3)
@@ -1535,7 +1560,7 @@ func _run_unit(unit: Unit) -> void:
 			unit.actions = 0
 			break
 		var path: Array[Vector3i] = []
-		if not (moved and can_shoot) and (not unit.prone or _under_rock(unit)) and not (can_shoot and not fleeing and EnemyAI.is_retreating(unit)):
+		if not (moved and can_shoot) and (not unit.prone or _under_rock(unit)) and not (can_shoot and not fleeing and _shies(unit)):
 			var mind := {"flee": fleeing, "hide": fleeing and _smart(unit, "retreat"), "careful": not spotted and _smart(unit, "careful")}
 			if _smart(unit, "danger"):
 				mind["eyes"] = eyes
@@ -1579,8 +1604,151 @@ func _run_unit(unit: Unit) -> void:
 		await _beat(unit, 0.25)
 	unit.prone_turns = unit.prone_turns + 1 if unit.prone else 0
 	unit.idle_turns = 0 if fired else unit.idle_turns + 1
-	if state != State.OVER and unit.hp > 0 and target != null and unit.watch.is_empty():
+	if state != State.OVER and unit.hp > 0 and target != null and unit.watch.is_empty() and unit.pose == "":
 		unit.face(_aim_at(unit, target))
+
+
+# --- Perääntyminen (kohta 122) ---
+
+## Pomot, nimetyt, etsityt ja junan viholliset perääntyvät vain lähimpään suojaan, kuten ennen.
+func _stands_firm(unit: Unit) -> bool:
+	return not _smart(unit, "retreat") or (unit.side == 1 and (_train != null or unit in [_boss, _named, _wanted] or unit.data.get("boss", false) or unit.unit_id in ["nemesis", "named"] or _group() == "prologue"))
+
+
+func _can_mend(unit: Unit) -> bool:
+	return unit.bandages > 0 or (unit.kits > 0 and not unit.injuries.is_empty()) or unit.stat("regen") > 0.0
+
+
+## Viholliset eivät peräänny, kun heitä on vähän jäljellä, ja kukin vain kerran. Toveri niin usein kuin voi parantaa itseään.
+func _may_withdraw(unit: Unit) -> bool:
+	if unit.side == 1:
+		return (unit.flights == 0 or unit.flight > 0) and enemies.filter(func(e: Unit) -> bool: return e.hp > 0).size() + _waiting.size() > int(Rules.section("ai")["flight"]["least_foes"])
+	return unit.flight > 0 or unit.flights == 0 or (_can_mend(unit) and unit.hp < unit.flight_hp)
+
+
+## Haluaako hahmo pois: varoo, hoitaa itseään ja puolustautuu suojasta, jos ei pääse perääntymään.
+func _shies(unit: Unit) -> bool:
+	return EnemyAI.is_retreating(unit) and (_stands_firm(unit) or _may_withdraw(unit))
+
+
+## Perääntyvän vuoro. Palauttaa false, jos hahmo taistelee tällä vuorolla tavalliseen tapaan.
+func _withdraw(unit: Unit) -> bool:
+	if _stands_firm(unit) or unit.aiming != null:
+		return false
+	var rules: Dictionary = Rules.section("ai")["flight"]
+	if not EnemyAI.is_wounded(unit) or not _may_withdraw(unit):
+		_end_flight(unit)
+		return false
+	var seen: Array = _foes(unit).filter(func(f: Unit) -> bool: return f.hp > 0 and _spies(unit, f.cell))
+	for foe: Unit in unit.known:
+		unit.flight_eyes[foe] = unit.known[foe]["cell"]
+	for foe: Unit in seen:
+		unit.flight_eyes[foe] = foe.cell
+	for foe: Variant in unit.flight_eyes.keys():
+		if not is_instance_valid(foe) or foe.hp <= 0:
+			unit.flight_eyes.erase(foe)
+	var eyes: Array = unit.flight_eyes.values()
+	if unit.flight == 2:
+		unit.flight_turns += 1
+	if unit.flight > 0 and (eyes.is_empty() or unit.flight_turns >= int(rules["wait"]) or (unit.flight == 2 and not seen.is_empty())):
+		_end_flight(unit)
+		return false
+	if eyes.is_empty():
+		return false
+	var danger := _danger_for(unit)
+	if not EnemyAI.is_away(grid, unit.cell, eyes):
+		var close := seen.any(func(f: Unit) -> bool: return Combat.is_adjacent(unit.cell, f.cell))
+		if close or EnemyAI.flee_path(grid, unit, eyes, danger, maxi(1, unit.actions), _pull_of(unit, eyes)).is_empty():
+			unit.flight_turns += int(unit.flight > 0)
+			return false
+		if unit.flight == 0:
+			unit.flight = 1
+			unit.flights += 1
+			unit.flight_turns = 0
+			unit.retreat_shown = true
+			_say(unit, Lang.t("perääntyy"), Lang.t("Perääntyy!"), Color("ffd890"))
+		unit.flight = 1
+		if _seen(unit):
+			_rig.focus(unit.position)
+		await _beat(unit, 0.5)
+		if unit.prone and unit.actions > 0 and not _under_rock(unit):
+			unit.actions -= 1
+			_stand_up(unit)
+			await _beat(unit, 0.4)
+		if unit.count("smoke") > 0 and unit.actions >= 2 and not seen.is_empty() and not grid.smoke.has(unit.cell):
+			unit.actions -= 1
+			await _throw_item(unit, unit.cell, "smoke")
+			await _beat(unit, 0.3)
+		if await _flee_and_shoot(unit, eyes, danger, seen):
+			return true
+		if unit.actions > 0 and unit.hp > 0 and state != State.OVER:
+			var path := EnemyAI.flee_path(grid, unit, eyes, danger, unit.actions, _pull_of(unit, eyes))
+			if not path.is_empty():
+				await _move_unit(unit, path, 1 if grid.flood(unit.cell, unit.move_range)["cost"].has(path[-1]) else unit.actions)
+	elif unit.flight == 0:
+		return false   # haavoittunut, mutta jo kaukana: ei tarvitse lähteä mihinkään
+	if unit.hp <= 0 or state == State.OVER:
+		return true
+	if EnemyAI.is_away(grid, unit.cell, eyes):
+		unit.flight = 2
+		await _recover(unit)
+	return true
+
+
+## Vihollinen hakeutuu omiensa luo, toveri pelaajan taakse.
+func _pull_of(unit: Unit, eyes: Array) -> Callable:
+	if unit.side == 0:
+		var front := EnemyAI.gap(player.cell, eyes)
+		return func(c: Vector3i) -> float: return (8.0 if EnemyAI.gap(c, eyes) > front else 0.0) - 0.8 * minf(Combat.plan(c - player.cell).length(), 20.0)
+	var mates: Array = enemies.filter(func(e: Unit) -> bool: return e != unit and e.hp > 0 and e.flight == 0 and not e.bolting).map(func(e: Unit) -> Vector3i: return e.cell)
+	return func(c: Vector3i) -> float: return 0.0 if mates.is_empty() else -0.8 * minf(EnemyAI.gap(c, mates), 20.0)
+
+
+## Pysähtyy matkalla kauempana olevaan suojaan ja ampuu sieltä. Näin perässä ei voi juosta avoimella.
+func _flee_and_shoot(unit: Unit, eyes: Array, danger: Dictionary, seen: Array) -> bool:
+	var gun: String = unit.weapons[0]
+	if unit.actions < 2 or unit.shots_left <= 0 or unit.ammo[gun] <= 0 or unit.prone or int(Rules.weapon(gun).get("actions", 1)) > 1:
+		return false
+	var path := EnemyAI.flee_cover(grid, unit, eyes, danger, seen.map(func(f: Unit) -> Vector3i: return f.cell))
+	if path.is_empty():
+		return false
+	await _move_unit(unit, path, 1)
+	if unit.hp <= 0 or state == State.OVER:
+		return true
+	var target := _pick_target(unit)
+	if unit.actions <= 0 or target == null or EnemyAI.shot_value(grid, unit, unit.cell, target.cell) <= 0.0 \
+			or (unit.side == 0 and Rules.weapon(gun).has("cone_deg") and Combat.in_cone(grid, unit.cell, target.cell, player.cell, unit.stats(gun))):
+		return false
+	unit.hold(gun)
+	await _beat(unit, 0.25)
+	unit.actions = 0
+	await _ai_shoot(unit, gun, target)
+	return true
+
+
+## Turvassa: sitoo haavansa ja lataa.
+func _recover(unit: Unit) -> void:
+	while unit.actions > 0:
+		if _ai_treat(unit, 0.0):
+			await _beat(unit, 0.6)
+			continue
+		var empty: Array = unit.weapons.filter(func(gun: String) -> bool: return unit.ammo[gun] < unit.capacity(gun))
+		if empty.is_empty():
+			return
+		unit.actions -= 1
+		unit.reload(empty[0])
+		_sounds.play("reload", unit.position)
+		_say(unit, Lang.t("lataa aseen"), Lang.t("Lataa"))
+		await _beat(unit, 0.6)
+
+
+func _end_flight(unit: Unit) -> void:
+	if unit.flight == 0:
+		return
+	unit.flight = 0
+	unit.flight_eyes = {}
+	unit.flight_hp = unit.hp
+	unit.idle_turns = 0
 
 
 ## Vastustajien ruudut, joista hahmo tietää olevansa vaarassa. Ilman koko vaaran arviota vain kohde.
@@ -1637,7 +1805,7 @@ func _cone_targets(shooter: Unit, gun: String, aim: Vector3i) -> Array:
 
 ## Side tai leikkaussarja, kun kukaan ei ole ampumalinjalla. Palauttaa true, jos hoiti.
 func _ai_treat(unit: Unit, value: float) -> bool:
-	if value > 0.0 and not EnemyAI.is_retreating(unit):
+	if value > 0.0 and not _shies(unit):
 		return false
 	if unit.kits > 0 and unit.actions >= int(Rules.section("abilities")["kit_actions"]) and not unit.injuries.is_empty():
 		unit.kits -= 1
@@ -1729,7 +1897,7 @@ func _ai_wants_watch(unit: Unit, gun: String, aim: Vector3i) -> bool:
 
 func _ai_wants_prone(unit: Unit, aim: Vector3i) -> bool:
 	return unit.stat("prone") > 0.0 and not unit.prone and unit.prone_turns == 0 and Combat.distance(unit.cell, aim) > int(Rules.section("abilities")["prone_near"]) \
-			and (EnemyAI.is_retreating(unit) or EnemyAI.sheltered(grid, unit.cell))
+			and (_shies(unit) or EnemyAI.sheltered(grid, unit.cell))
 
 
 func _start_aiming(unit: Unit, target: Unit) -> void:
@@ -2638,7 +2806,7 @@ func _find_corpses() -> void:
 		if body["side"] != 1:
 			continue
 		for enemy in enemies:
-			if enemy.alert or enemy in body["seen"] or Combat.distance(enemy.cell, body["cell"]) > int(Rules.section("alert")["corpse_sight"]) or not Combat.can_see(grid, enemy.cell, body["cell"]):
+			if enemy.alert or enemy in body["seen"] or Combat.distance(enemy.cell, body["cell"]) > int(Rules.section("alert")["back_sight" if _back_turned(enemy, body["cell"]) else "corpse_sight"]) or not Combat.can_see(grid, enemy.cell, body["cell"]):
 				continue
 			body["seen"].append(enemy)
 			enemy.search = int(Rules.section("alert")["search_turns"])
@@ -2918,13 +3086,24 @@ func _horse_edge() -> Vector3i:
 
 ## Jäisikö pelaaja suljettuun koloon, jos ruutu tukitaan.
 func _shuts_in(c: Vector3i) -> bool:
+	# Jos ruudun ympäri pääsee vierekkäisiä ruutuja pitkin, se ei voi katkaista reittiä. Koko kentän haku tarvitaan vain ahtaassa.
+	var ring: Array = Grid.DIRS.map(func(d: Vector3i) -> Vector3i: return c + d).filter(func(n: Vector3i) -> bool: return n == player.cell or grid.is_free(n))
+	var linked: Array = ring.slice(0, 1)
+	for n: Vector3i in linked:
+		for d: Vector3i in Combat.ORTHOGONAL:
+			if n + d in ring and not n + d in linked:
+				linked.append(n + d)
+	if linked.size() == ring.size():
+		return false
 	var before: int = grid.routes_to(player.cell).size()
-	grid.blocked[c] = ""
-	grid.changed()
-	var after: int = grid.routes_to(player.cell).size()
+	grid.blocked[c] = ""   # vain haun ajaksi, joten muistissa olevat reitit ja näkölinjat pysyvät voimassa
+	var after: int = grid.flood(player.cell, 15.0, true)["cost"].size()
+	if after < 150:   # pieni alue: lasketaan loppuun, onko se umpikolo
+		after = grid.flood(player.cell, INF, true)["cost"].size()
+		grid.blocked.erase(c)
+		return after < before / 2
 	grid.blocked.erase(c)
-	grid.changed()
-	return after < before / 2
+	return false
 
 
 ## Kerran tehtävässä: hevonen saapuu lähimpään reunaan, ja sen vierestä voi paeta.
@@ -5017,6 +5196,7 @@ func _process(_delta: float) -> void:
 		_update_roofs()
 		_shades.update(grid, _roof_state)
 		_update_goal()
+		_take_covers()
 		_update_status()   # vihollisen vuorollakin: vauriot, vammat ja hoito näkyvät heti
 	var lamp_before := _on_lamp
 	var c := _cell_under_mouse()
@@ -5027,6 +5207,33 @@ func _process(_delta: float) -> void:
 		_refresh_hover()
 	elif _arc.visible:
 		_arc.show_arc(player.muzzle(), Unit.cell_to_world(_hover), _arc.color())   # käsi voi vielä liikkua
+
+
+## Näkyvät hahmot asettuvat suojaan lähintä nähtyä vastustajaa vasten (kohta 123). Vain ulkonäköä.
+func _take_covers() -> void:
+	if state == State.OVER:
+		return
+	for unit: Unit in enemies + friends + [player]:
+		if unit.hp <= 0 or not unit.visible or unit.prone or unit.captive or unit.data.get("thing", false):
+			continue
+		var cover := _pose_cover(unit)
+		if cover == null:
+			unit.settle("")
+		else:
+			unit.settle("press" if cover.level == Prop.Level.FULL else "crouch", cover.cell - unit.cell)
+
+
+func _pose_cover(unit: Unit) -> Prop:
+	if unit.bolting or unit.aiming != null or (unit.side == 1 and not unit.alert):
+		return null
+	var nearest := NO_CELL
+	for foe: Unit in _foes(unit):
+		if foe.hp <= 0 or (unit.side == 0 and not _seen(foe)) or (unit.side == 1 and not unit.known.has(foe) and not _spies(unit, foe.cell)):
+			continue
+		var at := _aim_at(unit, foe)
+		if nearest == NO_CELL or Combat.distance(unit.cell, at) < Combat.distance(unit.cell, nearest):
+			nearest = at
+	return null if nearest == NO_CELL else Combat.cover_for(grid, unit.cell, nearest)
 
 
 ## Tehtävä ja nuoli lähimpään kohteeseen, jotta isolla kentällä ei tarvitse etsiä sokkona.

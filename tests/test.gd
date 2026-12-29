@@ -2963,6 +2963,168 @@ func _test_foes() -> void:
 	await _shot("74_tiedot")
 
 
+## Kohta 123: suojaan asettuminen näkyy, mutta ei muuta sääntöjä.
+func _poses(b: Node, a: Unit, walls: Callable, setup: Callable) -> void:
+	var g: Grid = b.grid
+	var p: Unit = b.player
+	var settled := func() -> void:
+		await _wait(0.9)
+		b._take_covers()
+		await _wait(0.9)
+	var crate := Vector3i(8, 11, 0)
+	walls.call([])
+	g.props[crate] = Prop.new("B", crate)
+	b.add_child(g.props[crate].build_node())
+	g.changed()
+	setup.call("bandit", Vector3i(8, 12, 0), Vector3i(8, 6, 0), "normal", ["memory"])
+	a.alert = false
+	a.hold(a.weapons[0])
+	await settled.call()
+	_check(a.pose == "", "tietämätön seisoo laatikon vieressä")
+	a.alert = true
+	b._look(a)
+	var chance: float = EnemyAI.shot_value(g, p, p.cell, a.cell)
+	await settled.call()
+	_check(a.pose == "crouch" and a._stance.position.y < -0.2, "matalan suojan takana kyykyssä")
+	_check(is_equal_approx(chance, EnemyAI.shot_value(g, p, p.cell, a.cell)), "asento ei muuta osumista")
+	a.start_turn()
+	a.face(p.cell)
+	await a.draw(a.weapons[0])
+	_check(a.pose == "" and a._stance.position.length() < 0.02 and absf(a._stance.rotation.y) < 0.02, "nousee ampumaan: %s" % a._stance.position)
+	var tip: Vector3 = a.muzzle()
+	_check(tip.y - a.position.y > 0.8 and tip.z < a.position.z - 0.4, "piippu on suojan yläpuolella: %s" % (tip - a.position))
+	await settled.call()
+	_check(a.pose == "crouch", "palaa kyykkyyn")
+	g.props[crate] = Prop.new("W", crate)
+	b.add_child(g.props[crate].build_node())
+	g.changed()
+	await settled.call()
+	_check(a.pose == "press" and Vector2(sin(a._stance.rotation.y + a._model.rotation.y), cos(a._stance.rotation.y + a._model.rotation.y)).distance_to(Vector2(0, -1)) < 0.05, "korkeaa suojaa vasten selkä edellä")
+	g.props.erase(crate)
+	g.changed()
+	await settled.call()
+	_check(a.pose == "" and a._stance.position.length() < 0.02, "suoja tuhoutui: nousee seisomaan")
+	g.props[crate] = Prop.new("B", crate)
+	b.add_child(g.props[crate].build_node())
+	g.changed()
+	await settled.call()
+	var way: Array[Vector3i] = [Vector3i(9, 12, 0), Vector3i(10, 12, 0)]
+	await a.walk(way)
+	_check(a.pose == "" and a._stance.position.length() < 0.02 and absf(a._knees[0].rotation.x) < 0.02, "kävelee suorana")
+	a.set_prone(true)
+	await settled.call()
+	_check(a.pose == "", "maassa makaava ei kyykisty")
+	a.set_prone(false)
+	await _wait(0.5)
+
+
+## Kohta 122: perääntyvä menee oikeasti pois, ampuu matkalla suojasta, hoitaa itsensä ja palaa.
+func _withdrawals(b: Node, a: Unit, walls: Callable, setup: Callable) -> void:
+	var g: Grid = b.grid
+	var p: Unit = b.player
+	var size: Vector2i = g.size
+	g.size = Vector2i(44, 24)
+	var mates: Array = []
+	for i in 3:
+		var mate: Unit = b._spawn("bandit", Vector3i(40, 18 + 2 * i, 0), {}, Color.WHITE)
+		b.enemies.append(mate)
+		mates.append(mate)
+	# Seinä kaukana antaa piilon, laatikkorivi matkalla suojan
+	var wall: Array = range(6, 20).map(func(y: int) -> Vector3i: return Vector3i(24, y, 0))
+	var run := func(unit: Unit, turns: int) -> Array:
+		var trail: Array = [unit.cell]
+		for i in turns:
+			await b._run_unit(unit)
+			trail.append(unit.cell)
+			if unit.flight == 2:
+				break
+		return trail
+	walls.call(wall)
+	setup.call("bandit", Vector3i(10, 12, 0), Vector3i(4, 12, 0), "easy", ["memory", "retreat"])
+	a.hp = 30
+	a.bandages = 2
+	a.shots_left = 0
+	var trail: Array = await run.call(a, 9)
+	var gaps: Array = trail.map(func(c: Vector3i) -> float: return Combat.plan(c - p.cell).length())
+	_check(a.flight == 2 and gaps[-1] >= 12.0 and not Combat.can_see(g, p.cell, a.cell), "perääntyy piiloon ja 12 ruudun päähän: %s" % [trail])
+	_check(range(1, gaps.size() - 1).all(func(i: int) -> bool: return gaps[i] >= minf(gaps[i - 1] + 2.0, 12.0)), "joka vuorolla vähintään 2 ruutua kauemmas: %s" % [gaps.map(func(d: float) -> String: return "%.1f" % d)])
+	for i in 2:
+		if a.flight == 2:
+			await b._run_unit(a)
+	_check(a.hp > 45 and a.bandages < 2 and a.flight == 0 and a.ammo[a.weapons[0]] == a.capacity(a.weapons[0]), "sitoo haavansa, lataa ja palaa taisteluun: HP %d" % a.hp)
+	a.hp = 20
+	_check(not b._may_withdraw(a) and not b._shies(a), "vihollinen perääntyy vain kerran")
+
+	# Ilman siteitä palaa viimeistään neljän vuoron päästä
+	setup.call("bandit", Vector3i(30, 12, 0), Vector3i(4, 12, 0), "easy", ["memory", "retreat"])
+	a.hp = 30
+	a.flight = 2
+	a.flights = 1
+	a.flight_eyes = {p: p.cell}
+	a.informed = true
+	a.known = {p: {"cell": p.cell, "news": 1}}
+	var waited := 0
+	while a.flight == 2 and waited < 10:
+		waited += 1
+		await b._run_unit(a)
+	_check(waited == 4, "palaa viimeistään 4 vuoron päästä: %d" % waited)
+
+	# Laukaus matkalla: suoja kauempana ja näköyhteys
+	walls.call(wall)
+	var crate := Vector3i(14, 12, 0)
+	g.props[crate] = Prop.new("B", crate)
+	b.add_child(g.props[crate].build_node())
+	g.changed()
+	setup.call("bandit", Vector3i(13, 11, 0), Vector3i(6, 10, 0), "normal", ["memory", "retreat"])
+	a.hp = 30
+	a.ammo[a.weapons[0]] = a.capacity(a.weapons[0])
+	var from: float = Combat.plan(a.cell - p.cell).length()
+	await b._run_unit(a)
+	_check(a.flight == 1 and a.ammo[a.weapons[0]] < a.capacity(a.weapons[0]) and Combat.cover_for(g, a.cell, p.cell) != null and Combat.plan(a.cell - p.cell).length() >= from + 2.0, "ampuu matkalla suojasta: %s" % a.cell)
+	var stop: Vector3i = a.cell
+	await b._run_unit(a)
+	_check(a.cell != stop, "jatkaa matkaa seuraavalla vuorolla: %s -> %s" % [stop, a.cell])
+
+	# Kun jäljellä on kolme, kesken oleva perääntyminen loppuu. Vieressä oleva estää lähdön.
+	mates[0].hp = 0
+	await b._run_unit(a)
+	_check(a.flight == 0 and not b._shies(a), "kolme jäljellä: perääntyminen loppuu")
+	mates[0].hp = 60
+	walls.call(wall)
+	setup.call("bandit", Vector3i(10, 12, 0), Vector3i(9, 12, 0), "easy", ["memory", "retreat"])
+	a.hp = 30
+	await b._run_unit(a)
+	_check(a.flights == 0, "vastustaja vieressä: ei käännä selkäänsä")
+
+	# Toveri: niin monta kertaa kuin voi parantaa itseään, muuten kerran
+	setup.call("bandit", Vector3i(14, 12, 0), Vector3i(20, 3, 0), "easy", ["memory", "retreat"])
+	var pal: Unit = b._add_friend("farmer", Vector3i(19, 12, 0))
+	pal.hp = roundi(pal.max_hp * 0.3)
+	pal.bandages = 0
+	_check(b._may_withdraw(pal), "toveri voi perääntyä")
+	await run.call(pal, 8)
+	_check(pal.flights == 1 and Combat.plan(pal.cell - a.cell).length() > 7.0, "toveri perääntyy: %s" % pal.cell)
+	b._end_flight(pal)
+	pal.hp -= 5
+	_check(not b._may_withdraw(pal), "toveri ilman siteitä perääntyy vain kerran")
+	pal.bandages = 1
+	_check(b._may_withdraw(pal), "side riittää uuteen perääntymiseen")
+	pal.bandages = 0
+	pal.effects = {"regen": 0.05}
+	_check(b._may_withdraw(pal), "itsestään parantava perkki riittää uuteen perääntymiseen")
+	pal.hp = pal.flight_hp
+	_check(not b._may_withdraw(pal), "uudestaan vasta uuden osuman jälkeen")
+	b.friends.erase(pal)
+	g.units.erase(pal.cell)
+	pal.queue_free()
+	for mate: Unit in mates:
+		b.enemies.erase(mate)
+		g.units.erase(mate.cell)
+		mate.queue_free()
+	g.size = size
+	g.changed()
+
+
 ## Kohta 111: vihollisten opitut käytökset, jokainen kytkimen kanssa ja ilman.
 func _test_smart() -> void:
 	Engine.time_scale = 8.0
@@ -3007,6 +3169,12 @@ func _test_smart() -> void:
 		a.watch = {}
 		a.aiming = null
 		a.retreat_shown = true
+		a.flight = 0
+		a.flights = 0
+		a.flight_turns = 0
+		a.flight_hp = 1 << 30
+		a.flight_eyes = {}
+		a.injuries = []
 		a.alert = true
 		a.known = {}
 		a.informed = false
@@ -3062,12 +3230,14 @@ func _test_smart() -> void:
 	_check(EnemyAI.is_retreating(a) and not EnemyAI.can_hide(g, a, [p.cell], {}), "avoimella ei ole piiloa")
 	before = a.cell
 	await b._run_unit(a)
-	_check(a.cell == before and a.shots_left == 0, "haavoittunut ampuu eikä juokse avoimelle")
+	_check(a.shots_left == 0, "viimeinen vihollinen jää taistelemaan haavoittuneenakin")
 	walls.call(row.call(13, 7, 9))
 	setup.call("bandit", Vector3i(8, 12, 0), Vector3i(8, 6, 0), "easy", ["retreat"])
 	a.hp = 30
 	await b._run_unit(a)
-	_check(EnemyAI.hidden(g, a.cell, [p.cell]) and a.cell != Vector3i(8, 12, 0), "haavoittunut pääsee piiloon: %s" % a.cell)
+	_check(EnemyAI.is_retreating(a) and not b._shies(a) and a.flights == 0, "viimeiset kolme eivät peräänny")
+	await _withdrawals(b, a, walls, setup)
+	await _poses(b, a, walls, setup)
 
 	# 3. Suojasta suojaan
 	walls.call(row.call(9, 4, 12) + [Vector3i(8, 13, 0)])
@@ -3810,6 +3980,16 @@ func _test_horse() -> void:
 		p = b.player
 		var c: Vector3i = b._nearest_edge()
 		_check(c != b.NO_CELL and b.grid.routes_to(p.cell).has(c), "%s: hevonen löytää reunan %s" % [kind, c])
+		var differ := 0   # nopea päättely on samaa mieltä koko kentän haun kanssa
+		for edge: Vector3i in b.grid.routes_to(p.cell).keys().filter(func(e: Vector3i) -> bool: return e.z == 0 and (e.x == 0 or e.y == 0) and b.grid.is_free(e)).slice(0, 25):
+			var quick: bool = b._shuts_in(edge)
+			var before: int = b.grid.routes_to(p.cell).size()
+			b.grid.blocked[edge] = ""
+			b.grid.changed()
+			differ += int(quick != (b.grid.routes_to(p.cell).size() < before / 2))
+			b.grid.blocked.erase(edge)
+			b.grid.changed()
+		_check(differ == 0, "%s: reitin katkeaminen päätellään oikein" % kind)
 	# Vika 46: hevonen ei saa tukkia ainoaa reittiä ulos kentän reunan kolosta
 	var stood: Vector3i = p.cell
 	var row: int = range(6, b.grid.size.y - 6).filter(func(y: int) -> bool: return range(y - 1, y + 4).all(func(at: int) -> bool: return b.grid.is_free(Vector3i(0, at, 0))) and b.grid.routes_to(p.cell).has(Vector3i(0, y, 0)))[0]
@@ -3820,7 +4000,9 @@ func _test_horse() -> void:
 	_place(b, p, Vector3i(0, row, 0))
 	var gate := Vector3i(0, row + 1, 0)
 	_check(b._nearest_edge() == gate and b._shuts_in(gate) and b.grid.is_free(gate), "lähin reuna on kolon ainoa uloskäynti")
+	var clock := Time.get_ticks_usec()
 	var stall: Vector3i = b._horse_edge()
+	print("MITTA hevosen paikka %.1f ms" % ((Time.get_ticks_usec() - clock) / 1000.0))
 	_check(stall != b.NO_CELL and stall != gate and not b._shuts_in(stall), "hevonen jättää reitin auki: %s, ei %s" % [stall, gate])
 	b._horse_cell = gate
 	b._bring_horse()
@@ -4293,6 +4475,7 @@ func _test_guards() -> void:
 			near = c
 			break
 	_place(b, other, near)
+	other.face(body["cell"])
 	b._spot()
 	_check(other.search == 3 and not other.alert, "ruumiin nähnyt etsii, mutta ei tiedä pelaajasta")
 	EnemyAI.view = 0
@@ -4302,6 +4485,7 @@ func _test_guards() -> void:
 	b._spot()
 	_check(other.search == 0, "samasta ruumiista ei hälytytä uudestaan")
 	EnemyAI.view = 12
+	await _backs(b, other)
 
 	# Hälytyskello: juoksija ja katkaistu naru
 	b = await _bell_battle()
@@ -4395,6 +4579,60 @@ func _test_guards() -> void:
 	await _wait(0.5)
 	_check(current_scene != null and current_scene.get("state") == null, "partion aikana pääsee valikkoon")
 
+
+
+## Kohta 124: tietämätön näkee selkänsä taakse vain 4 ruutua ja kääntyilee paikallaan.
+func _backs(b: Node, e: Unit) -> void:
+	var g: Grid = b.grid
+	var kept := [g.props, g.floors, g.units]
+	g.props = {}
+	g.floors = {}
+	g.units = {}
+	g.changed()
+	var at := Vector3i(g.size.x / 2, g.size.y / 2, 0)
+	_place(b, e, at)
+	e.home = at
+	e.search = 0
+	e.alert = false
+	e.face(at + Vector3i(0, -1, 0))
+	var ahead: Callable = func(d: Vector3i) -> bool: return b._notices(e, at + d)
+	_check(ahead.call(Vector3i(0, -11, 0)) and ahead.call(Vector3i(8, 0, 0)) and ahead.call(Vector3i(6, -6, 0)), "eteen ja sivulle näkee kauas")
+	_check(ahead.call(Vector3i(0, 4, 0)) and not ahead.call(Vector3i(0, 5, 0)) and not ahead.call(Vector3i(6, 1, 0)), "taakse näkee 4 ruutua")
+	e.search = 2
+	_check(ahead.call(Vector3i(0, 8, 0)), "etsivä näkee joka suuntaan")
+	e.search = 0
+	e.alert = true
+	_check(ahead.call(Vector3i(0, 8, 0)), "hälytetty näkee joka suuntaan")
+	e.alert = false
+	var body := {"cell": at + Vector3i(0, 5, 0), "side": 1, "seen": []}
+	var bodies: Array = b._corpses.duplicate()
+	b._corpses.assign([body])
+	b._find_corpses()
+	_check(e.search == 0, "ruumis 5 ruudun päässä selän takana jää huomaamatta")
+	e.face(body["cell"])
+	b._find_corpses()
+	_check(e.search > 0, "sama ruumis edessä huomataan")
+	b._corpses.assign(bodies)
+	e.search = 0
+	var turns := 0
+	var angles_ok := true
+	var before := e.looks
+	for i in 6:
+		b.turn_number += 1
+		await b._patrol()
+		await _wait(0.1)
+		turns += int(e.looks != before)
+		before = e.looks
+		angles_ok = angles_ok and Vector2(-sin(e._model.rotation.y), -cos(e._model.rotation.y)).distance_to(Vector2(e.looks.x, e.looks.y).normalized()) < 0.05
+	_check(turns == 3 and e.cell == at, "seisova vartija kääntyy joka toisella vuorolla: %d / 6" % turns)
+	_check(angles_ok, "hahmo osoittaa katseen suuntaan")
+	var way: Array[Vector3i] = [at + Vector3i(1, 0, 0), at + Vector3i(1, 1, 0)]
+	e.warp(way)
+	_check(e.looks == Vector3i(0, 1, 0) and e.cell == way[1], "kävelijä katsoo kulkusuuntaan")
+	g.props = kept[0]
+	g.floors = kept[1]
+	g.units = kept[2]
+	g.changed()
 
 
 func _far_spot(b: Node) -> Vector3i:

@@ -208,6 +208,7 @@
   "ai": {
     "retreat_below_hp": 0.45,
     "retreat_turns": 4,
+    "flight": { "distance": 12, "gain": 2, "wait": 4, "least_foes": 3 },
     "approach": 4,
     "high_ground": 25,
     "threat": 80,
@@ -231,7 +232,7 @@
     "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 5 + 5 perkkiä." },
     "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." }
   },
-  "alert": { "sight": 12, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
+  "alert": { "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {
     "chance": 0.3,
     "storm": { "name": "Hiekkamyrsky", "text": "näkyvyys 6 ruutua, laukaus kuuluu 7 ruutua", "sight": 6, "gunshot": 7 },

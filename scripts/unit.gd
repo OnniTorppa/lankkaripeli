@@ -20,6 +20,14 @@ const SHOULDER := Vector3(4, 20, 0)
 const UPPER := 5.0
 const FORE := 5.5
 const HANG := Vector3(5.0, 10.2, 0)
+## Suoja-asennot: jalkojen kulmat, vartalon lasku ja ase piippu pystyssä, ettei se mene suojan läpi.
+const POSES := {
+	"crouch": {"legs": Vector2(1.45, -0.1), "knees": Vector2(-1.45, -1.45), "drop": -0.29, "gun": {"at": Vector3(4, 13, -7), "turn": Vector3(84, 0, 0)}},
+	"press": {"legs": Vector2(0.0, 0.45), "knees": Vector2(0.0, -0.6), "drop": 0.0, "gun": {"at": Vector3(4, 13, -7), "turn": Vector3(70, 0, 0)}},
+}
+const POSE_TIME := 0.3
+const RISE_TIME := 0.12
+const TOUCH := 8.7                        # suojan pinta voxeleina ruudun keskeltä, pieni rako jää
 const SEAT := -0.42                       # istuvan hahmon korkeus
 ## Aseen paikka kädessä: ote, ja mihin kohtaan asetta vasen käsi tarttuu.
 const HELD := {
@@ -66,8 +74,15 @@ var alert := false             # onko vihollinen huomannut pelaajan
 var home: Vector3i
 var post := Vector3i(-1, -1, -1)   # tehtävän kohde, jota hän vartioi
 var data: Dictionary
+var looks := Vector3i(0, -1, 0)   # katseen suunta: tietämätön vihollinen näkee taakseen huonosti
 var idle_turns := 0       # vihollisen peräkkäiset vuorot ilman laukausta
 var retreat_shown := false
+var cloth_asked := false  # onko jo arvottu, luovuttaako hän
+var flight := 0           # perääntyminen: 0 = ei, 1 = matkalla pois, 2 = turvassa
+var flights := 0          # montako kertaa on perääntynyt
+var flight_turns := 0     # vuorot turvassa tai umpikujassa
+var flight_eyes: Dictionary = {}   # vastustaja -> ruutu, jossa hän näki tämän viimeksi
+var flight_hp := 1 << 30  # HP edellisen perääntymisen lopussa: uudelleen vasta uusien vammojen jälkeen
 var bolting := false      # pakenee lopullisesti valkoinen liina kädessä eikä enää hyökkää
 var perks: Array = []          # perkkien tunnukset, näytetään tiedoissa
 var kits := 0                  # leikkaussarjat
@@ -130,9 +145,18 @@ var hand_left := _mirror(HANG):
 		hand_left = value
 		_bend(_arms[1], _mirror(SHOULDER + Vector3(_girth.x, 0, 0)), value)
 
+var pose := ""                # "crouch" tai "press", kun hahmo on asettunut suojaan. Vain ulkonäköä.
+var _pose_way := Vector3i.ZERO
+var _pose_wait := 0            # aikaisintaan tällöin takaisin suojaan (ms)
+var _on_move := false
+var _posing: Tween
+var _turning: Tween
+var _stance := Node3D.new()    # asennon siirto ja kääntö, muu liike on mallissa
 var _model := Node3D.new()
 var _left: Node3D
 var _right: Node3D
+var _knees: Array[Node3D] = []
+var _leg_meshes: Array = []   # [suora jalka, reisi (voxelit, kunnes tarvitaan), siirto]
 var _arms: Array = [[], []]   # [olkavarsi, kyynärvarsi] oikealle ja vasemmalle
 var _pieces: Array = []       # [malli, voxelit, siirto], hajoamista varten
 var _guns: Dictionary = {}    # aseen tunnus -> malli
@@ -166,7 +190,8 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	cell = start
 	home = start
 	position = cell_to_world(start)
-	add_child(_model)
+	add_child(_stance)
+	_stance.add_child(_model)
 	_girth = parts.get("girth", Vector2.ZERO)
 	_hang = HANG + Vector3(_girth.x, 0, 0)
 	_add_piece(parts.get("body", {}), Voxels.CENTERED)
@@ -375,17 +400,41 @@ func heal(amount: int) -> void:
 	_draw_bar(hp)
 
 
-func _add_piece(voxels: Dictionary, offset: Vector3) -> Node3D:
+func _add_piece(voxels: Dictionary, offset: Vector3) -> MeshInstance3D:
 	var node := Voxels.build(voxels, Voxels.PERSON_SIZE, offset, false)
 	_model.add_child(node)
 	_pieces.append([node, voxels, offset])
 	return node
 
 
-func _add_leg(voxels: Dictionary) -> Node3D:
-	var leg := _add_piece(voxels, Voxels.CENTERED - Vector3(0, Voxels.HIP, 0))
+func _add_leg(voxels: Dictionary) -> MeshInstance3D:
+	var knee := Voxels.HIP / 2
+	var thigh := {}
+	var shin := {}
+	for v: Vector3i in voxels:
+		(shin if v.y < knee else thigh)[v] = voxels[v]
+	var offset := Voxels.CENTERED - Vector3(0, Voxels.HIP, 0)
+	var leg := _add_piece(voxels, offset)
 	leg.position.y = Voxels.HIP * Voxels.PERSON_SIZE
+	# Suora jalka on yksi kappale, joten polvi ei maksa piirtoaikaa ennen kuin se taipuu.
+	var low := Voxels.build(shin, Voxels.PERSON_SIZE, Voxels.CENTERED - Vector3(0, knee, 0), false)
+	low.position.y = -(Voxels.HIP - knee) * Voxels.PERSON_SIZE
+	low.visible = false
+	leg.add_child(low)
+	_knees.append(low)
+	_leg_meshes.append([leg.mesh, thigh, offset])
 	return leg
+
+
+## Vaihtaa suoran jalan reideksi ja sääreksi tai takaisin.
+func _bend_knees(on: bool) -> void:
+	for i in 2:
+		var leg: MeshInstance3D = [_left, _right][i]
+		var parts: Array = _leg_meshes[i]
+		if on and parts[1] is Dictionary:
+			parts[1] = Voxels.build_mesh(parts[1], Voxels.PERSON_SIZE, parts[2], [], false)
+		leg.mesh = parts[1] if on else parts[0]
+		_knees[i].visible = on
 
 
 # --- Kädet ja aseet ---
@@ -462,6 +511,8 @@ func _stored_normal(id: String) -> Dictionary:
 func _held_place(id: String) -> Dictionary:
 	var kind := Rules.base(id)
 	var place: Dictionary = HELD.get(kind, HELD["revolver"])
+	if pose != "" and not prone:
+		return _posed_place(kind, place)
 	if not prone:
 		if _girth.x != 0.0:
 			place = place.duplicate()
@@ -519,11 +570,11 @@ func hold_second(id: String) -> void:
 	await _swap.finished
 
 
-func _grip(id: String) -> void:
+func _grip(id: String, time := 0.24) -> void:
 	var place := _held_place(id)
-	_move_hand("hand_right", place["at"], 0.24, false)
-	_move_gun(id, place, 0.24)
-	_move_hand("hand_left", place["at"] + place["left"] if place.has("left") else _mirror(_hang), 0.24, true)
+	_move_hand("hand_right", place["at"], time, false)
+	_move_gun(id, place, time)
+	_move_hand("hand_left", place["at"] + place["left"] if place.has("left") else _mirror(_hang), time, true)
 
 
 ## Lyönti: ase nousee olalle ja tulee alas eteen. Nyrkeillä vain käsi liikkuu.
@@ -553,6 +604,7 @@ func kick() -> void:
 
 ## Köydellä ylös: ensin suoraan ylös, sitten reunan yli.
 func climb_to(c: Vector3i) -> void:
+	_rise()
 	cell = c
 	var to := cell_to_world(c)
 	var tween := create_tween().set_trans(Tween.TRANS_SINE)
@@ -571,6 +623,7 @@ func slide_to(c: Vector3i) -> void:
 func set_prone(value: bool) -> void:
 	if prone == value:
 		return
+	_rise()
 	prone = value
 	var tween := create_tween().set_trans(Tween.TRANS_SINE)
 	tween.tween_method(_lean, 0.0 if value else 1.0, 1.0 if value else 0.0, 0.3)
@@ -579,6 +632,111 @@ func set_prone(value: bool) -> void:
 			_swap.kill()
 		_swap = create_tween().set_trans(Tween.TRANS_SINE)
 		_grip(_held)
+
+
+# --- Suojaan asettuminen (kohta 123) ---
+
+func _posed_place(kind: String, place: Dictionary) -> Dictionary:
+	var up: Dictionary = POSES[pose]["gun"].duplicate()
+	up["at"] += Vector3(_girth.x, 0, 0)
+	if kind == "bow":
+		up["at"] += Vector3(2, 4, 2)   # polven yläpuolelle
+	elif place.has("left"):
+		up["left"] = Vector3(-1, 4.0, 0.5)
+	if kind in ["tnt", "bow"]:
+		up["turn"] = Vector3.ZERO
+	elif kind in ["axe", "pick"]:
+		up["roll"] = 90.0   # terä sivulle
+	return up
+
+
+## Asettuu suojaan. way = suunta suojaan. Matalan takana kyykkyyn, korkeaa vasten selkä edellä. Tyhjä asento = seisomaan.
+func settle(kind: String, way := Vector3i.ZERO) -> void:
+	if (kind == pose and (kind == "" or way == _pose_way)) or _on_move or prone or Time.get_ticks_msec() < _pose_wait or (_swap != null and _swap.is_valid() and _swap.is_running()):
+		return
+	if kind == "":
+		_rise()
+		return
+	pose = kind
+	_pose_way = way
+	_bend_knees(true)
+	var rules: Dictionary = POSES[kind]
+	var to := way if kind == "crouch" else -way
+	var turn := wrapf(atan2(-to.x, -to.y) - _model.rotation.y - _stance.rotation.y, -PI, PI)
+	# Malli siirtyy kiinni suojaan, mutta mikään sen osa ei mene suojan sisään.
+	var side := -1.0 if kind == "crouch" else 1.0
+	var shift := clampf(TOUCH - _extent(side), -5.0, 6.0) * Voxels.PERSON_SIZE
+	var at := Vector3(way.x, 0, way.y) * shift + Vector3(0, rules["drop"], 0)
+	_pose_to(at, _stance.rotation.y + turn, rules["legs"], rules["knees"], POSE_TIME)
+	_regrip(POSE_TIME)
+
+
+## Kuinka kauas malli ulottuu suojan puolelle asennossaan, voxeleina.
+func _extent(side: float) -> float:
+	var out := 0.0
+	var legs: Vector2 = POSES[pose]["legs"]
+	var knees: Vector2 = POSES[pose]["knees"]
+	for node: MeshInstance3D in _pieces.map(func(piece: Array) -> Node3D: return piece[0]) + _knees:
+		if not (node.visible or node in _knees) or node.mesh == null or _arms.any(func(arm: Array) -> bool: return node in arm):
+			continue
+		var at := node.transform
+		if node == _left or node == _right:
+			at.basis = Basis(Vector3.RIGHT, legs.x if node == _left else legs.y)
+		elif node in _knees:
+			var first := node == _knees[0]
+			at.basis = Basis(Vector3.RIGHT, knees.x if first else knees.y)
+			at = Transform3D(Basis(Vector3.RIGHT, legs.x if first else legs.y), (_left if first else _right).position) * at
+		for id: String in _guns:
+			if _guns[id] == node:
+				var place := _held_place(id) if id == _held else _stored(id)
+				at = Transform3D(Basis(_turn_of(place)), place["at"] * Voxels.PERSON_SIZE)
+		var box := at * node.get_aabb()
+		out = maxf(out, (box.end.z if side > 0.0 else -box.position.z) / Voxels.PERSON_SIZE)
+	return out
+
+
+func _pose_to(at: Vector3, turn: float, legs: Vector2, knees: Vector2, time: float) -> void:
+	if _posing != null:
+		_posing.kill()
+	_posing = create_tween().set_trans(Tween.TRANS_SINE).set_parallel()
+	_posing.tween_property(_stance, "position", at, time)
+	_posing.tween_property(_stance, "rotation:y", turn, time)
+	_posing.tween_property(_knees[0], "rotation:x", knees.x, time)
+	_posing.tween_property(_knees[1], "rotation:x", knees.y, time)
+	if not _on_move:
+		_posing.tween_property(_left, "rotation:x", legs.x, time)
+		_posing.tween_property(_right, "rotation:x", legs.y, time)
+
+
+func _regrip(time: float) -> void:
+	if not _guns.has(_held):
+		return
+	if _swap != null:
+		_swap.kill()
+	_swap = create_tween().set_trans(Tween.TRANS_SINE)
+	_grip(_held, time)
+
+
+## Nousee suojasta ampumaan, lyömään tai liikkeelle.
+func _rise(at_once := false) -> void:
+	_pose_wait = Time.get_ticks_msec() + int(700.0 / Engine.time_scale)
+	if pose == "":
+		return
+	pose = ""
+	_stance.rotation.y = wrapf(_stance.rotation.y, -PI, PI)
+	if at_once or not is_inside_tree():
+		if _posing != null:
+			_posing.kill()
+		_stance.transform = Transform3D.IDENTITY
+		for knee in _knees:
+			knee.rotation.x = 0.0
+		_bend_knees(false)
+		_stride(0.0)
+	else:
+		_pose_to(Vector3.ZERO, 0.0, Vector2.ZERO, Vector2.ZERO, RISE_TIME)
+		_posing.chain().tween_callback(_bend_knees.bind(false))
+	if is_inside_tree():
+		_regrip(RISE_TIME)
 
 
 ## 0 = seisoo, 1 = makaa vatsallaan ruudun keskellä.
@@ -773,10 +931,31 @@ func action_cost(distance: float, pace := 1.0) -> int:
 
 func face(target: Vector3i) -> void:
 	var d := target - cell
+	_rise()
 	if d.x != 0 or d.y != 0:
+		looks = Vector3i(d.x, d.y, 0)
+		if _turning != null:
+			_turning.kill()
 		_model.rotation.y = atan2(-d.x, -d.y)
 		if prone:
 			_lean(1.0)
+
+
+## Paikallaan seisova kääntyy rauhassa katsomaan muualle.
+func turn_to(way: Vector3i) -> void:
+	var from := _model.rotation.y
+	face(cell + way)
+	if prone or not is_visible_in_tree():
+		return
+	var to := _model.rotation.y
+	_model.rotation.y = from
+	_turning = create_tween().set_trans(Tween.TRANS_SINE)
+	_turning.tween_property(_model, "rotation:y", from + wrapf(to - from, -PI, PI), 0.35)
+
+
+## Onko ruutu selän takana.
+func is_behind(c: Vector3i) -> bool:
+	return looks.x * (c.x - cell.x) + looks.y * (c.y - cell.y) < 0
 
 
 # --- Liikkuminen ---
@@ -786,6 +965,9 @@ func face(target: Vector3i) -> void:
 func warp(path: Array[Vector3i]) -> void:
 	moved = true
 	stepped.emit()
+	_rise(true)
+	if path.size() > 1:
+		cell = path[-2]   # katse jää viimeisen askeleen suuntaan
 	face(path[-1])
 	cell = path[-1]
 	position = cell_to_world(cell)
@@ -793,6 +975,7 @@ func warp(path: Array[Vector3i]) -> void:
 
 func walk(path: Array[Vector3i], ladders: Dictionary = {}, hung: Dictionary = {}) -> void:
 	moved = true
+	_on_move = true
 	for next in path:
 		var from := cell
 		if next.z > from.z:
@@ -810,6 +993,7 @@ func walk(path: Array[Vector3i], ladders: Dictionary = {}, hung: Dictionary = {}
 			tween.tween_property(self, "position", cell_to_world(next), time)
 			tween.parallel().tween_method(_stride, 0.0, 1.0, time)
 			await tween.finished
+	_on_move = false
 
 
 ## Vapaa kävely kaupungissa: askel mihin suuntaan tahansa.
@@ -932,6 +1116,7 @@ func _jump(to: Vector3i) -> void:
 
 
 func fall_to(c: Vector3i) -> void:
+	_rise()
 	var levels := maxi(1, cell.z - c.z)
 	cell = c
 	var tween := create_tween()

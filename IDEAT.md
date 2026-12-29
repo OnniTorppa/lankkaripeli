@@ -1342,7 +1342,7 @@ Satunnaisilla bosseilla ja muilla hahmoilla on nimiä eri maista (käyttäjän p
   - Vartijoita on enintään puolet vihollisista, ylöspäin pyöristettynä. Yhden pääkallon tehtävässä vartijoita on siis aina tasan 1.
   - Vartijat otetaan nykyisistä vihollisista. He pysyvät 6 ruudun sisällä kohteesta, kunnes huomaavat pelaajan tai kuulevat hälytyksen. Paikka ei saa olla katolla, jolta kohdetta ei näe.
 - Heikkous: muualla kentällä on vähemmän vihollisia, joten matka kohteelle helpottuu.
-- Ei mitattu: kuinka hyvin vartija huomaa hiipivän pelaajan.
+- Mitattu 29.12.2026 (108 kenttää, päivällä, ketään ei tapeta): kohteelle pääsi huomaamatta ennen 26/108 ja vartijoiden kanssa 3/108. Yötä ja hiljaisia tappoja ei mitattu.
 
 ### 121. Suojien uudet HP:t
 Käyttäjä 29.12.2026: 500 HP on paljon, jokaiselle esineelle sopiva HP perusteluineen. Testaajan ehdotus, jonka käyttäjä hyväksyi 29.12.2026:
@@ -1357,6 +1357,43 @@ Käyttäjä 29.12.2026: 500 HP on paljon, jokaiselle esineelle sopiva HP peruste
 - Heikkous: myös pelaajan suojat heikkenevät, ja romahduksia tulee enemmän.
 - Täysi suoja laskee puolikkaaksi, kun sen HP loppuu, ja puolikas kestää puolet täyden HP:sta kuten ennenkin. Muut säännöt (räjähdysten 10x vaurio, ylimenevä vaurio) eivät muutu.
 - Testaus: samat bottitaistelut vanhoilla ja uusilla arvoilla. Jos peli vaikeutuu liikaa, ehdotetaan käyttäjälle, että nostetaan ensin hirsiseinä 300:aan ja puu 250:een.
+- Mitattu 29.12.2026 (200 taisteluparia, Normaali): voitot 82 -> 78, kuolemat 88 -> 88, romahdukset 28 -> 39. Peli ei vaikeutunut mitattavasti, joten arvot pidetään.
+
+### 122. Perääntyvä oikeasti perääntyy
+- Käyttäjä 29.12.2026 videoista: kun viholliset ja liittolaiset päättävät perääntyä, he eivät peräänny vaan jäävät jonkin suojan taakse. Käyttäjä tarkensi säännöt samana päivänä.
+- Syy (`enemy_ai.gd` `best_path`, `battle.gd`): etäisyydestä saa 5 pistettä / ruutu, mutta täydestä suojasta jopa 45, joten lähin suoja voittaa aina. Laukaus nollaa `idle_turns`-laskurin, joten kämppääminen voi jatkua koko taistelun.
+- **Matka:** perääntyvä liikkuu joka vuorolla poispäin, kunnes on poissa näkemiensä vastustajien näkyvistä ja vähintään 12 ruudun päässä heistä. Vihollinen menee ensisijaisesti omiensa luo, toveri pelaajan taakse.
+- **Ampuminen matkalla (käyttäjä):** jos hän pääsee yhdellä toiminnolla kauempana olevaan suojaan ja näkee sieltä vastustajan, hän ampuu suojasta ja jatkaa matkaa seuraavalla vuorolla. Näin pelaaja ei voi juosta avoimella hänen peräänsä. Muuten hän juoksee koko vuoron.
+- **Samaan suojaan ei jäädä:** joka vuorolla pitää päästä vähintään 2 ruutua kauemmas (oletus).
+- **Ei perääntymistä lopussa (käyttäjä):** viholliset eivät peräänny, kun heitä on elossa enintään 3. Kesken oleva perääntyminen päättyy silloin, ja he taistelevat.
+- **Kuinka monta kertaa:**
+  - Vihollinen perääntyy kerran taistelussa.
+  - Toveri perääntyy niin monta kertaa kuin hän pystyy parantamaan itseään (käyttäjä). Paraneminen on side tai itsestään parantava perkki, kuten Toipuja (`regen`).
+  - Toveri, joka ei voi parantaa itseään, perääntyy kerran (oletus).
+- **Perillä:** hän sitoo haavansa ja lataa. Hän palaa, kun HP on taas perääntymisrajan yläpuolella, viimeistään 4 vuoron päästä, tai heti, jos vastustaja löytää hänet (oletus).
+- Jos reittiä pois ei ole tai vastustaja on vieressä, hän puolustautuu suojasta kuten nyt (oletus).
+- Valkoisen liinan pakenijat (kohta 95), pomot, nimetyt ja junan viholliset toimivat kuten ennen (oletus). Liinan pakenijoihin 3 vihollisen raja ei vaikuta.
+- Korvaa kohdan 111 käytöksen 2 (järkevä perääntyminen) kaikilla vaikeustasoilla.
+- Vaikutus: 1 pääkallon tehtävissä (1-2 vihollista) ei peräännytä lainkaan, 2 pääkallon tehtävissä (2-4) harvoin.
+
+### 123. Suojaan asettumisen animaatio
+- Hahmo asettuu näkyvästi suojaan, kun hän ottaa coverin (käyttäjän pyyntö 29.12.2026). Nyt hahmo vain seisoo suojan vieressä.
+- Oletuksia:
+  - Puolikkaan suojan takana hahmo kyykistyy, täyden suojan takana hän painaa selkänsä sitä vasten. Liike kestää noin 0,3 s.
+  - Ampuessaan hän nousee tai kurkistaa suojan takaa ja palaa sitten asentoon.
+  - Koskee pelaajaa, tovereita ja kaikkia vihollisia, jotka tietävät taistelusta. Tietämättömät vartijat seisovat kuten ennen.
+  - Asento valitaan lähimmän nähdyn vastustajan suunnan mukaan. Kun suoja tuhoutuu, hahmo nousee tai kyykistyy uuden tilanteen mukaan.
+  - Vain ulkoasu: osumiin, näkyvyyteen ja vaurioon se ei vaikuta. Animaatio kulkee muun liikkeen lomassa, joten vihollisten vuoro ei pitene.
+  - Aseet eivät saa mennä suojan tai hahmon läpi missään asennossa.
+
+### 124. Selän takana näkee huonommin
+- Ongelma: kohteiden vartijoiden (kohta 120) jälkeen huomaamatta kohteelle pääsee enää 3/108 kentällä, ennen 26/108. Viholliset näkevät nyt 12 ruutua joka suuntaan.
+- Sääntö (käyttäjä hyväksyi 29.12.2026): vihollinen, joka ei tiedä pelaajasta, näkee eteensä 12 ruutua (yöllä 8) kuten nyt, mutta selkänsä taakse vain 4 ruutua. Eteen tarkoittaa puolta ympyrästä katseen suunnassa.
+  - Vartija kääntyy joka toisella vuorolla uuteen suuntaan, joten pelaaja voi odottaa oikeaa hetkeä. Suunta näkyy hahmosta itsestään, eikä uutta ohjetekstiä tule.
+  - Hälytetty tai etsivä vihollinen näkee joka suuntaan kuten nyt. Äänet kuullaan kuten nyt.
+- Tavoite samalla mittauksella: varovainen pelaaja pääsee kohteelle noin 25-35 % kentistä. Jos osuus on suurempi, selän taakse näkee 6 ruutua.
+- Heikkous: myös muut viholliset on helpompi yllättää, joten taistelun alku helpottuu.
+- Oletuksia: kierrosta kävelevä katsoo kulkusuuntaan. Sää rajoittaa näkemistä eteen kuten nyt, mutta selän taakse näkee aina 4 ruutua. Ruumiin huomaa 6 ruudun päästä edestä ja 4 ruudun päästä takaa. Raja koskee kaikkia tietämättömiä vihollisia, myös pomoja.
 
 ## Harkinnassa
 
@@ -1377,6 +1414,20 @@ Ehdotus: nappi vaatii kaksi klikkausta. Ensimmäinen muuttaa tekstiksi "Varmista
 
 - Helpon ja Normaalin ero koko pelissä mahtuu sattumaan (3 voittoa, 95 % väli noin -3...+9). Ero alkaa kolmesta pääkallosta.
 - Botti ei päässyt Normaalilla yhteenkään pomotaisteluun, joten pomojen vaikeudesta Normaalilla ei ole tietoa.
+
+### Taustatietoa: 300 bottipeliä tuplaterveydellä, HUIJAUSAJO (29.12.2026)
+Pelaajan max HP oli 2x, muu ennallaan. Sama botti ja samat hahmot kuin reilussa ajossa. Versio 28-23, eli ilman vartijoita (kohta 120) ja uusia suojien HP:ita (kohta 121). Reilu -> tuplaterveys:
+
+| | Helppo | Normaali | Vaikea |
+|---|---|---|---|
+| Läpäisyjä / 100 | 0 -> 6 | 0 -> 0 | 0 -> 0 |
+| Vähintään yhden pomon voittaneet | 5 -> 29 | 0 -> 8 | 0 -> 0 |
+| Voitettuja tehtäviä, mediaani | 37,5 -> 63 | 31,5 -> 52,5 | 3 -> 13,5 |
+| Tarinatehtäviä 50:stä, mediaani | 25 -> 36,5 | 22,5 -> 28 | 3 -> 11,5 |
+
+- Tex on seinä: Helpolla 6 voittoa 35 taistelusta (muut pomot 75/94), Normaalilla 0/10.
+- Käyttäjä katsoi kuolemavideot 29.12.2026: ongelma on botissa, ei pelissä. Botti ei yrittänyt kiivetä Texin luo eikä kaataa puuta TNT:llä. Texiä ei muuteta.
+- Koko raportti: `testaaja/tulokset300_2hp/TULOS.md`.
 
 ### Taustatietoa: 400 pomotaistelua Normaalilla versiolla 28-24 (28.12.2026)
 Reilu botti, ei huijauksia, 80 taistelua pomoa kohti. Hahmot ovat Helpon peleistä, koska Normaalilla kukaan ei päässyt pomolle. Lähde: `testaaja/pomot400/`.
