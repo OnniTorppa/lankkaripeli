@@ -184,6 +184,17 @@ static func all_names(kind: String) -> Array:
 
 
 ## Nimen omanto: Virtanen -> Virtasen, Korpi -> Korven, Bob -> Bobin.
+## Kuinka suuri osa hoidosta tehoaa: kylkivamma puolittaa sen.
+static func mending(hurt: Array) -> float:
+	return hurt.reduce(func(part: float, id: String) -> float: return part + float(section("injuries")[id]["effects"].get("mend", 0.0)), 1.0)
+
+
+## Vamman vaikutus sanoina. Kahdella samalla vammalla voi olla oma tekstinsä.
+static func injury_text(id: String, all: Array) -> String:
+	var injury: Dictionary = section("injuries")[id]
+	return injury["text_two"] if all.count(id) > 1 and injury.has("text_two") else injury["text"]
+
+
 static func genitive(name: String) -> String:
 	if name.ends_with("eau"):
 		return name + "'n"   # Rousseau'n

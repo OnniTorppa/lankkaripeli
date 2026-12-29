@@ -55,7 +55,7 @@ static func all() -> Array:
 	if not throws.is_empty():
 		out.append([Lang.t("Heitettävät"), Lang.join(" ", throws)])
 	if "vartijat" in met:
-		out.append([Lang.t("Vartijat ja hälytys"), Lang.f("Vartija huomaa sinut %d ruudun päästä, kuulee laukauksen %d ja räjähdyksen %d ruudun päästä. Hälytys leviää %d ruutua, ja ruumis huomataan %d ruudun päästä. Ruumista raahatessa liike on puolet.", [
+		out.append([Lang.t("Vartijat ja hälytys"), Lang.f("Vartija huomaa sinut edestä %d ruudun päästä, kuulee laukauksen %d ja räjähdyksen %d ruudun päästä. Hälytys leviää %d ruutua, ja ruumis huomataan %d ruudun päästä. Ruumista raahatessa liike on puolet.", [
 				int(alert["sight"]), int(alert["gunshot"]), int(alert["explosion"]), int(alert["spread"]), int(alert["corpse_sight"])])])
 	var arms: Dictionary = Campaign.state["arms"]
 	if not Campaign.state["stash"].is_empty() or arms["two"] != "" or arms["melee"] != "":

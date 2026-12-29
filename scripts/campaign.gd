@@ -271,7 +271,8 @@ static func learn(id: String) -> bool:
 
 ## Hinta alennuksen jälkeen.
 static func cost(price: float) -> int:
-	return roundi(price * (1.0 - float(effects().get("discount", 0.0))))
+	var dearer: float = state.get("injuries", []).reduce(func(sum: float, id: String) -> float: return sum + float(Rules.section("injuries")[id]["effects"].get("dearer", 0.0)), 0.0)
+	return roundi(price * (1.0 - float(effects().get("discount", 0.0))) * (1.0 + dearer))
 
 
 ## Tehtävän palkkio perkkien kanssa.
@@ -383,13 +384,13 @@ static func use_kit(id: String) -> bool:
 		return false
 	state["kits"] = number("kits") - 1
 	_cure(id)
-	state["hp"] = mini(max_hp(), number("hp") + kit_heal(max_hp(), effects()))
+	state["hp"] = mini(max_hp(), number("hp") + kit_heal(max_hp(), effects(), state["injuries"]))
 	save()
 	return true
 
 
-static func kit_heal(limit: int, with: Dictionary) -> int:
-	return roundi(limit * float(Rules.section("abilities")["kit_heal"]) * (1.0 + float(with.get("heal_bonus", 0.0))))
+static func kit_heal(limit: int, with: Dictionary, hurt: Array = []) -> int:
+	return roundi(limit * float(Rules.section("abilities")["kit_heal"]) * (1.0 + float(with.get("heal_bonus", 0.0))) * Rules.mending(hurt))
 
 
 static func _cure(id: String) -> void:
@@ -1272,6 +1273,8 @@ static func wanted() -> Array:
 	for poster: Dictionary in out:
 		if poster.has("deeds"):   # rikokset valitulla kielellä
 			poster["crimes"] = crimes(poster)
+		else:   # vanhoissa lapuissa on uhrin perässä ase ja paikka
+			poster["crimes"] = poster["crimes"].map(func(crime: String) -> String: return crime.get_slice(", ", 0))
 	for foe: Dictionary in rivals() + state["bosses"]:
 		out.append(_poster(foe))
 	for id: String in state["story"]:
@@ -1310,8 +1313,7 @@ static func crimes(foe: Dictionary) -> Array:
 	for deed: Dictionary in foe.get("deeds", []):
 		if deed.get("petty", "") != "":
 			out.push_front(_sentence(Lang.t(deed["petty"])))
-		var how: Array = [Rules.section("weapons").get(deed["gun"], {"name": ""})["name"].to_lower() if deed["gun"] != "tnt" else "TNT", deed["place"]]
-		out.push_front(Lang.join(", ", [Lang.t("Murhasi ") + (deed["name"] if Lang.english() else Rules.genitive(deed["name"]))] + how.filter(func(part: String) -> bool: return part != "")))
+		out.push_front(Lang.t("Murhasi ") + (deed["name"] if Lang.english() else Rules.genitive(deed["name"])))
 	if out.is_empty():
 		out.append(_sentence(Lang.t(petty[absi(hash(foe["name"])) % petty.size()])))
 	return out.slice(0, int(Rules.section("nemesis")["crimes"]))

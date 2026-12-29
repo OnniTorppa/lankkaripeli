@@ -813,7 +813,7 @@ Käyttäjän päätös 27.12.2026.
 
   - Taulussa ovat kaikki elossa olevat bossit, myös tason 0 bossit (kohta 81), ja ne viisi tarinapomoa, jotka ovat vielä elossa. Suurin palkkio on ensimmäisenä.
   - Tarinapomon palkkio on hänen nykyinen tehtäväpalkkionsa, joten siitä ei tule lisää rahaa. Rikoksena on farmin poltto ja kultakalan murha.
-  - Tapettujen hahmojen rikokset kirjataan oikeilla tiedoilla: hahmon nimi, ase ja paikka, esim. "Murhasi Bob Virtasen, haulikko, Punakallio". Jokaisella on lisäksi yksi arvottu pikkurikos, esim. karjavarkaus tai korttihuijaus. Listassa näkyy enintään 5, uusimmat ensin.
+  - Tapetuista hahmoista kirjataan vain nimi, esim. "Murhasi Bob Virtasen". Asetta ja paikkaa ei näytetä (käyttäjän päätös 29.12.2026). Jokaisella on lisäksi yksi arvottu pikkurikos, esim. karjavarkaus tai korttihuijaus. Listassa näkyy enintään 5, uusimmat ensin.
   - Kuva on pelin oma malli edestä, päästä hartioihin, seepian värisenä. Kasvot näkyvät, koska huivi on kaulalla.
   - Lapun nappi "Näytä kartalla" on vain niillä, joilla on tehtävä kartalla: viimeisin nemesis, merkittävä bossi ja tarinapomot. Muiden lapussa lukee "Olinpaikka tuntematon".
   - Kun bossi kuolee, lapussa on leima KUOLLUT seuraavaan tehtävään asti, ja sitten lappu poistuu.
@@ -1394,6 +1394,39 @@ Käyttäjä 29.12.2026: 500 HP on paljon, jokaiselle esineelle sopiva HP peruste
 - Tavoite samalla mittauksella: varovainen pelaaja pääsee kohteelle noin 25-35 % kentistä. Jos osuus on suurempi, selän taakse näkee 6 ruutua.
 - Heikkous: myös muut viholliset on helpompi yllättää, joten taistelun alku helpottuu.
 - Oletuksia: kierrosta kävelevä katsoo kulkusuuntaan. Sää rajoittaa näkemistä eteen kuten nyt, mutta selän taakse näkee aina 4 ruutua. Ruumiin huomaa 6 ruudun päästä edestä ja 4 ruudun päästä takaa. Raja koskee kaikkia tietämättömiä vihollisia, myös pomoja.
+- Tietosivun teksti muuttuu muotoon "Vartija huomaa sinut edestä 12 ruudun päästä, ..." (käyttäjä hyväksyi 29.12.2026). Selän takaa näkemisen etäisyyttä ei kerrota.
+
+### 125. Kämmenvamma hidastaa latausta, ei pienennä lipasta
+Käyttäjän päätös 29.12.2026. Korvaa nykyisen toiminnan, jossa vamma pienentää lipasta (`kammen`, `capacity -0.25`).
+- Yhdellä kämmenvammalla yksi lataus lisää 75 % lippaan koosta, kahdella 50 %. Lippaan koko ei muutu.
+- Oletus: määrä pyöristetään ylöspäin. Lataus 0 / 1 / 2 vammalla: revolveri 6 / 5 / 3, pistooli 11 / 9 / 6, kivääri 4 / 3 / 2, haulikko ja sahattu 2 / 2 / 1, norsupyssy 1 / 1 / 1, jousi 6 / 5 / 3.
+- Oletus: ladatut panokset lisätään aseessa oleviin, enintään täyteen. Toinen lataus siis täyttää loput.
+- Oletus: taistelu alkaa täydellä lippaalla, eikä kesken taistelun saatu vamma poista panoksia aseesta.
+- Oletus: sama sääntö koskee kaikkia hahmoja, myös vihollisia ja tovereita.
+- Vamman teksti: "Yksi lataus täyttää vain 75 % lippaasta", kahdella vammalla 50 %.
+
+### 126. Seitsemän uutta vammaa
+Käyttäjä hyväksyi kaikki 29.12.2026. Muut vammasäännöt (raja 40, 35 %, osumakohta, lääkäri) ennallaan.
+1. **Olkavamma** (vartalo, x2): kaikkien heitettävien kantama -1. TNT 5 / 4 / 3, puukko 4 / 3 / 2.
+2. **Avohaava** (vartalo, x1): vuotaa 5 HP vuorossa taistelun 3 ensimmäistä vuoroa, yhteensä 15 HP. Side lopettaa vuodon. Ei vie alle 1 HP:n. Kesken taistelun saatuna 3 seuraavaa vuoroa.
+3. **Kylkivamma** (vartalo, x1): siteet ja leikkaussarja parantavat puolet, side 35 -> 18 HP.
+4. **Keuhkovamma** (vartalo, x1): -2 osumiin, jos on liikkunut samalla vuorolla. Ei vaikuta haulikkoon.
+5. **Aivotärähdys** (pää, x1): taistelun ensimmäisellä omalla vuorolla vain 1 toiminto. Kesken taistelun saatuna seuraavalla vuorolla.
+6. **Korvavamma** (pää, x2): kuuloetäisyys puolittuu, molemmilla 0. Pelaajalle sumussa ampuvat viholliset paljastuvat vain läheltä. Vihollinen kuulee laukauksen 14 -> 7 ruudun päästä.
+7. **Leukavamma** (pää, x1): kaupat ja palkolliset 10 % kalliimpia. Ei vihollisille.
+- Heikkous: vamma arvotaan tasan vaihtoehdoista, joten uudet harventavat vanhoja. Vartalovammoja 5 -> 9 (Rinta 20 % -> 11 %) ja päävammoja 2 -> 5 (Kallo ja Silmä 50 % -> 20 %).
+- Oletus: vammat koskevat kaikkia hahmoja, paitsi Leukavamma vain pelaajaa. Yhden pääkallon vihollisten valmis vamma arvotaan muista kuin Leukavammasta.
+- Oletus: Avohaava ja Aivotärähdys vaikuttavat jokaisen taistelun alussa, kunnes vamma on parannettu.
+- Oletus: Korvavamma ei vaikuta siihen, mitä pelaaja oikeasti kuulee kaiuttimista.
+
+### 127. Taistelu jatkuu tehtävän jälkeen: Palaa kaupunkiin
+Käyttäjän päätös 29.12.2026: taistelu ei lopu heti, kun tehtävä täyttyy, vaan ruudulle tulee nappi "Palaa kaupunkiin". Pelaaja voi ensin loottaa ja taistella loppuun.
+- Kun voiton ehto täyttyy, tehtävä on suoritettu eikä sitä voi enää menettää kohteen tai vangin takia. Ilmoitus "Tehtävä suoritettu" ja nappi, joka pysyy näkyvissä.
+- Nappi toimii omalla vuorolla mistä ruudusta tahansa, ei maksa toimintoa ja antaa normaalin voiton palkkioineen.
+- Koskee kaikkia seikkailun tehtäviä, myös "tapa kaikki" ja pomot. Oletus: prologi ja päivän haaste loppuvat heti kuten nyt.
+- Oletus: jos vihollisia on elossa, saat vain itse poimitun saaliin. Jos kaikki ovat poissa, maassa oleva saalis tulee mukaan itsestään kuten nyt. Omat puukot palaavat aina (kohta 69 ennallaan).
+- Oletus: kuolema ja junasta putoaminen ovat yhä kuolema ja epäonnistuminen, vaikka tehtävä olisi suoritettu. Ironmanin keskeytys on yhä pako (kohta 70).
+- Oletus: kun vihollisia ei ole jäljellä, Toipuja ei enää paranna. Muuten vuoroja odottamalla saisi HP:t ilmaiseksi puoleen.
 
 ## Harkinnassa
 
@@ -1460,6 +1493,7 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
+- **Käsi-, Rinta-, Kallo- ja Silmävamman vaikutus haulikkoon** (vähemmän vauriota tai kantamaa): käyttäjä piti nykyisen 29.12.2026. Haulikko osuu aina, myös vammautuneena.
 - Etsintäkuulutukset (käyttäjä otti uuden version mukaan 27.12.2026, kohta 80), Sanomalehti, Raukeava lupa, Aloituksen suoja, Silmien väliin 5 -> 3 tasoa ja Musta Jackin Fanhammerin raja: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Liikkeen peruminen, vihollisten huudahdukset ja tehtävät, jotka heikentävät pomoa: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Pomojen toinen vaihe (vetäytyminen ja tukikohdan muuttuminen puolessa HP:ssa): käyttäjä pitää pomot ennallaan.

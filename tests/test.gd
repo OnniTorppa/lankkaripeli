@@ -102,6 +102,8 @@ func _run() -> void:
 		"plots": await _test_plots()
 		"prologue": await _test_prologue()
 		"home": await _test_home()
+		"wounds": await _test_wounds()
+		"return": await _test_return()
 		"cross": await _test_crosses()
 		"train": await _test_train()
 		"daily": await _test_daily()
@@ -669,7 +671,21 @@ func _test_campaign() -> void:
 	var u := Unit.new()
 	u.setup("player", Vector3i(5, 10, 0), {}, Color.WHITE)
 	u.equip({}, ["kasi", "kasi", "jalka", "rinta", "kammen"])
-	_check(u.stat("hit") == -4 and u.move_range == 2.0 and u.capacity("revolver") == 4 and u.capacity("shotgun") == 1, "vammat: osumat -4, liike 2, revolverissa 4 panosta")
+	_check(u.stat("hit") == -4 and u.move_range == 2.0 and u.capacity("revolver") == 6 and u.ammo["revolver"] == 6, "vammat: osumat -4, liike 2, lipas täynnä")
+	var loads: Array = []
+	for gun: String in ["revolver", "pistol", "rifle", "shotgun", "sawnoff", "elephant", "bow"]:
+		for hands in 3:
+			u.injuries = []
+			for k in hands:
+				u.injuries.append("kammen")
+			u.ammo[gun] = 0
+			u.reload(gun)
+			loads.append(u.ammo[gun])
+			u.reload(gun)
+			_check(u.ammo[gun] == u.capacity(gun), "toinen lataus täyttää: %s, vammoja %d" % [gun, hands])
+	_check(loads == [6, 5, 3, 11, 9, 6, 4, 3, 2, 2, 2, 1, 2, 2, 1, 1, 1, 1, 6, 5, 3], "kämmenvamma vähentää yhtä latausta: %s" % [loads])
+	_check(Rules.injury_text("kammen", ["kammen"]).contains("75 %") and Rules.injury_text("kammen", ["kammen", "kammen"]).contains("50 %"), "kahdella kämmenvammalla oma teksti")
+	u.injuries = ["kasi", "kasi", "jalka", "rinta", "kammen"]
 	var g := _grid({})
 	var t := Vector3i(10, 10, 0)
 	var info := Combat.hit_info(g, u.cell, t, true, u.stats("revolver"))
@@ -1440,7 +1456,7 @@ func _test_town() -> void:
 	_check(b._has_code and b.state == b.State.PLAYER and b._action_here() == "loot", "koodi löytyy kantajalta, tehtävä jatkuu")
 	Rules.section("injury")["chance"] = 1.0
 	b._hurt(b.player, 60, false, "head")
-	_check(b.player.injuries.size() == 1 and b.player.injuries[0] in ["kallo", "silma"], "60 vauriota päähän antaa pään vamman")
+	_check(b.player.injuries.size() == 1 and Rules.section("injuries")[b.player.injuries[0]]["place"] == "head", "60 vauriota päähän antaa pään vamman")
 	b._hurt(b.player, 10)
 	_check(b.player.injuries.size() == 1, "pieni osuma ei vammauta")
 	var before: int = b.player.hp
@@ -1459,8 +1475,10 @@ func _test_town() -> void:
 	var money := Campaign.number("money")
 	b._drop_knife(b.player.cell + Vector3i(1, 0, 0), b.player.knives.pop_front(), true)
 	b._finish_player_action()
+	await _go_home(b)
 	_check(Campaign.state["knives"].size() == 1, "heitetty puukko palaa voiton jälkeen")
 	await _wait(0.4)
+	await _go_home(b)
 	_check(b.state == b.State.OVER and Campaign.number("money") == money + int(mission["reward"]), "paluu lähtöpaikalle voittaa ja tuo palkkion")
 	await _shot("38_voitto")
 
@@ -2215,6 +2233,16 @@ func _wait(seconds: float) -> void:
 
 
 ## Odottaa ehtoa enintään 5 sekuntia, joten hidas kone ei riko testiä.
+## Suoritetun tehtävän jälkeen pelaaja palaa kaupunkiin napista.
+func _go_home(b: Node) -> void:
+	await _until(func() -> bool: return b.state in [b.State.PLAYER, b.State.OVER])
+	if b.state == b.State.OVER:
+		return
+	_check(b._done and b._hud._buttons["return"].visible, "tehtävä on suoritettu ja nappi näkyy")
+	b._filming = false
+	b._on_command("return")
+
+
 func _until(condition: Callable) -> void:
 	var deadline := Time.get_ticks_msec() + 5000
 	while not condition.call() and Time.get_ticks_msec() < deadline:
@@ -3683,7 +3711,7 @@ func _test_allies() -> void:
 	await _shot("94_toverit_mukana")
 	b.end_turn()
 	await _until(func() -> bool: return b.state != b.State.ENEMY and b.state != b.State.BUSY)
-	_check(b.enemies.size() == b.enemies.filter(func(e: Unit) -> bool: return e.hp == e.max_hp).size(), "toverit eivät aloita taistelua")
+	_check(b.enemies.size() == b.enemies.filter(func(e: Unit) -> bool: return e.hp == e.max_hp or "haava" in e.injuries).size(), "toverit eivät aloita taistelua")
 	b._hurt(b.friends[1], 9999)
 	if b.friends.size() == 2:
 		b._hurt(b.friends[1], 9999)   # Viimeinen hengähdys
@@ -3694,6 +3722,7 @@ func _test_allies() -> void:
 			e.last_breath_used = true
 			b._hurt(e, 9999)
 	await _wait(0.8)
+	await _go_home(b)
 	_check(b.state == b.State.OVER and Campaign.state["pals"].size() == 1 and Campaign.state["candidates"].is_empty(), "kuollut toveri poistuu, elävä palaa, ehdokkaat vaihtuvat")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
 	# Pelottelu
@@ -4262,7 +4291,7 @@ func _test_edges() -> void:
 	await b._move_unit(a, steps, 1)
 	_check(a.hp == 0 and b.state == b.State.OVER, "overwatch tappaa kesken liikkeen")
 
-	# Vammat: vatsa laskee nykyistä HP:ta, kämmen lipasta.
+	# Vammat: vatsa laskee nykyistä HP:ta, kämmen ei vie panoksia.
 	await fresh.call({})
 	b = current_scene
 	p = b.player
@@ -4277,7 +4306,7 @@ func _test_edges() -> void:
 	p.reload("revolver")
 	p.injuries.append("kammen")
 	p.refresh_stats()
-	_check(p.ammo["revolver"] == 4 and p.capacity("revolver") == 4, "kämmenvamma: lippaaseen jää 4")
+	_check(p.ammo["revolver"] == 6 and p.capacity("revolver") == 6, "kämmenvamma ei poista panoksia kesken taistelun")
 
 	# Vajaa rulla: Fanhammer ampuu vain sen, mitä on.
 	await fresh.call({"fan": 1})
@@ -4704,6 +4733,7 @@ func _test_nemesis() -> void:
 	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
+	await _go_home(b)
 	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.owned("rifle~2~damage=15~hit=1") == 1 and not FileAccess.file_exists(Campaign.nemesis_path()), "voitto palauttaa aseen ja nemesis on poissa")
 	_check(not Campaign.state["missions"].any(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"), "tehtävä on poissa kartalta")
 
@@ -4741,7 +4771,7 @@ func _test_board() -> void:
 	var who: String = foe["name"]
 	var sheet: Dictionary = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["name"] == who)[0]
 	_check(sheet["bounty"] == 700 and Campaign.wanted()[0]["name"] == who, "kuusi uhria, palkkio %d" % sheet["bounty"])
-	_check(sheet["crimes"].size() == 5 and sheet["crimes"][0].begins_with("Murhasi ") and sheet["crimes"][0].contains(", revolveri, "), "rikokset %s" % [sheet["crimes"]])
+	_check(sheet["crimes"].size() == 5 and sheet["crimes"][0].begins_with("Murhasi ") and sheet["crimes"].all(func(crime: String) -> bool: return not crime.contains(",")), "rikokset %s" % [sheet["crimes"]])
 	_check(sheet["mission"] >= 0 and Campaign.state["missions"][sheet["mission"]].get("rival", "") == who, "merkittävä bossi näkyy kartalla")
 
 	# Karannut nimetty ja piilossa oleva bossi
@@ -4813,6 +4843,7 @@ func _test_board() -> void:
 	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
+	await _go_home(b)
 	var dead: Array = Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["dead"])
 	_check(b.state == b.State.OVER and Campaign.number("money") >= money + 700 + pay and dead.size() == 1 and dead[0]["name"] == who, "palkkio 700 $ ja leima KUOLLUT")
 	b = await _mission("kill", 3, {"named": true})
@@ -4855,6 +4886,10 @@ func _test_board() -> void:
 	town.open("board")
 	await _wait(2.0)
 	await _shot("80_kirja2")
+	var dated: Dictionary = Campaign.state["fallen"][0].merged({"crimes": ["Murhasi Moggus Geggusin, revolveri, Punakallio"]}, true)
+	dated.erase("deeds")
+	Campaign.state["fallen"] = [dated]
+	_check(Campaign.wanted().any(func(p: Dictionary) -> bool: return p["crimes"] == ["Murhasi Moggus Geggusin"]), "vanhasta lapusta jää vain uhrin nimi")
 	Campaign.state["fallen"] = fallen
 	town.open("board")
 	await _wait(0.5)
@@ -4962,6 +4997,7 @@ func _test_chain() -> void:
 	b._boss.last_breath_used = true
 	b._hurt(b._boss, 9999)
 	b._check_over()
+	await _go_home(b)
 	_check(b.state == b.State.OVER and Campaign.rivals().is_empty() and Campaign.state["stash"].size() >= stash + 4 and not FileAccess.file_exists(Campaign.nemesis_path()), "kaatunut on poissa, uhrien aseet takaisin: %s" % [Campaign.state["stash"]])
 
 	# Muisti: ketään ei unohdeta, merkittäviä on yksi
@@ -4999,10 +5035,11 @@ func _test_chain() -> void:
 	_check(b._boss.display_name == fresh, "karannut on seuraava kohde")
 	var guns_now := func() -> int: return Campaign.state["stash"].size() + Campaign.state["arms"].values().filter(func(id: String) -> bool: return id != "").size()
 	var had: int = guns_now.call()
-	b._attacker = b.player
-	b._boss.last_breath_used = true
-	b._hurt(b._boss, 9999)
-	b._check_over()
+	for e: Unit in b.enemies.duplicate():   # vihollisten ollessa elossa ase pitäisi poimia itse
+		b._attacker = b.player
+		e.last_breath_used = true
+		b._hurt(e, 9999)
+	await _go_home(b)
 	_check(b.state == b.State.OVER and Campaign.known_boss(fresh).is_empty() and guns_now.call() >= had + 1, "kaatunut kohde pudottaa aseen")
 	var hunts := 0
 	for i in 150:
@@ -5210,6 +5247,7 @@ func _test_elite() -> void:
 		e.last_breath_used = true
 		b._hurt(e, 9999)
 	b._check_over()
+	await _go_home(b)
 	_check(b.state == b.State.OVER and Campaign.known_boss(foe["name"])["perks"].size() == foe["perks"].size() + 1 and Campaign.state["bosses"].size() == 3 and Campaign.state["wins"] == 1, "karannut muistetaan, ja tehtävän voi silti voittaa")
 	_check(Campaign.resume() and int(Campaign.known_boss(foe["name"])["escapes"]) == 1 and Campaign.rivals().is_empty(), "karannut säilyy tallennuksessa erillään nemesiksestä")
 
@@ -5222,6 +5260,7 @@ func _test_elite() -> void:
 		e.last_breath_used = true
 		b._hurt(e, 9999)
 	b._check_over()
+	await _go_home(b)
 	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and Campaign.owned(foe["gun"]) > 0, "kaatunut unohdetaan ja ase on saaliina: %s, varasto %s, kädessä %s" % [foe["gun"], Campaign.state["stash"], Campaign.state["arms"]])
 
 	# Etsintäkuulutettu ei ole koskaan nimetty. Koodin haltija antaa koodin karatessaan.
@@ -6101,6 +6140,7 @@ func _test_train() -> void:
 	await _wait(0.6)
 	_place(b, b.player, b._start)
 	b._check_over()
+	await _go_home(b)
 	_check(b._looted and b.state == b.State.OVER, "saalis junan perään voittaa")
 
 
@@ -6774,7 +6814,7 @@ func _test_home() -> void:
 	b._rig.focus(b.player.position, true)
 	b._blame(b.player, "revolver")
 	b._hurt(last, 9999)
-	_check(b.state == b.State.OVER and b._filming and Engine.time_scale < 2.0, "viimeinen tappo näytetään hidastettuna")
+	_check(b._done and b._filming and Engine.time_scale < 2.0, "viimeinen tappo näytetään hidastettuna")
 	# Vikaraportti kesken hidastuksen: kirjoittaminen kestää kauemmin kuin kuva
 	var slow := Engine.time_scale
 	var tool: Node = root.get_node("BugReport")
@@ -6794,6 +6834,7 @@ func _test_home() -> void:
 	await process_frame
 	await process_frame
 	_check(not b._filming and is_equal_approx(Engine.time_scale, 4.0), "klikkaus ohittaa kuvan ja nopeus palautuu")
+	await _go_home(b)
 	await _wait(0.4)
 	await _shot("145_matka_jatkuu")
 	_check(Campaign.number("day") == day and s["missions"].size() > 0 and s["mission"].is_empty(), "väijytyksen jälkeen päivä ei vaihdu")
@@ -6809,3 +6850,166 @@ func _test_home() -> void:
 	await _shot("146_hautausmaa")
 	_check(Campaign.graves()[0]["helped"] == 5 and "house" in Campaign.graves()[1]["farm"], "hauta muistaa autetut ja farmin")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.grave_path))
+
+
+## Kohta 126: seitsemän uutta vammaa.
+func _test_wounds() -> void:
+	Engine.time_scale = 8.0
+	var b := await _open_battle("ranch", "kill", 71)
+	var p: Unit = b.player
+	var hurt := func(ids: Array) -> void:
+		p.wound = 0
+		p.dazed = false
+		p.moved = false
+		p.injuries = ids
+		p.open_wounds(ids)
+		p.refresh_stats()
+		p.hp = p.max_hp
+	var reach: int = b._throw_range(p, "tnt")
+	var knife: int = b._throw_range(p, "knife")
+	hurt.call(["olka"])
+	_check(b._throw_range(p, "tnt") == reach - 1 and b._throw_range(p, "knife") == knife - 1, "olkavamma: heitto -1")
+	hurt.call(["olka", "olka"])
+	_check(b._throw_range(p, "tnt") == reach - 2 and Rules.injury_text("olka", p.injuries).begins_with("-2"), "kaksi olkavammaa: heitto -2")
+	# Avohaava
+	hurt.call(["haava"])
+	p.hp = 50
+	for i in 5:
+		await b._bleed()
+	_check(p.hp == 35 and p.wound == 0, "avohaava vuotaa 5 HP kolme vuoroa: %d" % p.hp)
+	p.open_wounds(["haava"])
+	p.hp = 3
+	await b._bleed()
+	await b._bleed()
+	_check(p.hp == 1 and b.state == b.State.PLAYER, "avohaava ei tapa")
+	p.open_wounds(["haava"])
+	p.hp = 40
+	p.actions = 2
+	p.bandages = 2
+	await b.try_heal(p)
+	_check(p.hp == 75 and p.wound == 0, "side lopettaa vuodon ja parantaa 35")
+	# Kylkivamma
+	hurt.call(["kylki"])
+	p.hp = 40
+	p.actions = 2
+	await b.try_heal(p)
+	_check(p.hp == 58, "kylkivamma: side parantaa 18, ei 35: %d" % p.hp)
+	_check(Campaign.kit_heal(100, {}, ["kylki"]) * 2 == Campaign.kit_heal(100, {}), "kylkivamma puolittaa leikkaussarjan")
+	# Keuhkovamma
+	hurt.call(["keuhko"])
+	var still: int = p.stats("revolver")["hit"]
+	var still_gun: int = p.stats("shotgun")["hit"]
+	p.moved = true
+	_check(p.stats("revolver")["hit"] == still - 2 and p.stats("shotgun")["hit"] == still_gun, "keuhkovamma: -2 liikkeen jälkeen, ei haulikolla")
+	# Aivotärähdys
+	hurt.call(["aivo"])
+	p.start_turn()
+	var first: int = p.actions
+	p.start_turn()
+	_check(first == 1 and p.actions == 2, "aivotärähdys: ensimmäisellä vuorolla 1 toiminto")
+	# Korvavamma
+	for e: Unit in b.enemies:
+		e.injuries = []
+		e.alert = true
+	hurt.call(["korva"])
+	var half: int = p.hears(14)
+	hurt.call(["korva", "korva"])
+	_check(half == 7 and p.hears(14) < 0 and b.enemies[0].hears(14) == 14, "korvavamma puolittaa kuulon, kaksi vie sen: %s" % [[half, p.hears(14), b.enemies[0].hears(14), b.enemies[0].injuries, p.injuries]])
+	for deaf: bool in [false, true]:
+		var foe: Unit = b.enemies[0]
+		foe.alert = false
+		foe.injuries = ["korva"] if deaf else []
+		_place(b, foe, b.grid.nearest_free(p.cell + Vector3i(9 if p.cell.x < b.grid.size.x / 2 else -9, 0, 0)))
+		b._noise(p.cell, 14, p)
+		_check(foe.alert != deaf, "9 ruudun päästä kuulee laukauksen vain terveillä korvilla: %s" % [[deaf, foe.alert, foe.hears(14), Combat.distance(foe.cell, p.cell)]])
+	# Leukavamma vain pelaajalle
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["injuries"] = ["leuka"]
+	_check(Campaign.cost(100) == 110, "leukavamma: hinnat +10 %")
+	b.rng.seed = 5
+	for i in 40:
+		var foe: Unit = b.enemies[0]
+		foe.injuries = []
+		b._injure(foe, "head")
+		if "leuka" in foe.injuries:
+			_check(false, "vihollinen sai leukavamman")
+	# Kesken taistelun saatu vamma vaikuttaa heti
+	hurt.call([])
+	while not "aivo" in p.injuries:
+		b._injure(p, "head")
+		if p.injuries.size() > 3 and not "aivo" in p.injuries:
+			hurt.call([])
+	_check(p.dazed, "kesken taistelun saatu aivotärähdys vie seuraavan vuoron toiminnon")
+	_check(_no_errors_in_texts(), "vammoilla on englanninkieliset tekstit")
+
+
+func _no_errors_in_texts() -> bool:
+	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Lang.PATH))
+	return Rules.section("injuries").values().all(func(i: Dictionary) -> bool: return words.has(i["name"]) and words.has(i["text"]) and words.has(i.get("text_two", i["text"])))
+
+
+## Kohta 127: tehtävä jää voimaan ja pelaaja palaa kaupunkiin napista.
+func _test_return() -> void:
+	Engine.time_scale = 8.0
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["perks"] = ["toipuja"]
+	var b := await _mission("rescue", 2)
+	var hidden: bool = not b._hud._buttons["return"].visible
+	b._on_command("return")
+	_check(hidden and b.state == b.State.PLAYER, "ennen suoritusta nappia ei ole")
+	b.player.max_hp = 9999
+	b.player.hp = 9999
+	b._looted = true
+	b._prisoner.captive = false
+	_place(b, b.player, b.grid.nearest_free(b._start))
+	_place(b, b._prisoner, b.grid.nearest_free(b._start))
+	b._check_over()
+	_check(b._done and b.state == b.State.PLAYER and b._hud._buttons["return"].visible, "tehtävä on suoritettu, taistelu jatkuu")
+	_check(b._action_here() == "" and b._exit_tiles().is_empty(), "suoritetusta tehtävästä ei enää paeta")
+	b._refresh_player_view()
+	await _shot("127_palaa")
+	b._hurt(b._prisoner, 99999)
+	b._check_over()
+	_check(b.state == b.State.PLAYER, "vangin kuolema ei enää kaada tehtävää")
+	_place(b, b.player, b.grid.nearest_free(b._start + Vector3i(6, 0, 0)))
+	b.end_turn()
+	await _until(func() -> bool: return b.state in [b.State.PLAYER, b.State.OVER])
+	_check(b.state == b.State.PLAYER and b._done, "vuorot jatkuvat")
+	var money := Campaign.number("money")
+	var pay := Campaign.reward_of(Campaign.state["mission"])
+	b._bags.append({"cell": b.player.cell + Vector3i(2, 0, 0), "loot": {"iron": 1}, "node": Node3D.new()})
+	b.player.actions = 0
+	b._on_command("return")
+	_check(b.state == b.State.OVER and Campaign.number("money") >= money + pay and not b.loot.has("iron") and Campaign.state["wins"] == 1, "nappi antaa palkkion, elossa olevien aikana maan saalis jää")
+	# Kaikki kuolleet: saalis tulee itsestään, Toipuja ei paranna
+	b = await _mission("kill", 1)
+	for e: Unit in b.enemies.duplicate():
+		e.last_breath_used = true
+		b._hurt(e, 9999)
+	_check(b._done and b.state == b.State.PLAYER, "Tapa kaikki: taistelu ei lopu itsestään")
+	b._filming = false
+	await _wait(0.2)
+	b.player.hp = 20
+	b.end_turn()
+	await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number == 2)
+	_check(b.player.stat("regen") > 0.0 and b.player.hp == 20 and b.turn_number == 2, "Toipuja ei paranna, kun vihollisia ei ole")
+	await _shot("127_kaikki")
+	money = Campaign.number("money")
+	pay = Campaign.reward_of(Campaign.state["mission"])
+	b._bags.append({"cell": b.player.cell + Vector3i(2, 0, 0), "loot": {"iron": 1}, "node": Node3D.new()})
+	b._on_command("return")
+	_check(b.state == b.State.OVER and Campaign.number("money") >= money + pay and b.loot.get("iron", 0) >= 1, "kaikki poissa: maan saalis tulee mukaan")
+	# Kuolema on kuolema suorituksen jälkeenkin
+	b = await _mission("hunt", 2, {"boss": Campaign.state["bosses"][0]["name"]})
+	b._boss.last_breath_used = true
+	b._hurt(b._boss, 9999)
+	_check(b._done, "pomon kuolema suorittaa tehtävän")
+	b.player.last_breath_used = true
+	b._hurt(b.player, 99999)
+	_check(b.state == b.State.OVER and b._death["killer"] != "", "kuolema on yhä kuolema")
+	# Harjoitus loppuu heti kuten ennen
+	b = await _open_battle("ranch", "kill", 72)
+	for e: Unit in b.enemies.duplicate():
+		e.last_breath_used = true
+		b._hurt(e, 9999)
+	_check(b.state == b.State.OVER, "harjoitus loppuu heti")

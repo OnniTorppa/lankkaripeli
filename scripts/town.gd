@@ -807,7 +807,7 @@ func _doctor() -> void:
 		box.add_child(Ui.label(Lang.t("Olet terve."), 20))
 	for id: String in Campaign.state["injuries"]:
 		var injury: Dictionary = Rules.section("injuries")[id]
-		box.add_child(Ui.offer(injury["name"], injury["text"], Ui.deal(price, Campaign.number("money"), Lang.t("Paranna"),
+		box.add_child(Ui.offer(injury["name"], Rules.injury_text(id, Campaign.state["injuries"]), Ui.deal(price, Campaign.number("money"), Lang.t("Paranna"),
 				_do.bind("doctor", Campaign.heal_injury.bind(id), Lang.f("Parani: %s", injury["name"])))))
 		if Campaign.number("kits") > 0:
 			box.add_child(Ui.offer("", Lang.t("Tai hoida se itse"), Ui.button(Lang.t("Leikkaussarja"),
@@ -823,7 +823,7 @@ func _doctor() -> void:
 				_do.bind("doctor", Pals.treat.bind(i), Lang.f("%s on taas kunnossa", who)), "" if hurt else Lang.t("Terve"))))
 		for id: String in pal["injuries"]:
 			var injury: Dictionary = Rules.section("injuries")[id]
-			box.add_child(Ui.offer(Lang.f("%s: %s", [who, injury["name"].to_lower()]), injury["text"], Ui.deal(price, Campaign.number("money"), Lang.t("Paranna"),
+			box.add_child(Ui.offer(Lang.f("%s: %s", [who, injury["name"].to_lower()]), Rules.injury_text(id, pal["injuries"]), Ui.deal(price, Campaign.number("money"), Lang.t("Paranna"),
 					_do.bind("doctor", Pals.heal.bind(i, id), Lang.f("Parani: %s", injury["name"])))))
 
 

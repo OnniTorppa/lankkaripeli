@@ -51,6 +51,8 @@ var in_mission := false   # tehtävässä ei voi arpoa uutta kenttää
 func relabel() -> void:
 	_guide.text = Lang.t("Vasen hiiri: liiku / ammu   Esc: peru\nF1: kaikki näppäimet")
 	_buttons["end"].text = Lang.t("[Space] Päätä vuoro")
+	if _buttons.has("return"):
+		_buttons["return"].text = Lang.t("Palaa kaupunkiin")
 
 
 func _ready() -> void:
@@ -103,6 +105,16 @@ func _ready() -> void:
 	corner.add_theme_constant_override("separation", 8)
 	for row: Control in [_guns, bar, corner]:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Näkyy, kun tehtävä on suoritettu (kohta 127).
+	var home := Button.new()
+	home.pressed.connect(func() -> void: command.emit("return"))
+	Style.free_style(home)
+	home.size_flags_horizontal = Control.SIZE_SHRINK_END
+	home.add_theme_font_size_override("font_size", 26)
+	home.add_theme_color_override("font_color", GOLD)
+	home.hide()
+	_buttons["return"] = home
+	corner.add_child(home)
 	corner.add_child(_guns)
 	corner.add_child(bar)
 	root.add_child(corner)

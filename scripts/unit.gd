@@ -113,6 +113,8 @@ var ap_on := false             # läpäisevät luodit käytössä
 var quick: Dictionary = {}     # ilmaiset lataukset aseittain
 var slowed := 0                # koukkuterä: vuoroja, joina liike on 1 pienempi
 var bleed := 0                 # verenvuotovuoroja jäljellä
+var wound := 0                 # avohaavan vuotovuoroja jäljellä
+var dazed := false             # aivotärähdys: seuraavalla vuorolla vain 1 toiminto
 var poison := 0                # myrkytysvuoroja jäljellä
 var retreat_at := float(Rules.section("ai")["retreat_below_hp"])
 var duel: Node3D              # kaksintaistelun vastustaja
@@ -186,7 +188,7 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	tnt = int(data["tnt"])
 	bandages = int(data.get("bandages", 0))
 	for weapon: String in weapons:
-		reload(weapon)
+		fill(weapon)
 	cell = start
 	home = start
 	position = cell_to_world(start)
@@ -222,7 +224,7 @@ func arm(new_weapons: Array, new_melee: String, new_knives: Array, models: Dicti
 	ammo.clear()
 	quick.clear()
 	for id: String in weapons:
-		reload(id)
+		fill(id)
 		quick[id] = Rules.mods(id).get("reload", 0)
 	_add_guns(models)
 
@@ -295,16 +297,35 @@ func equip(new_effects: Dictionary, new_injuries: Array) -> void:
 	refresh_stats()
 	hp = max_hp
 	for weapon: String in weapons:
-		reload(weapon)
+		fill(weapon)
+	open_wounds(injuries)
 	_draw_bar(hp)
+
+
+## Vammat, jotka vaikuttavat taistelun alussa tai heti saatuina.
+func open_wounds(fresh: Array) -> void:
+	for id: String in fresh:
+		var does: Dictionary = Rules.section("injuries")[id]["effects"]
+		if does.has("wound"):
+			wound = int(Rules.section("injury")["wound_turns"])
+		if does.has("daze"):
+			dazed = true
+
+
+## Siteen teho tähän hahmoon. Hoitajan perkki parantaa, oma kylkivamma puolittaa.
+func bandage_heal(healer: Node3D) -> int:
+	return roundi(int(Rules.section("shop")["bandages"]["heal"]) * (1.0 + healer.stat("heal_bonus")) * Rules.mending(injuries))
+
+
+## Kuinka kaukaa hahmo kuulee äänen, joka kantaa näin kauas.
+func hears(reach: int) -> int:
+	return [reach, reach / 2, -1][clampi(int(stat("deaf")), 0, 2)]
 
 
 func refresh_stats() -> void:
 	_refresh_move()
 	max_hp = Rules.max_hp(int(data["hp"]), effects, injuries)
 	hp = mini(hp, max_hp)
-	for id: String in ammo:   # kämmenvamma pienentää lipasta heti
-		ammo[id] = mini(ammo[id], capacity(id))
 
 
 func _refresh_move(bonus := 0.0) -> void:
@@ -369,6 +390,8 @@ func stats(weapon: String, mode := "", extra := 0) -> Dictionary:
 		var total := stat(key)
 		for tag: String in Rules.weapon(weapon)["tags"]:
 			total += stat(tag + "_" + key)
+		if key == "hit" and moved and not Rules.has_tag(weapon, "shotgun"):
+			total += stat("winded")
 		out[key] = total if key in ["crit", "damage", "injury"] else int(total)
 	var tuned := Rules.mods(weapon)
 	for key: String in ["damage", "injury"]:
@@ -383,7 +406,8 @@ func stats(weapon: String, mode := "", extra := 0) -> Dictionary:
 
 
 func capacity(weapon: String) -> int:
-	return maxi(1, floori(float(Rules.weapon(weapon)["capacity"]) * (1.0 + stat("capacity"))))
+	return int(Rules.weapon(weapon)["capacity"])
+
 
 func show_tnt() -> void:
 	if _guns.has("tnt"):
@@ -881,7 +905,7 @@ static func cell_to_world(c: Vector3i) -> Vector3:
 
 
 ## Palauttaa vuoron alussa parantuneet HP:t.
-func start_turn() -> int:
+func start_turn(rest := true) -> int:
 	actions = int(Rules.section("turn")["actions_per_turn"])
 	shots_left = int(data["shots_per_turn"])
 	exposed = false
@@ -896,18 +920,28 @@ func start_turn() -> int:
 		rally_turns -= 1
 	actions = maxi(0, actions - stunned)
 	stunned = 0
+	if dazed:
+		dazed = false
+		actions = mini(actions, 1)
 	if knocked:
 		knocked = false
 		set_prone(false)
 	turn_actions = actions
 	var limit := floori(max_hp * float(Rules.section("abilities")["regen_limit"]))
-	var gain := clampi(roundi(max_hp * stat("regen")), 0, maxi(0, limit - hp))
+	var gain := clampi(roundi(max_hp * stat("regen")), 0, maxi(0, limit - hp)) if rest else 0
 	if gain > 0:
 		heal(gain)
 	return gain
 
 
+## Yksi lataus taistelussa. Kämmenvamma vähentää kerralla ladattavia panoksia, ei lippaan kokoa (kohta 125).
 func reload(weapon: String) -> void:
+	var amount := maxi(1, ceili(capacity(weapon) * (1.0 + stat("reload_part")) - 0.001))
+	ammo[weapon] = mini(capacity(weapon), ammo.get(weapon, 0) + amount)
+
+
+## Lipas täyteen ennen taistelua.
+func fill(weapon: String) -> void:
 	ammo[weapon] = capacity(weapon)
 
 

@@ -105,7 +105,7 @@ static func prepare(unit: Unit, setting: String, skulls: int, rng: RandomNumberG
 		unit.arm([Rules.roll_weapon(rng, gun, level)], unit.melee_weapon, unit.knives, models)
 	give(unit, perks, rng, models)
 	if not elite and Rules.section("difficulty")[str(clampi(skulls, 1, 5))].get("injured", false):
-		var all: Array = Rules.section("injuries").keys()
+		var all: Array = Rules.section("injuries").keys().filter(func(id: String) -> bool: return not Rules.section("injuries")[id].has("only"))
 		unit.equip(unit.effects, [all[rng.randi_range(0, all.size() - 1)]])
 
 

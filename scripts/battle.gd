@@ -201,6 +201,7 @@ var _fell_off := false
 var _batch := 0                        # samaan aikaan osuvat vauriot: loppu katsotaan vasta niiden jälkeen
 var _check_due := false
 var _loan_used := 0
+var _done := false                     # tehtävä on suoritettu, pelaaja palaa kaupunkiin napista (kohta 127)
 var _last_kill: Variant = null         # paikka, jossa kentän viimeinen vihollinen kuoli
 var _filming := false
 var _film_cell := NO_CELL
@@ -689,6 +690,8 @@ func _add_friend(id: String, c: Vector3i, look := {}) -> Unit:
 
 func _exit_tiles() -> Dictionary:
 	var out := {}
+	if _done:
+		return out
 	for center: Vector3i in [_start, _target] if _group() == "message" else [_start]:
 		for x in range(-4, 5):
 			for y in range(-4, 5):
@@ -721,7 +724,7 @@ func _spawn(id: String, c: Vector3i, voxels: Dictionary, color: Color) -> Unit:
 
 func _start_player_turn() -> void:
 	turn_number += 1
-	var healed := player.start_turn()
+	var healed := player.start_turn(_foes_left())
 	if healed > 0:
 		_effects.text(player.position, Lang.f("+%d HP", healed), Color("8fe070"))
 	_slam = false
@@ -1026,7 +1029,7 @@ func _noise(at: Vector3i, reach: int, who: Unit = null) -> void:
 		_forget_dead(who)
 		heard = {who: {"cell": at, "news": _news}} if who.side == 0 else who.known.duplicate()
 	for enemy in enemies:
-		if Combat.distance(enemy.cell, at) > reach:
+		if Combat.distance(enemy.cell, at) > enemy.hears(reach):
 			continue
 		if not enemy.alert:
 			_raise_alarm(enemy, heard)
@@ -1305,7 +1308,7 @@ func _pal_spot() -> Vector3i:
 
 
 func _follow(friend: Unit) -> void:
-	friend.start_turn()
+	friend.start_turn(_foes_left())
 	friend.watch = {}
 	if friend.prone and not _under_rock(friend):
 		friend.set_prone(false)
@@ -1378,7 +1381,7 @@ func _run_unit(unit: Unit) -> void:
 	if _sits_out(unit):
 		await _beat(unit, 0.5)
 		return
-	var healed := unit.start_turn()
+	var healed := unit.start_turn(_foes_left())
 	unit.revealed = turn_number < unit.shown_until
 	unit.watch = {}
 	if healed > 0 and _seen(unit):
@@ -1813,14 +1816,16 @@ func _ai_treat(unit: Unit, value: float) -> bool:
 		unit.injuries.remove_at(0)
 		unit.healed += 1
 		unit.refresh_stats()
-		unit.heal(Campaign.kit_heal(unit.max_hp, unit.effects))
+		unit.heal(Campaign.kit_heal(unit.max_hp, unit.effects, unit.injuries))
+		_stop_wound(unit)
 		_say(unit, Lang.t("hoitaa vammansa"), Lang.t("Leikkaussarja"), Color("8fe070"))
 		return true
 	if unit.bandages > 0 and unit.hp < unit.max_hp * float(Rules.section("ai")["heal_below"]):
 		unit.bandages -= 1
 		unit.actions -= 1
-		var amount := roundi(int(Rules.section("shop")["bandages"]["heal"]) * (1.0 + unit.stat("heal_bonus")))
+		var amount := unit.bandage_heal(unit)
 		unit.heal(amount)
+		unit.wound = 0
 		_say(unit, Lang.t("sitoo haavansa"), Lang.f("+%d HP", amount), Color("8fe070"))
 		return true
 	return false
@@ -1830,15 +1835,16 @@ func _ai_treat(unit: Unit, value: float) -> bool:
 func _ai_medic(unit: Unit, danger: Dictionary) -> bool:
 	if unit.bandages <= 0 or unit.prone:
 		return false
-	var amount := roundi(int(Rules.section("shop")["bandages"]["heal"]) * (1.0 + unit.stat("heal_bonus")))
-	var hurt: Array = (enemies if unit.side == 1 else friends).filter(func(o: Unit) -> bool: return o != unit and o.hp > 0 and o.max_hp - o.hp >= amount - 5)
+	var hurt: Array = (enemies if unit.side == 1 else friends).filter(func(o: Unit) -> bool: return o != unit and o.hp > 0 and o.max_hp - o.hp >= o.bandage_heal(unit) - 5)
 	hurt.sort_custom(func(a: Unit, b: Unit) -> bool: return a.hp < b.hp)
 	for other: Unit in hurt:
 		if _beside(unit.cell, other.cell):
 			unit.bandages -= 1
 			unit.actions -= 1
 			unit.face(other.cell)
+			var amount := other.bandage_heal(unit)
 			other.heal(amount)
+			other.wound = 0
 			if _seen(other):
 				_effects.text(other.position, Lang.f("+%d HP", amount), Color("8fe070"))
 			_say(unit, Lang.f("hoitaa: %s +%d HP", [other.display_name, amount]))
@@ -1952,6 +1958,8 @@ func _check_over() -> void:
 	if _fell_off:
 		_finish("fail")
 		return
+	if _done:
+		return   # suoritettua tehtävää ei voi enää menettää kohteen tai vangin takia
 	if not _marks.is_empty() and not _looted and _marks.all(func(c: Vector3i) -> bool: return not grid.props.has(c)):
 		_looted = true
 		_hud.add_log(Lang.t("Kohde on tuhottu, palaa lähtöpaikalle"))
@@ -1972,8 +1980,23 @@ func _check_over() -> void:
 				return
 			won = enemies.is_empty() or turn_number > int(Rules.section("missions")["defend_turns"])
 		_: won = enemies.is_empty() and _waiting.is_empty()
-	if won:
+	if not won:
+		return
+	if mission.is_empty() or _group() == "prologue":
 		_finish("win")
+		return
+	_done = true
+	_effects.text(player.position + Vector3(0, 0.8, 0), Lang.t("Tehtävä suoritettu"), Color("ffd040"))
+	_hud.add_log(Lang.t("Tehtävä suoritettu"))
+	_hud.show_buttons({"return": "Palaa kaupunkiin"}, {"return": state == State.PLAYER})
+	_exit_overlay.show_tiles({})
+	if _last_kill != null and DisplayServer.get_name() != "headless":
+		_film(_last_kill)
+
+
+## Onko kentällä vielä vihollisia, tai onko niitä tulossa?
+func _foes_left() -> bool:
+	return not enemies.is_empty() or not _waiting.is_empty()
 
 
 func _goal() -> String:
@@ -2015,7 +2038,7 @@ func _finish(outcome: String) -> void:
 				player.knives.append(item["knife"])
 			elif item["own"]:
 				tally["knives_lost"] += 1
-		if outcome == "win":
+		if outcome == "win" and not _foes_left():   # muuten vain itse poimittu saalis
 			for bag in _bags:
 				_gain(bag["loot"])
 		var items := player.items.duplicate()
@@ -2284,6 +2307,12 @@ func try_reload(id: String) -> bool:
 	return true
 
 
+## Leikkaussarja lopettaa vuodon vain, jos se paransi haavan.
+func _stop_wound(unit: Unit) -> void:
+	if unit.stat("wound") <= 0.0:
+		unit.wound = 0
+
+
 ## Side parantaa ja maksaa toiminnon.
 func try_heal(who: Unit = null) -> bool:
 	var hurt := _can_bandage()
@@ -2300,8 +2329,9 @@ func try_heal(who: Unit = null) -> bool:
 	_begin_busy()
 	player.actions -= 1
 	player.bandages -= 1
-	var amount := roundi(int(Rules.section("shop")["bandages"]["heal"]) * (1.0 + player.stat("heal_bonus")))
+	var amount := who.bandage_heal(player)
 	who.heal(amount)
+	who.wound = 0
 	if who != player:
 		player.face(who.cell)
 	_effects.text(who.position, Lang.f("+%d HP", amount), Color("8fe070"))
@@ -2330,7 +2360,7 @@ func choose_injury() -> void:
 	var options: Array = []
 	for id: String in player.injuries:
 		var injury: Dictionary = Rules.section("injuries")[id]
-		options.append([Lang.f("%s (%s)", [injury["name"], injury["text"]]), try_kit.bind(id)])
+		options.append([Lang.f("%s (%s)", [injury["name"], Rules.injury_text(id, player.injuries)]), try_kit.bind(id)])
 	_hud.show_choice(Lang.t("Leikkaussarja"), Lang.t("Minkä vamman hoidat? Maksaa 2 toimintoa."), options)
 
 
@@ -2345,8 +2375,9 @@ func try_kit(id: String) -> bool:
 	player.healed += 1
 	player.injuries.erase(id)
 	player.refresh_stats()
-	var amount := Campaign.kit_heal(player.max_hp, player.effects)
+	var amount := Campaign.kit_heal(player.max_hp, player.effects, player.injuries)
 	player.heal(amount)
+	_stop_wound(player)
 	_effects.text(player.position, Lang.f("+%d HP", amount), Color("8fe070"))
 	_hud.add_log(Lang.f("Parani: %s", Rules.section("injuries")[id]["name"]))
 	await _pause(0.6)
@@ -2681,7 +2712,7 @@ func _epilogue() -> void:
 # --- Haaste ja väijytys ---
 
 func _lose_challenge(id: String) -> void:
-	if _challenge == id and not _challenge_lost:
+	if _challenge == id and not _challenge_lost and not _done:
 		_challenge_lost = true
 		_hud.add_log(Lang.f("Haaste epäonnistui: %s", Rules.section("challenges")[id]["text"].to_lower()))
 
@@ -3194,6 +3225,8 @@ func _action_here() -> String:
 		return "loot"
 	if _coupling_near() != NO_CELL and player.actions >= int(Rules.section("train")["uncouple_actions"]):
 		return "uncouple"
+	if _done:
+		return ""
 	if _horse != null and player.cell.z == 0 and Combat.plan(player.cell - _horse_cell).length() < 1.5:
 		return "flee"
 	if not mission.is_empty() and not _looted and _is_exit(player.cell):
@@ -4200,7 +4233,7 @@ func _spend_shot(shooter: Unit, id: String, amount: int, aim: Vector3i, counts :
 		loud = mini(loud, int(_weather.get("gunshot", 99)))
 		_noise(shooter.cell, loud, shooter)
 		# Kuuloetäisyydeltä sumusta ammuttu laukaus paljastaa ampujan.
-		if shooter.side == 1 and not _seen(shooter) and Combat.distance(shooter.cell, player.cell) <= loud:
+		if shooter.side == 1 and not _seen(shooter) and Combat.distance(shooter.cell, player.cell) <= player.hears(loud):
 			shooter.revealed = true
 			_hud.add_log(Lang.f("Laukaus paljasti: %s", shooter.display_name))
 
@@ -4318,6 +4351,15 @@ func _push(unit: Unit, from: Vector3i, tiles: int) -> void:
 
 func _bleed() -> void:
 	for unit: Unit in grid.units.values():
+		if unit.hp > 0 and unit.wound > 0 and state != State.OVER:
+			unit.wound -= 1
+			var amount := mini(int(Rules.section("injury")["wound_hp"]), unit.hp - 1)   # avohaava ei tapa
+			if amount > 0:
+				unit.take_damage(amount)
+				if _seen(unit):
+					_effects.text(unit.position, "-%d" % amount, Color("ff6040"))
+				_say(unit, Lang.t("haava vuotaa"))
+				await _beat(unit, 0.3)
 		for part: Array in [["bleed", Lang.t("vuotaa verta"), int(Rules.section("melee")["bleed"])], ["poison", Lang.t("kärsii myrkystä"), int(Rules.section("unique")["venom"])]]:
 			if unit.hp <= 0 or int(unit.get(part[0])) <= 0 or state == State.OVER:
 				continue
@@ -4582,16 +4624,17 @@ func _injure(unit: Unit, place: String) -> void:
 		return
 	var all := Rules.section("injuries")
 	var options := all.keys().filter(func(id: String) -> bool:
-			return (place == "any" or all[id]["place"] == place) and unit.injuries.count(id) < int(all[id]["max"]))
+			return (place == "any" or all[id]["place"] == place) and (unit == player or not all[id].has("only")) and unit.injuries.count(id) < int(all[id]["max"]))
 	if options.is_empty():
 		return
 	var id: String = options[rng.randi_range(0, options.size() - 1)]
 	unit.injuries.append(id)
+	unit.open_wounds([id])
 	tally["injuries"] += int(unit == player)
 	unit.refresh_stats()
 	unit.heal(0)
 	_effects.text(unit.position + Vector3(0, 0.5, 0), all[id]["name"], Color("ff9a40"))
-	_hud.add_log(Lang.f("%s: %s (%s)", [unit.display_name, all[id]["name"].to_lower(), all[id]["text"]]))
+	_hud.add_log(Lang.f("%s: %s (%s)", [unit.display_name, all[id]["name"].to_lower(), Rules.injury_text(id, unit.injuries)]))
 
 
 ## from: ruutu, josta vaurio tulee. Voxelit irtoavat esteen siltä puolelta.
@@ -4992,10 +5035,16 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 # --- Syötteet ja näkymä ---
 
 func _on_command(id: String) -> void:
+	if _filming:
+		_filming = false
+		return
 	if state != State.PLAYER:
 		return
 	_note("näppäin", id)
 	match id:
+		"return":
+			if _done:
+				_finish("win")
 		"alt":
 			var modes := _modes(weapon)
 			if weapon in ["tnt", "nail"] and player.stat("fuse") > 0.0:
@@ -5150,7 +5199,7 @@ func _refresh_player_view() -> void:
 	}, {
 		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any, "drag": any or not _dragged.is_empty(),
 		"act": true, "kit": _can_use_kit(), "prone": any, "heal": any and player.bandages > 0 and not _can_bandage().is_empty(),
-		"reload": reload_id != "" and (any or player.quick.get(reload_id, 0) > 0), "end": true,
+		"reload": reload_id != "" and (any or player.quick.get(reload_id, 0) > 0), "end": true, "return": _done,
 	})
 
 	var tiles := {}
@@ -5285,7 +5334,10 @@ func _update_goal() -> void:
 				text = Lang.f("Rosvoja jäljellä %d", enemies.size())
 			if goal["group"] == "defend":
 				text += Lang.f(", vuoroja jäljellä %d", maxi(0, int(Rules.section("missions")["defend_turns"]) - turn_number + 1))
-	var quiet := "" if not _is_quiet() else (Lang.t("\nSinua etsitään: ruumis löytyi") if enemies.any(func(e: Unit) -> bool: return e.search > 0) else Lang.t("\nKukaan ei ole huomannut sinua"))
+	if _done:
+		target = NO_CELL
+		text = Lang.t("Tehtävä suoritettu") + (Lang.f("\nRosvoja jäljellä %d", enemies.size()) if not enemies.is_empty() else "")
+	var quiet := "" if not _is_quiet() or (_done and not _foes_left()) else (Lang.t("\nSinua etsitään: ruumis löytyi") if enemies.any(func(e: Unit) -> bool: return e.search > 0) else Lang.t("\nKukaan ei ole huomannut sinua"))
 	if _challenge != "":
 		quiet = Lang.f("\nHaaste: %s%s", [Rules.section("challenges")[_challenge]["text"].to_lower(), Lang.t(" (epäonnistui)") if _challenge_lost else ""]) + quiet
 	if _runner != null and _runner.hp > 0 and _bell_works():

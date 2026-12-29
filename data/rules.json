@@ -370,15 +370,22 @@
     "keskivaihe": { "name": "Keskivaihe", "tier": 1, "supplies": true, "perks": ["sitkea", "hp1", "hp2", "suojassa", "suojaan", "siteet", "sarja", "taito", "taito", "taito", "voima", "kaksi", "sormi", "sormi", "silmaan", "silmaan"] },
     "loppupeli": { "name": "Loppupeli", "tier": 2, "supplies": true, "perks": ["sitkea", "hp1", "hp2", "hp3", "arpinen", "toipuja", "hengahdys", "suojassa", "suojaan", "maihin", "raivo", "siteet", "sarja", "kadet", "taito", "taito", "taito", "vartio", "voima", "voima", "voima", "kaksi", "sormi", "sormi", "sormi", "silmaan", "silmaan", "silmaan", "silmaan", "silmaan", "seuraava", "fan"] }
   },
-  "injury": { "threshold": 40, "chance": 0.35 },
+  "injury": { "threshold": 40, "chance": 0.35, "wound_hp": 5, "wound_turns": 3 },
   "injuries": {
     "kasi": { "name": "Käsivamma", "place": "torso", "max": 2, "effects": { "hit": -2 }, "text": "-2 osumiin" },
     "jalka": { "name": "Jalkavamma", "place": "torso", "max": 1, "effects": { "move": -1 }, "text": "-1 liikettä" },
     "vatsa": { "name": "Vatsavamma", "place": "torso", "max": 1, "effects": { "max_hp": -30 }, "text": "-30 max HP" },
     "rinta": { "name": "Rintavamma", "place": "torso", "max": 1, "effects": { "disadvantage": 1 }, "text": "yksi noppa lisää hyökkäyksiin, huonoin jää" },
-    "kammen": { "name": "Kämmenvamma", "place": "torso", "max": 2, "effects": { "capacity": -0.25 }, "text": "-25 % aseen panoksista" },
+    "kammen": { "name": "Kämmenvamma", "place": "torso", "max": 2, "effects": { "reload_part": -0.25 }, "text": "yksi lataus täyttää vain 75 % lippaasta", "text_two": "yksi lataus täyttää vain 50 % lippaasta" },
     "kallo": { "name": "Kallovamma", "place": "head", "max": 1, "effects": { "max_hp": -20, "hit": -1, "xp": -0.2 }, "text": "-20 max HP, -1 osumiin, -20 % XP" },
-    "silma": { "name": "Silmävamma", "place": "head", "max": 2, "effects": { "eyes": 1 }, "text": "optimietäisyys puolittuu, molemmat silmät: 0" }
+    "silma": { "name": "Silmävamma", "place": "head", "max": 2, "effects": { "eyes": 1 }, "text": "optimietäisyys puolittuu, molemmat silmät: 0" },
+    "olka": { "name": "Olkavamma", "place": "torso", "max": 2, "effects": { "throw": -1 }, "text": "-1 ruutu heitettävien kantamaan", "text_two": "-2 ruutua heitettävien kantamaan" },
+    "haava": { "name": "Avohaava", "place": "torso", "max": 1, "effects": { "wound": 1 }, "text": "vuotaa 5 HP vuorossa taistelun 3 ensimmäistä vuoroa, side lopettaa vuodon" },
+    "kylki": { "name": "Kylkivamma", "place": "torso", "max": 1, "effects": { "mend": -0.5 }, "text": "siteet ja leikkaussarja parantavat puolet" },
+    "keuhko": { "name": "Keuhkovamma", "place": "torso", "max": 1, "effects": { "winded": -2 }, "text": "-2 osumiin, jos olet liikkunut samalla vuorolla" },
+    "aivo": { "name": "Aivotärähdys", "place": "head", "max": 1, "effects": { "daze": 1 }, "text": "taistelun ensimmäisellä vuorolla vain 1 toiminto" },
+    "korva": { "name": "Korvavamma", "place": "head", "max": 2, "effects": { "deaf": 1 }, "text": "kuuloetäisyys puolittuu", "text_two": "ei kuule mitään" },
+    "leuka": { "name": "Leukavamma", "place": "head", "max": 1, "only": "player", "effects": { "dearer": 0.1 }, "text": "kaupungin hinnat +10 %" }
   },
   "materials": {
     "lankku": 100,
