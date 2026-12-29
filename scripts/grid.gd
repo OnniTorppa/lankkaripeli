@@ -19,6 +19,7 @@ var hung: Dictionary = {}    # alapää -> ruutu, jossa tikkaat riippuvat, jos n
 var units: Dictionary = {}   # ruutu -> hahmo
 var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei anna suojaa
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
+var hot: Dictionary = {}     # palavat ruudut tekoälyn vuorolla: niihin ei kävellä. Pelaajan vuorolla tyhjä
 var sight: Dictionary = {}   # näkyvyyden ja vaaran välimuisti (enemy_ai.gd, threat)
 var deck: Dictionary = {}    # junan lattia: Vector2i -> true. Tyhjä = maata on kaikkialla
 var capped := false          # tunneli: katolla ei liikuta eikä sinne nousta, tikkaita pääsee alas
@@ -243,4 +244,4 @@ func _reaches(f: Vector3i, d: Vector3i, held: Dictionary) -> bool:
 
 
 func _passable(c: Vector3i, ignore_units: bool) -> bool:
-	return c.z >= 0 and standable(c) and not props.has(c) and not blocked.has(c) and (ignore_units or not units.has(c))
+	return c.z >= 0 and standable(c) and not props.has(c) and not blocked.has(c) and not hot.has(c) and (ignore_units or not units.has(c))

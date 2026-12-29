@@ -405,8 +405,22 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 				return false
 		map["layers"][0][c.y][c.x] = "P"
 		map["start"] = c
+		_clear_kegs(map, group)
 		return true
 	return false
+
+
+## Ruutitynnyri ei ole aivan lähtöpaikan, vangin tai suojeltavan vieressä: sen paikalla on laatikko (kohta 134).
+static func _clear_kegs(map: Dictionary, group: String) -> void:
+	var clear := float(Rules.weapon("keg")["clear"])
+	var spots: Array = [[map["start"], clear * 2.0 if group == "defend" else clear]]   # suojeltava tulee lähtöpaikan lähelle
+	if map["objective"] in ["rescue", "hanging"]:
+		spots.append([map["target"], clear])
+	for rows: Array in map["layers"]:
+		for y in rows.size():
+			for x in rows[y].size():
+				if rows[y][x] == "D" and spots.any(func(s: Array) -> bool: return Vector2(x - s[0].x, y - s[0].y).length() <= s[1]):
+					rows[y][x] = "B"
 
 
 ## Tehtävän kohteet, joita vartioidaan. Sillalla kumpikin pää on oma kohteensa.

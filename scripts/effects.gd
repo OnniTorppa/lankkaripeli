@@ -101,7 +101,8 @@ func cloud(places: Array, color: Color, height: float, size := 0.5, amount := 4)
 	return node
 
 
-func explosion(at: Vector3) -> void:
+## size: 1 = TNT, ruutitynnyri on isompi.
+func explosion(at: Vector3, size := 1.0) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.5
 	sphere.height = 3.0
@@ -114,11 +115,11 @@ func explosion(at: Vector3) -> void:
 	node.scale = Vector3.ONE * 0.2
 	add_child(node)
 	var tween := node.create_tween()
-	tween.tween_property(node, "scale", Vector3.ONE, 0.12)
+	tween.tween_property(node, "scale", Vector3.ONE * size, 0.12)
 	tween.tween_property(node, "transparency", 1.0, 0.2)
 	tween.tween_callback(node.queue_free)
-	smoke(at, 34, 2.2)
-	_flash(at + Vector3(0, 1, 0), Color("ff8a50"), 12.0, 8.0, 0.45)
+	smoke(at, roundi(34 * size), 2.2 * size)
+	_flash(at + Vector3(0, 1, 0), Color("ff8a50"), 12.0 * size, 8.0, 0.45)
 
 
 func _flash(at: Vector3, color: Color, reach: float, energy: float, seconds: float) -> void:

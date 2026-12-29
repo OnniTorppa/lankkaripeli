@@ -56,7 +56,7 @@
     "hook": { "name": "Heittokoukku", "class": "tool", "tags": ["hook"], "throw_range": 3 },
     "herd": { "name": "Karjalauma" },
     "cart": { "name": "Kaivosvaunu" },
-    "keg": { "name": "Ruutitynnyri", "damage": [60, 100], "behind_cover_multiplier": 0.5, "material_multiplier": 6 },
+    "keg": { "name": "Ruutitynnyri", "blast_diameter": 5, "fire_chance": 0.2, "clear": 3, "damage": [60, 100], "behind_cover_multiplier": 0.5, "material_multiplier": 6 },
     "tnt": { "name": "TNT", "class": "throw", "tags": ["tnt"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "fuse_turns": [1, 4], "behind_cover_multiplier": 0.5, "material_multiplier": 10 }
   },
   "tiers": { "names": ["", " I", " II", " III"], "price": [1, 2, 3, 3], "chance": [0.70, 0.25, 0.05], "reroll": 75, "upgrade_part": 0.5, "for_sale": 3 },
@@ -197,6 +197,7 @@
   "daily": { "perks": 14, "tier": 1, "skulls": 3 },
   "last_shot": { "seconds": 1.8, "speed": 0.25 },
   "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01] }, "message_distance": 36, "burn_fuse": 2 },
+  "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "max": 40 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
     "by_hp": [[25, -5], [45, -2], [70, 2], [100, 5], [125, 7]], "above": 10, "noise": 3, "kick_push": 2, "max_knives": 3,
@@ -228,9 +229,9 @@
     "5": { "enemies": [7, 12], "snipers": 2, "shotguns": 0.35, "dynamite": [0.40, 0.35], "medic": [0.40, 0.35], "elephant": 0.35, "tier1": 0.20 }
   },
   "settings": {
-    "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "text": "Vihollisilla on enintään 2 + 2 perkkiä." },
-    "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 5 + 5 perkkiä." },
-    "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Vihollisilla on enintään 7 + 7 perkkiä, myös helpoissa tehtävissä." }
+    "easy": { "name": "Helppo", "perks": [0, 2], "cap": [0, 1, 1, 2, 2], "foes": { "hit": -2, "damage": 0.75 }, "text": "Viholliset ovat heikkoja" },
+    "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Viholliset ovat vaikeampia kuin Helpolla" },
+    "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Viholliset ovat vaikeampia kuin Normaalilla" }
   },
   "alert": { "surprise": 5, "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {
@@ -288,7 +289,7 @@
     "kits": { "name": "Leikkaussarja", "perk": "sarja", "max": 1, "parts": { "iron": 2, "bandages": 1, "alcohol": 1 }, "cheap": { "iron": 1, "bandages": 1, "alcohol": 1 }, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." },
     "tnt": { "name": "Kotitekoinen TNT", "perk": "kototnt", "max": 5, "parts": { "powder": 2, "cloth": 1 }, "text": "Tavallinen TNT." },
     "smoke": { "name": "Savupommi", "perk": "savu", "max": 2, "parts": { "cloth": 1, "powder": 1 }, "text": "Halkaisija 5. Estää näkemisen 2 vuoroa." },
-    "fire": { "name": "Polttopullo", "perk": "poltto", "max": 2, "parts": { "cloth": 1, "alcohol": 1 }, "text": "Halkaisija 3, 15-25 vauriota vuorossa, 2 vuoroa." },
+    "fire": { "name": "Polttopullo", "perk": "poltto", "max": 2, "parts": { "cloth": 1, "alcohol": 1 }, "text": "Halkaisija 3, 15-25 vauriota vuorossa. Tuli leviää puurakenteita pitkin." },
     "nail": { "name": "Naulapommi", "perk": "naula", "max": 2, "parts": { "tnt": 1, "iron": 1 }, "text": "Halkaisija 5, 50-80 vauriota. Ei riko rakennuksia." },
     "ap": { "name": "Läpäisevät luodit", "perk": "ap", "max": 6, "makes": 6, "parts": { "iron": 1, "powder": 1 }, "text": "6 luotia. Half cover -5 on -2. Ei haulikoihin." },
     "slug": { "name": "Täyteisluodit", "perk": "slug", "max": 4, "makes": 4, "parts": { "iron": 1, "powder": 1 }, "text": "4 luotia haulikkoon: yksi kohde, 60-80, 8 ruutua." },
@@ -336,7 +337,7 @@
     "seriffi": { "foe": false, "tree": "social", "needs": "koulutus", "at": [6, 4], "name": "Seriffi", "effects": { "pals": 1, "sheriff": 1 }, "text": "Voit palkata toisen toverin, ja toverit maksavat puolet." },
     "paja": { "tree": "craft", "needs": "", "at": [3, 0], "name": "Työpaja", "effects": { "workshop": 1 }, "text": "Kaatuneiden vihollisten aseista saa rautaa 50 % todennäköisyydellä." },
     "kototnt": { "tree": "craft", "needs": "paja", "at": [1, 1], "name": "Kotitekoinen TNT", "effects": { "fuse": 1 }, "text": "Voit valmistaa TNT:n: 2 ruutia ja kangas. Voit myös valita TNT:n viiveen [H]. Todellinen viive on valittu -1, 0 tai +1 vuoroa." },
-    "poltto": { "tree": "craft", "needs": "kototnt", "at": [1, 2], "name": "Polttopullo", "effects": {}, "text": "Voit valmistaa polttopullon: kangas ja alkoholi. Tuli palaa 3 ruudun alueella 2 vuoroa, tekee 15-25 vauriota vuorossa ja polttaa puisia suojia." },
+    "poltto": { "tree": "craft", "needs": "kototnt", "at": [1, 2], "name": "Polttopullo", "effects": {}, "text": "Voit valmistaa polttopullon: kangas ja alkoholi. Tuli palaa 3 ruudun alueella 2 vuoroa, tekee 15-25 vauriota vuorossa ja leviää hitaasti puurakenteita pitkin." },
     "naula": { "tree": "craft", "needs": "poltto", "at": [1, 3], "name": "Naulapommi", "effects": {}, "text": "Voit valmistaa naulapommin: TNT ja rauta. Halkaisija 5, vaurio 50-80. Ei riko rakennuksia." },
     "lanka": { "tree": "craft", "needs": "kototnt", "at": [0, 2], "name": "Ansalanka", "effects": { "wire": 1 }, "text": "Voit virittää TNT:n ansaksi: valitse viiveen kohdalta lanka [H]. TNT räjähtää heti, kun vihollinen astuu ruutuun tai sen viereen." },
     "muutos": { "tree": "craft", "needs": "paja", "at": [3, 1], "name": "Asemuutokset", "effects": { "smith": 1 }, "text": "Voit nostaa oman aseesi tasolle I asekaupassa ja sahata haulikon Sahatuksi haulikoksi." },

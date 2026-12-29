@@ -108,6 +108,8 @@ func _run() -> void:
 		"sneak": await _test_sneak()
 		"errands": await _test_errands()
 		"treasure": await _test_treasure()
+		"fire": await _test_fire()
+		"easy": await _test_easy()
 		"cross": await _test_crosses()
 		"train": await _test_train()
 		"daily": await _test_daily()
@@ -2742,13 +2744,13 @@ func _test_craft() -> void:
 	await _shot("88_tuli")
 	var hp := a.hp
 	await b._tick_tnt()
-	_check(a.hp == hp and b.fires.size() == 1, "tuli palaa seuraavaan vuoroon")
+	_check(a.hp == hp and not b.fires.is_empty(), "tuli palaa seuraavaan vuoroon")
 	_place(b, a, Vector3i(8, 15, 0))
 	await b._move_unit(a, [Vector3i(8, 14, 0), Vector3i(8, 13, 0)] as Array[Vector3i], 0)
 	_check(a.hp < hp, "tuleen kävely polttaa")
 	hp = a.hp
 	await b._tick_tnt()
-	_check(a.hp < hp and b.fires.is_empty(), "tuli polttaa vielä kerran ja sammuu")
+	_check(a.hp < hp and b.fires.keys().all(func(c: Vector3i) -> bool: return not b._fuel(c).is_empty()), "tuli polttaa vielä kerran ja sammuu")
 
 	b.weapon = "nail"
 	b._fuse = 0
@@ -5378,7 +5380,7 @@ func _test_nature() -> void:
 	var lamps: int = b._scenery.lamps.size()
 	await b.try_attack(foe.cell)
 	b._on_lamp = false
-	_check(b._scenery.lamps.size() == lamps - 1 and foe.hp <= 285 and foe.hp >= 275 and b.fires.size() == 1 and b.fires[0]["cells"].size() == 1, "lyhty putoaa ja polttaa alla olevaa: HP %d" % foe.hp)
+	_check(b._scenery.lamps.size() == lamps - 1 and foe.hp <= 285 and foe.hp >= 275 and b.fires.size() == 1, "lyhty putoaa ja polttaa alla olevaa: HP %d" % foe.hp)
 	_check(not EnemyAI.lit.has(lamp["cell"]) or b._scenery.lamps.any(func(l: Dictionary) -> bool: return Combat.distance(l["cell"], lamp["cell"]) <= 6), "rikottu lyhty pimentää alueen")
 	b._set_hour(29.5)
 	_check(not b._night and EnemyAI.view == 12 and EnemyAI.lit.is_empty(), "aamulla näkee taas 12 ruutua")
@@ -7278,3 +7280,205 @@ func _test_treasure() -> void:
 	await _shot("132_aarre")
 	Lang.use("en", false)
 	_check(Lang.t(Rules.section("objectives")["treasure"]["text"]) == "Dig up the treasure and return", "teksti myös englanniksi")
+
+
+## Kohta 133: tuli leviää puurakenteita pitkin.
+func _test_fire() -> void:
+	var b := await _open_battle("ranch", "kill", 1330, {"difficulty": 2})
+	for e: Unit in b.enemies:
+		_place(b, e, b.grid.nearest_free(Vector3i(b.grid.size.x - 3, b.grid.size.y - 3, 0)))
+		e.alert = false
+	b.player.max_hp = 100000
+	b.player.hp = 100000
+	var at := Vector3i(-1, -1, 0)
+	for c: Vector3i in b.grid.routes_to(b.player.cell):
+		var area := range(-3, 14)
+		if c.z == 0 and c.x > 3 and c.y > 3 and area.all(func(x: int) -> bool: return range(-3, 10).all(func(y: int) -> bool: return b.grid.in_bounds(c + Vector3i(x, y, 0)))):
+			at = c
+			break
+	_check(at.x > 0, "tilaa talolle")
+	for x in range(-3, 14):
+		for y in range(-3, 10):
+			for z in 3:
+				var c := at + Vector3i(x, y, z)
+				for list: Dictionary in [b.grid.props, b.grid.floors]:
+					if list.has(c):
+						list[c].node.queue_free()
+						list.erase(c)
+	# Talo 9 x 6: hirsiseinät ja lankkukatto
+	var parts := 0
+	for x in 9:
+		for y in 6:
+			var c := at + Vector3i(x, y, 0)
+			if x in [0, 8] or y in [0, 5]:
+				_put(b, "W", c)
+				parts += 1
+			_put(b, "=", c + Vector3i(0, 0, 1))
+			parts += 1
+	_place(b, b.player, at + Vector3i(4, 9, 0))
+	b.grid.changed()
+	b._settle()
+	var count := func() -> int: return b.grid.props.keys().filter(func(c: Vector3i) -> bool: return Rect2i(at.x, at.y, 9, 6).has_point(Vector2i(c.x, c.y))).size() + b.grid.floors.keys().filter(func(c: Vector3i) -> bool: return Rect2i(at.x, at.y, 9, 6).has_point(Vector2i(c.x, c.y))).size()
+	_check(count.call() == parts, "talo pysyy pystyssä: %d / %d" % [count.call(), parts])
+	b._rig.focus(Unit.cell_to_world(at + Vector3i(4, 5, 0)), true)
+	b._ignite(at + Vector3i(4, 6, 0), b.player)
+	_check(b.fires.has(at + Vector3i(4, 5, 0)) and b.fires.has(at + Vector3i(4, 7, 0)), "seinä ja maa palavat")
+	await _wait(1.5)
+	await _shot("133_alku")
+	var most := 0
+	var slowest := 0
+	var gap := [Time.get_ticks_msec(), 0]
+	var watch := func() -> void:
+		if Time.get_ticks_msec() - gap[0] > 60:
+			print("ok    hidas kuva ", Time.get_ticks_msec() - gap[0], " ms, palaa ", b.fires.size())
+		gap[1] = maxi(gap[1], Time.get_ticks_msec() - gap[0])
+		gap[0] = Time.get_ticks_msec()
+	for turn in 20:
+		var before := Time.get_ticks_msec()
+		gap[0] = before
+		process_frame.connect(watch)
+		await b._tick_fires()
+		watch.call()
+		process_frame.disconnect(watch)
+		slowest = maxi(slowest, Time.get_ticks_msec() - before)
+		most = maxi(most, b.fires.size())
+		if turn == 1:
+			_check(b.fires.keys().all(func(c: Vector3i) -> bool: return not b._fuel(c).is_empty()), "paljas maa sammuu 2 vuorossa, palava esine jatkaa")
+		if turn in [5, 9]:
+			await _wait(0.7)
+			await _shot("133_vuoro_%d" % (turn + 1))
+			print("ok    vuoro ", turn + 1, ": jäljellä ", count.call(), " / ", parts, ", palaa ", b.fires.size())
+	print("ok    20 vuoron jälkeen ", count.call(), " / ", parts, ", eniten ", most, ", hitain ", slowest, " ms, pisin kuva ", gap[1], " ms")
+	_check(most > 3 and most <= 40 and count.call() < parts, "tuli levisi: enintään %d ruutua" % most)
+	# Kivi ei pala eikä tuli hyppää tyhjän yli
+	b._put_out(func(_c: Vector3i) -> bool: return true)
+	for d: Vector3i in [Vector3i(-3, -3, 0), Vector3i(-1, -3, 0)]:
+		_put(b, "B", at + d)
+	_put(b, "R", at + Vector3i(-3, -2, 0))
+	for cell: Vector3i in [at + Vector3i(-3, -3, 0)]:
+		b._kindle(cell, b.player, 0, false)
+	for turn in 4:
+		await b._tick_fires()
+	_check(not b.grid.props.has(at + Vector3i(-3, -3, 0)) and b.grid.props.has(at + Vector3i(-1, -3, 0)) and b.grid.props[at + Vector3i(-3, -2, 0)].hp == b.grid.props[at + Vector3i(-3, -2, 0)].max_hp() and b.fires.is_empty(), "laatikko palaa loppuun, kivi ja erillinen laatikko säilyvät")
+	# Ruutitynnyri räjähtää syttyessään
+	var keg := at + Vector3i(-1, -2, 0)
+	_put(b, "D", keg)
+	for turn in 60:
+		if not b.grid.props.has(keg):
+			break
+		if not b.grid.props.has(at + Vector3i(-1, -3, 0)):
+			_put(b, "B", at + Vector3i(-1, -3, 0))
+		if b.fires.is_empty():
+			b._kindle(at + Vector3i(-1, -3, 0), b.player, 0, false)
+		await b._tick_fires()
+	_check(not b.grid.props.has(keg), "ruutitynnyri syttyy ja räjähtää")
+	# Kohta 134: halkaisija 5, ja noin joka viides ruutu syttyy
+	_check(Combat.blast_cells(b.grid, at + Vector3i(4, 7, 0), "keg").size() == 21 and Combat.blast_cells(b.grid, at + Vector3i(4, 7, 0), "tnt").size() == 9, "tynnyrin alue 21 ruutua, TNT:n 9")
+	var lit := 0
+	for i in 200:
+		b._put_out(func(_c: Vector3i) -> bool: return true)
+		b._scatter_fire(at + Vector3i(4, 7, 0), "keg", 0.2, b.player)
+		lit += b.fires.size()
+	_check(absf(lit / 200.0 - 4.2) < 0.5, "ruutuja syttyy keskimäärin %.1f" % (lit / 200.0))
+	b._put_out(func(_c: Vector3i) -> bool: return true)
+	var near: Unit = b.enemies[1]
+	near.max_hp = 1000
+	near.hp = 1000
+	_place(b, near, at + Vector3i(6, 8, 0))
+	_put(b, "D", at + Vector3i(4, 8, 0))
+	b._rig.focus(Unit.cell_to_world(at + Vector3i(4, 7, 0)), true)
+	b._blame(b.player, "revolver")
+	b._damage_prop(b.grid.props[at + Vector3i(4, 8, 0)], 1000, b.player.cell)
+	b._settle()
+	_check(near.hp < 1000, "tynnyri satuttaa 2 ruudun päässä: %d" % near.hp)
+	_check(b.fires.values().all(func(f: Dictionary) -> bool: return f["owner"] == b.player), "tuli lasketaan tynnyrin räjäyttäneelle")
+	await _wait(0.06)
+	await _shot("134_rajahdys")
+	await _wait(1.2)
+	await _shot("134_tynnyri")
+	b._put_out(func(_c: Vector3i) -> bool: return true)
+	for number in 12:
+		var goal: String = ["kill", "rescue", "guard"][number % 3]
+		var map: Dictionary = Maps.create(["ranch", "bandit_camp", "ghost_town", "mine"][number % 4], 1340 + number, {"difficulty": 3, "objective": goal})
+		var spots: Array = [map["start"]] + ([map["target"]] if goal == "rescue" else [])
+		for rows: Array in map["layers"]:
+			for y in rows.size():
+				for x in rows[y].size():
+					if rows[y][x] == "D" and spots.any(func(s: Vector3i) -> bool: return Vector2(x - s.x, y - s.y).length() <= 3.0):
+						_check(false, "tynnyri liian lähellä: %d" % (1340 + number))
+	b._put_out(func(_c: Vector3i) -> bool: return true)
+	# Tekoäly kiertää tulen, ja tietämätön alkaa etsiä
+	var foe: Unit = b.enemies[0]
+	_place(b, foe, at + Vector3i(4, 8, 0))
+	for x in range(-3, 14):
+		b._kindle(Vector3i(at.x + x, at.y + 7, 0), b.player, 9, false)
+	b._mind_fire(foe)
+	_check(not b.grid.is_free(at + Vector3i(4, 7, 0)) and not b.grid.flood(foe.cell, 3.0)["cost"].has(at + Vector3i(4, 7, 0)), "tekoäly ei kävele tuleen")
+	b._mind_fire(null)
+	_check(b.grid.is_free(at + Vector3i(4, 7, 0)), "pelaaja saa kävellä tuleen")
+	foe.search = 0
+	b._see_fire()
+	_check(foe.search > 0 and not foe.alert, "vieressä palava tuli saa etsimään")
+	# 40 palavaa ruutua: kuva yöllä ja nopeus
+	for x in range(0, 9):
+		for y in range(6, 10):
+			b._kindle(at + Vector3i(x, y, 0), b.player, 9, false)
+	b._flames.refresh(b._fire_shown)
+	b._set_hour(24.0)
+	b._rig.focus(Unit.cell_to_world(at + Vector3i(4, 6, 0)), true)
+	await _wait(3.0)
+	await _shot("133_yo")
+	var started := Time.get_ticks_usec()
+	for i in 60:
+		await process_frame
+	print("ok    ", b.fires.size(), " palavaa ruutua: ", snappedf(60000000.0 / (Time.get_ticks_usec() - started), 0.1), " fps")
+
+
+func _put(b: Node, kind: String, c: Vector3i) -> void:
+	var prop: Object = load("res://scripts/prop.gd").new(kind, c)
+	b.add_child(prop.build_node())
+	(b.grid.floors if kind == "=" else b.grid.props)[c] = prop
+
+
+## Kohta 135: Helpolla vihollisten vaurio -25 % ja osuma -2.
+func _test_easy() -> void:
+	var chance: float = Rules.section("injury")["chance"]
+	Rules.section("injury")["chance"] = 0.0   # vamma muuttaisi HP:n rajaa kesken mittauksen
+	var chances := {}
+	for setting: String in ["easy", "normal", "hard"]:
+		var b := await _open_battle("ranch", "kill", 1350, {"difficulty": 1, "setting": setting})
+		var foe: Unit = b.enemies[0]
+		foe.arm(["revolver"], "", [], Voxels.guns())
+		foe.equip({}, [])
+		b.player.equip({}, [])
+		b.player.max_hp = 100000
+		b.player.hp = 100000
+		_place(b, b.player, b.grid.nearest_free(b.player.cell))
+		chances[setting] = [b._stats(foe, "revolver", b.player)["hit"], b._stats(b.player, "revolver", foe)["hit"]]
+		var easy := setting == "easy"
+		b._begin_batch()
+		for case: Array in [[foe, 40, 30], [foe, 1, 1], [b.player, 40, 40], [null, 40, 40]]:
+			b._culprit = null
+			b._blame(case[0], "revolver")
+			var hp: int = b.player.hp
+			b._hurt(b.player, case[1])
+			_check(hp - b.player.hp == (case[2] if easy else case[1]), "%s: vaurio %d -> %d" % [setting, case[1], hp - b.player.hp])
+		# Vihollisen TNT ja sen lokirivi kertovat saman luvun
+		b.player.injuries = []
+		var hp: int = b.player.hp
+		b.explode(b.player.cell, "tnt", foe)
+		var lost: int = hp - b.player.hp
+		_check(lost >= (60 if easy else 80) and lost <= (105 if easy else 140), "%s: vihollisen TNT %d" % [setting, lost])
+		hp = b.player.hp
+		b._blame(null, "")
+		b._ignite(b.player.cell, foe)
+		lost = hp - b.player.hp
+		_check(lost >= (11 if easy else 15) and lost <= (19 if easy else 25), "%s: vihollisen tuli %d" % [setting, lost])
+		b._end_batch()
+	_check(chances["easy"][0] == chances["normal"][0] - 2 and chances["hard"][0] == chances["normal"][0] and chances["easy"][1] == chances["normal"][1], "osuma -2 vain Helpon vihollisilla: %s" % [chances])
+	Rules.section("injury")["chance"] = chance
+	for setting: String in Rules.section("settings"):
+		Lang.use("en", false)
+		var text: String = Rules.section("settings")[setting]["text"]
+		_check(Lang.t(text) != text and not "perk" in text, "kuvaus käännetty: %s" % Lang.t(text))
+	Lang.use("fi", false)

@@ -1518,6 +1518,45 @@ Käyttäjän päätös 29.12.2026.
   - Vaikea: "Viholliset ovat vaikeampia kuin Normaalilla"
 - Tulkinta: käyttäjä kirjoitti Normaalin ja Vaikean kohdalle "helpompia", mutta tarkoitti todennäköisesti "vaikeampia".
 
+### 136. Muistikirjan opas: kaikki pelin mekaniikat selitettynä
+Käyttäjän päätös 29.12.2026: Tiedot-sivulle täydet selitykset kaikista pelin mekaniikoista, jotta ensimmäistä kertaa pelaava ymmärtää. Tämä korvaa säännön, että mekaniikka näkyy sivulla vasta, kun sen on kohdannut. Muualta poistettuja ohjetekstejä (kaupat, kartta, taistelu) ei palauteta: opas on ainoa paikka, jossa selitetään, ja pelaaja avaa sen itse.
+
+**Rakenne** (oletuksia)
+- Vasemmalla sivulla aihelista, oikealla valitun aiheen teksti. Ensimmäinen aihe "Näin aloitat" on valmiiksi auki. Pitkä aihe jatkuu seuraavalle sivulle, ei pientä tekstiä.
+- Samat aiheet kaupungissa ja taistelussa. F1 avaa kaupungissa oppaan Näppäimet-aiheen, taistelussa näppäinohjeen kuten nyt.
+- Pelaajan omat tiedot (oma reputaatio ja luotettavuus) näkyvät aiheensa alussa.
+- Pomot tulevat listaan yhä vasta, kun ne on kohdattu, jotta tarina ei paljastu.
+- Luvut luetaan rules.jsonista, ei kirjoiteta tekstiin käsin. Sama englanniksi.
+- Uusi mekaniikka lisätään oppaaseen samassa paketissa, jossa se tulee peliin.
+
+**Aiheet ja sisältö** (alla nykyiset luvut; jokainen väite tarkistetaan koodista toteutettaessa)
+1. **Näin aloitat:** Valitse kartalta tehtävä. Pääkallot kertovat vaikeuden, aloita yhdestä. Tee tehtävä, palaa kaupunkiin, paranna itsesi ja osta tarvikkeita. Ironman-tilassa kuolema on lopullinen, ja hahmo siirtyy hautausmaalle.
+2. **Vuoro:** Sinulla on 2 toimintoa vuorossa: liiku, ammu, lataa tai käytä esinettä. Vuoron jälkeen toimivat toverit ja viholliset.
+3. **Liikkuminen:** 3 ruutua toimintoa kohti, vino askel maksaa 1,5. Kaksinkertainen matka, kun kukaan ei ole huomannut sinua. Tikkaat ja hyppy kerroksen alas maksavat 2. Korkeammalta putoaminen satuttaa.
+4. **Osuminen:** Peli heittää 20-sivuisen nopan ja lisää siihen 3. Osut, kun summa on vähintään 11, eli avoimeen 65 %. Osumaprosentti näkyy ennen laukausta. Muokkaukset: half cover -5, full cover -10, ylempää +2 kerrosta kohti, alhaalta -1, iholla -2, optimietäisyyden yli -1 ruutua kohti.
+5. **Suojat:** Mene esteen viereen niin, että se on sinun ja vihollisen välissä. Matala este = half, korkea = full. Suoja ei auta sivulta. Suojat hajoavat: puu nopeasti, tukki hitaammin, kivi ja metalli vain räjähteillä.
+6. **Pää, critti ja huono heitto:** Päälaukaus tekee 3x vaurion, mutta osuma on -2 ja heitetään kahdella nopalla, joista huonompi jää voimaan. Critti on satunnainen 3x vaurio, ja se on mahdollinen vain lähellä.
+7. **Aseet:** Paikat 1k, 2k ja lähitaistelu. Revolveri, kivääri, haulikko, jousi ja muut omilla riveillään: etäisyys, vaurio ja erikoisuus (haulikko osuu aina kartioon, jousi on äänetön). Lataus maksaa toiminnon, eivätkä varapanokset lopu.
+8. **Lähitaistelu ja puukot:** Milloin osuu, heittäminen, verenvuoto ja mistä puukon saa takaisin.
+9. **Räjähteet ja tuli:** TNT:n heitto, alue ja viive, savu, polttopullo, ansalanka, ruutitynnyrit. Tuli leviää puuta pitkin.
+10. **Romahtaminen:** Kun kantavat seinät tai tolpat tuhoutuvat, katto tai parveke putoaa ja vie mukanaan sillä seisovat.
+11. **Huomaaminen ja hiipiminen:** Viholliset näkevät eteen 12 ruutua, taakse 4 ja yöllä 8. Laukaus kuuluu 14 ja räjähdys 22 ruutua. Huomaamattomaan viholliseen saat +5. Vuoron päättäminen vihollisen viereen paljastaa sinut.
+12. **Yö, sää ja lyhdyt.**
+13. **Viholliset:** Tavallinen rosvo, haulikkomies, tarkka-ampuja, lääkäri, TNT-mies, eliitit ja nimetyt bossit: mistä tunnistaa ja mitä tekee. Haavoittunut voi paeta tai antautua, valkoinen liina.
+14. **Terveys ja vammat:** Siteet taistelussa, lepo ja lääkäri kaupungissa. Vähintään 40 vaurion osuma voi jättää vamman (35 %). Lista kaikista vammoista ja vaikutuksista.
+15. **Tehtävät:** Jokainen tyyppi yhdellä lauseella. Tavoitteen jälkeen kerää saalis ja paina Palaa kaupunkiin. Pakeneminen: kentän reunalta tai hevosella, mutta tehtävä epäonnistuu.
+16. **Kokemus ja perkit:** Tehtävistä saa kokemusta ja uusia tasoja: pisteet selviytymispuuhun. 12 tapolla saa pisteen tappopuuhun. Perkin voi ottaa, kun sen alla oleva on otettu.
+17. **Kaupunki:** Jokainen paikka yhdellä lauseella: saluuna, talli, kauppa, asekauppa, aseseppä, lääkäri, etsintäkuulutustaulu, farmi, hautausmaa. Yöpyä voi kerran tehtävää kohti, ja kauppojen hyllyt vaihtuvat joka vuorokausi. Myynti 50 % hinnasta.
+18. **Valmistus ja aseiden tasot:** Tarvikkeet, reseptit ja perkit, joita ne vaativat. Aseen taso I-III = parannusten määrä. Uudelleenarvonta ja tason nosto.
+19. **Toverit:** Palkka, parantaminen, pysyvä kuolema.
+20. **Maine:** Reputaatio (armo ja liittolaiset) ja luotettavuus (onnistuneet tehtävät) sekä niiden vaikutus hintoihin, palkkioihin ja pakeneviin.
+21. **Bossit ja nemesis:** Bossi, joka tappaa sinut, vahvistuu ja odottaa seuraavaa hahmoasi. Palkkio kasvaa. Etsintäkuulutustaulu.
+22. **Juna ja muut erikoiskentät.**
+23. **Näppäimet:** sama kuin F1:n ohje.
+
+**Tyyli:** lyhyet lauseet, 3-6 riviä aihetta kohti, half ja full cover englanniksi kuten muualla. Kuva tai kuvake, jos sellainen on jo pelissä. Opas kertoo säännöt, ei parhaita taktiikoita tai perkkivalintoja, jotta pelaaja saa löytää ne itse.
+**Heikkous:** paljon tekstiä. Siksi aihelista, ja pelkkä "Näin aloitat" riittää ensimmäiseen tehtävään.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

@@ -13,6 +13,7 @@ const Ground := preload("res://scripts/ground.gd")
 const Scenery := preload("res://scripts/scenery.gd")
 const Debris := preload("res://scripts/debris.gd")
 const Effects := preload("res://scripts/effects.gd")
+const Flames := preload("res://scripts/flames.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const TileOverlay := preload("res://scripts/tile_overlay.gd")
 const Hud := preload("res://scripts/hud.gd")
@@ -96,7 +97,6 @@ static var map_seed := 0               # 0 = arvotaan
 
 const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail", "trap"]
 const CARRIED: Array[String] = ["tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug"]
-const BURNS: Array[String] = ["lankku", "tukki", "kangas", "heina", "lehdet", "ruuti"]
 
 enum State { PLAYER, BUSY, ENEMY, OVER }
 
@@ -108,7 +108,7 @@ var player: Unit
 var enemies: Array[Unit] = []
 var friends: Array[Unit] = []         # toverit
 var tnt_list: Array[Dictionary] = []  # {cell, turns, node, owner, kind, wire}
-var fires: Array[Dictionary] = []     # {cells, turns, node, owner}
+var fires: Dictionary = {}            # palava ruutu -> {turns, owner, fresh}. Esine palaa, kunnes se hajoaa, paljas maa vuorojen ajan
 var smokes: Array[Dictionary] = []    # {cells, turns, node}
 var loot: Dictionary = {}             # poimittu saalis: {"iron": 2, "guns": [..]}
 var _bags: Array[Dictionary] = []     # maassa oleva saalis: {cell, loot, node}
@@ -126,6 +126,7 @@ var _scenery := Scenery.new()
 var _rig := CameraRig.new()
 var _hud := Hud.new()
 var _effects := Effects.new()
+var _flames := Flames.new()
 var _fog := Fog.new()
 var _danger_overlay := TileOverlay.new(0.9, 0.016)   # vihollisten overwatch-alueet
 var _death := {"killer": "", "cause": ""}
@@ -303,7 +304,7 @@ func _ready() -> void:
 	_fog.setup(grid.size)
 	for overlay: TileOverlay in [_danger_overlay, _exit_overlay, _range_overlay, _path_overlay]:
 		overlay.shown = _is_shown
-	for node: Node in [_fog, _danger_overlay, _exit_overlay, _range_overlay, _path_overlay, _cursor_overlay, _arc, _rig, _effects, _debris, _hud]:
+	for node: Node in [_fog, _danger_overlay, _exit_overlay, _range_overlay, _path_overlay, _cursor_overlay, _arc, _rig, _effects, _flames, _debris, _hud]:
 		add_child(node)
 	for i in 4:
 		var label := Label3D.new()
@@ -387,6 +388,7 @@ func _build_map(map: Dictionary) -> void:
 
 ## Perkit, varusteet ja vammat pelaajalle, vaikeustaso vihollisille.
 func _prepare_units(difficulty: int) -> void:
+	Unit.foe_rules = Rules.section("settings")[practice.get("setting", "normal") if mission.is_empty() else Campaign.state.get("setting", "normal")].get("foes", {})
 	if map_kind != "test" and not (mission.is_empty() and practice.get("plain", false)):
 		var luck := RandomNumberGenerator.new()
 		luck.seed = hash([map_seed, map_kind])
@@ -727,6 +729,7 @@ func _spawn(id: String, c: Vector3i, voxels: Dictionary, color: Color) -> Unit:
 # --- Vuorot ---
 
 func _start_player_turn() -> void:
+	_mind_fire(null)
 	turn_number += 1
 	var healed := player.start_turn(_foes_left())
 	if healed > 0:
@@ -1209,6 +1212,7 @@ func _patrol() -> void:
 	for enemy: Unit in order:
 		if enemy.alert:
 			continue
+		_mind_fire(enemy)
 		var path: Array[Vector3i] = []
 		if enemy.search > 0:
 			enemy.errand = {}
@@ -1228,6 +1232,7 @@ func _patrol() -> void:
 		grid.units.erase(enemy.cell)
 		grid.units[path[-1]] = enemy
 		_stroll(enemy, path, walking)
+	_mind_fire(null)
 	while walking[0] > 0 and is_inside_tree():
 		await get_tree().process_frame
 
@@ -1361,15 +1366,15 @@ func _follow(friend: Unit) -> void:
 
 ## Ruudut, joissa räjähtää tai palaa pian. Vihollisen virittämää lankaa ei huomaa.
 func _danger_for(unit: Unit) -> Dictionary:
+	_mind_fire(unit)
 	var danger := {}
 	if rng.randf() < float(unit.data.get("flee_tnt_chance", 1.0)):
 		for tnt in tnt_list:
 			if not tnt["wire"]:
 				for c in Combat.blast_cells(grid, tnt["cell"], tnt["kind"]):
 					danger[c] = true
-	for fire in fires:
-		for c: Vector3i in fire["cells"]:
-			danger[c] = true
+	for c: Vector3i in fires:
+		danger[c] = true
 	if unit.side == 0:
 		for c in _wire_cells():
 			danger[c] = true
@@ -1404,6 +1409,7 @@ func _best_gun_first(unit: Unit, target: Unit) -> void:
 
 ## Tekoälyn vuoro. Sama koodi ohjaa vihollisia ja tovereita.
 func _run_unit(unit: Unit) -> void:
+	_mind_fire(unit)
 	if _sits_out(unit):
 		await _beat(unit, 0.5)
 		return
@@ -1607,6 +1613,7 @@ func _run_unit(unit: Unit) -> void:
 				_rig.focus(Unit.cell_to_world(path[-1]))
 			# Suojaan perääntyvä voi käyttää koko vuoron matkan.
 			await _move_unit(unit, path, unit.actions if fleeing and not grid.flood(unit.cell, unit.move_range)["cost"].has(path[-1]) else 1)
+			_mind_fire(unit)
 			moved = true
 		elif can_shoot:
 			fired = true
@@ -2470,10 +2477,7 @@ func _spill(center: Vector3i) -> void:
 	water.create_tween().tween_callback(water.queue_free).set_delay(1.2)
 	_hud.add_log(Lang.t("Vesitorni kaatui!"))
 	_noise(center, int(Rules.section("alert")["gunshot"]))
-	for fire: Dictionary in fires.duplicate():
-		if fire["cells"].any(near):
-			fires.erase(fire)
-			fire["node"].queue_free()
+	_put_out(near)
 	for unit: Unit in grid.units.values():
 		if unit.hp <= 0 or unit.data.get("thing", false) or not near.call(unit.cell):
 			continue
@@ -2546,7 +2550,7 @@ func _stampede(herd: Dictionary, gap: Vector3i, owner: Unit) -> void:
 			continue
 		_step_aside(unit, lane)
 		var amount := Combat.roll(rng, rules["herd_damage"])
-		_hud.add_log(Lang.f("%s jäi karjan jalkoihin, %d vauriota", [unit.display_name, amount]))
+		_hud.add_log(Lang.f("%s jäi karjan jalkoihin, %d vauriota", [unit.display_name, _dealt(amount, owner)]))
 		_blame(owner if is_instance_valid(owner) else null, "herd")
 		_hurt(unit, amount)
 
@@ -3618,11 +3622,12 @@ func _detach(x: int) -> void:
 			if item["cell"].x <= x:
 				item["node"].reparent(gone)
 				list.erase(item)
-	for list: Array in [fires, smokes]:
-		for cloud: Dictionary in list.duplicate():
-			if cloud["cells"].all(func(c: Vector3i) -> bool: return c.x <= x):
-				cloud["node"].reparent(gone)
-				list.erase(cloud)
+	for cloud: Dictionary in smokes.duplicate():
+		if cloud["cells"].all(func(c: Vector3i) -> bool: return c.x <= x):
+			cloud["node"].reparent(gone)
+			smokes.erase(cloud)
+	_flames.cut(x)
+	_put_out(func(c: Vector3i) -> bool: return c.x <= x)
 	if not _dragged.is_empty() and not _dragged in _corpses:
 		_dragged = {}
 	_update_smoke()
@@ -4181,13 +4186,10 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 		if unit.side == 0:
 			_track(unit, step)
 		await _walk(unit, step)
-		if not burned and fires.any(func(fire: Dictionary) -> bool: return next in fire["cells"]):
+		if not burned and fires.has(next):
 			burned = true
 			_blame(null, "fire")
-			_culprit = null
-			for fire: Dictionary in fires:
-				if next in fire["cells"] and is_instance_valid(fire["owner"]):
-					_culprit = fire["owner"]
+			_culprit = _lit_by(next)
 			_hurt(unit, Combat.roll(rng, Rules.weapon("fire")["damage"]))
 		if unit.hp > 0 and await _check_wires(unit):
 			return   # ansa pysäyttää liikkeen
@@ -4295,7 +4297,7 @@ func _land(shooter: Unit, target: Unit, id: String, info: Dictionary, stats: Dic
 	var crit := rng.randf() < float(info["crit"])
 	if crit:
 		damage *= int(Rules.section("combat")["crit_multiplier"])
-	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRITTI") if crit else "", damage]))
+	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRITTI") if crit else "", _dealt(damage, shooter)]))
 	_blame(shooter, id)
 	target.slowed = maxi(target.slowed, tuned.get("hook", 0))
 	_hurt(target, damage, crit, "head" if headshot else "torso", float(stats["injury"]))
@@ -4409,7 +4411,7 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 		var damage := Combat.roll(rng, limits) * (int(Rules.section("combat")["crit_multiplier"]) if crit else 1)
 		var passed := roundi(damage * shares[i])
 		_effects.tracer(shooter.muzzle(), target.position + Vector3(0, target.aim_height(), 0))
-		_hud.add_log(Lang.f("%s: haulikko%s, %d vauriota%s", [shooter.display_name, Lang.t(" KRITTI") if crit else "", passed,
+		_hud.add_log(Lang.f("%s: haulikko%s, %d vauriota%s", [shooter.display_name, Lang.t(" KRITTI") if crit else "", _dealt(passed, shooter),
 				"" if shares[i] == 1.0 else Lang.f(", suoja pysäytti %d", (damage - passed))]))
 		if passed > 0:
 			_blame(shooter, id)
@@ -4752,9 +4754,17 @@ func _shadow_kill() -> void:
 	_hud.add_log(Lang.t("Varjotappaja! +1 toiminto"))
 
 
+## Helpolla vihollisten aiheuttama vaurio on pienempi (rules.json settings.easy.foes). by = kuka sen teki.
+func _dealt(amount: int, by: Variant) -> int:
+	if amount <= 0 or not is_instance_valid(by) or by.side != 1:
+		return amount
+	return maxi(1, roundi(amount * float(Unit.foe_rules.get("damage", 1.0))))
+
+
 ## place: "head", "torso" tai "any", vaikuttaa siihen mikä vamma voi tulla.
 ## injury_bonus: lisä vamman todennäköisyyteen.
 func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus := 0.0) -> void:
+	amount = _dealt(amount, _attacker if is_instance_valid(_attacker) else _culprit)
 	amount = roundi(amount * (1.0 - minf(unit.stat("armor"), 0.8)))
 	if unit == player and _group() == "prologue":
 		amount = clampi(amount, 0, maxi(0, unit.hp - 1))   # prologissa ei voi kuolla
@@ -4900,7 +4910,8 @@ func _injure(unit: Unit, place: String) -> void:
 
 
 ## from: ruutu, josta vaurio tulee. Voxelit irtoavat esteen siltä puolelta.
-func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0) -> void:
+## quiet: palava esine hajoaa vähitellen ilman lukuja ja lokirivejä.
+func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0, quiet := false) -> void:
 	var tall := prop.level == Prop.Level.FULL
 	var changed := prop.damage(amount)
 	var at := Unit.cell_to_world(prop.cell)
@@ -4914,7 +4925,7 @@ func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0) -> v
 			var beside: Prop = grid.props.get(prop.cell + d)
 			if beside != null and beside.kind == "X":
 				beside.show_sides()
-	if not is_floor:
+	if not is_floor and not quiet:
 		_effects.text(at, Lang.f("%s -%d", [prop.display_name, amount]), Color("ffe0b0"))
 		_effects.smoke(impact, 8 if changed else 3, 0.8)
 	if not changed:
@@ -4932,7 +4943,8 @@ func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0) -> v
 			grid.floors.erase(prop.cell)
 			return
 		grid.props.erase(prop.cell)
-		_hud.add_log(Lang.f("%s tuhoutui", prop.display_name))
+		if not quiet:
+			_hud.add_log(Lang.f("%s tuhoutui", prop.display_name))
 		if prop.kind == "D":
 			_kegs.append(prop.cell)
 		elif prop.kind == "j":
@@ -4943,7 +4955,7 @@ func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0) -> v
 					_herds.erase(herd)
 					_stampedes.append([herd, prop.cell, _attacker])
 					break
-	else:
+	elif not quiet:
 		_hud.add_log(Lang.f("%s: enää half cover", prop.display_name))
 
 
@@ -4992,11 +5004,12 @@ func _settle() -> void:
 	if dust > 0:
 		_hud.add_log(Lang.t("Rakenne romahti!"))
 		_sounds.play("collapse", Unit.cell_to_world(player.cell))
+	_prune_fires()
 	_begin_batch()
 	for unit in victims:
 		if unit.hp > 0:
 			var amount := Combat.roll(rng, Rules.section("combat")["debris_damage"])
-			_hud.add_log(Lang.f("%s jäi romahduksen alle, %d vauriota", [unit.display_name, amount]))
+			_hud.add_log(Lang.f("%s jäi romahduksen alle, %d vauriota", [unit.display_name, _dealt(amount, _culprit)]))
 			_blame(null, "debris")
 			_hurt(unit, amount)
 	for unit: Unit in grid.units.values():
@@ -5082,7 +5095,7 @@ func _sits_out(unit: Unit) -> bool:
 ## Vaurio kerrotaan pudottujen kerrosten määrällä.
 func _fall_damage(unit: Unit, levels: int, what: String) -> void:
 	var amount := Combat.roll(rng, Rules.section("combat")["fall_damage"]) * levels
-	_hud.add_log(Lang.f("%s %s %d krs, %d vauriota", [unit.display_name, what, levels, amount]))
+	_hud.add_log(Lang.f("%s %s %d krs, %d vauriota", [unit.display_name, what, levels, _dealt(amount, _culprit)]))
 	_blame(null, "fall")
 	_hurt(unit, amount)
 
@@ -5155,33 +5168,172 @@ func _update_smoke() -> void:
 	grid.sight.clear()
 
 
-## Tuli polttaa heti ja uudestaan seuraavan kierroksen lopussa.
+# --- Tuli: palava esine palaa, kunnes se hajoaa, ja sytyttää viereisiä. Paljas maa palaa hetken eikä levitä ---
+
+## Tuli polttaa heti ja uudestaan seuraavan kierroksen lopusta alkaen.
 func _ignite(center: Vector3i, owner: Unit, cells: Array[Vector3i] = []) -> void:
 	if cells.is_empty():
 		cells = Combat.blast_cells(grid, center, "fire")
-	var node := _effects.cloud(cells.map(Unit.cell_to_world), Color(1.0, 0.42, 0.08, 0.95), 0.9, 0.2, 12)
-	var fire := {"cells": cells, "turns": int(Rules.weapon("fire")["turns"]), "node": node, "owner": owner}
-	if _weather.has("wet"):
-		node.create_tween().tween_callback(node.queue_free).set_delay(0.8)
-		_hud.add_log(Lang.t("Sade sammutti tulen"))
-	else:
-		fires.append(fire)
+	for c in cells:
+		_kindle(c, owner, int(Rules.weapon("fire")["turns"]), true)
+	_flames.refresh(_fire_shown)
 	_noise(center, int(Rules.section("melee")["noise"]))
-	_burn(fire)
+	_burn(cells, owner)
+	if _weather.has("wet"):
+		_hud.add_log(Lang.t("Sade sammutti tulen"))
+		_put_out(func(_c: Vector3i) -> bool: return true, 0.8)
 
 
-func _burn(fire: Dictionary) -> void:
+## fresh: juuri syttynyt ruutu poltti jo, joten saman kierroksen lopussa se ei polta uudestaan.
+func _kindle(c: Vector3i, owner: Unit, turns: int, fresh: bool) -> void:
+	fires[c] = {"turns": turns, "owner": owner, "fresh": fresh}
+	_flames.place(c, _fuel(c))
+
+
+## Ruudun palavat esineet: este ja lattia.
+func _fuel(c: Vector3i) -> Array:
+	var kinds: Dictionary = Rules.section("burning")["spread"]
+	return [grid.props.get(c), grid.floors.get(c)].filter(func(prop: Prop) -> bool: return prop != null and kinds.has(prop.material))
+
+
+func _lit_by(c: Vector3i) -> Unit:
+	return fires[c]["owner"] if is_instance_valid(fires[c]["owner"]) else null
+
+
+## Vaurio ruuduissa oleville ja palaville esineille. slow: isonkin palon laskenta jaetaan usealle kuvalle.
+func _burn(cells: Array, owner: Unit, slow := false) -> void:
 	var data := Rules.weapon("fire")
-	var owner: Unit = fire["owner"] if is_instance_valid(fire["owner"]) else null
+	var started := Time.get_ticks_msec()
 	_begin_batch()
-	for c: Vector3i in fire["cells"]:
+	for c: Vector3i in cells:
 		_blame(owner, "fire")
 		if grid.units.has(c):
 			_hurt(grid.units[c], Combat.roll(rng, data["damage"]))
-		if grid.props.has(c) and grid.props[c].material in BURNS:
-			_damage_prop(grid.props[c], Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), c, 2.0)
+		for prop: Prop in _fuel(c):
+			prop.scorch()
+			_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), c, 2.0, true)
+		if fires.has(c):
+			_flames.place(c, _fuel(c))
+		if slow and Time.get_ticks_msec() - started > 8:
+			await get_tree().process_frame
+			started = Time.get_ticks_msec()
+	_blame(owner, "fire")
 	_settle()
 	_end_batch()
+	_prune_fires()
+	_flames.refresh(_fire_shown)
+
+
+## Kierroksen loppu: palavat ruudut polttavat, tuli leviää ja lähellä olevat huomaavat sen.
+func _tick_fires() -> void:
+	if fires.is_empty():
+		return
+	if _weather.has("wet"):
+		_put_out(func(_c: Vector3i) -> bool: return true)
+		return
+	var lots: Array = []   # [sytyttäjä, ruudut]
+	for c: Vector3i in fires:
+		var fire: Dictionary = fires[c]
+		fire["turns"] -= 1
+		if fire["fresh"]:
+			fire["fresh"] = false
+			continue
+		var owner := _lit_by(c)
+		var own := lots.filter(func(lot: Array) -> bool: return lot[0] == owner)
+		if own.is_empty():
+			lots.append([owner, [c]])
+		else:
+			own[0][1].append(c)
+	for lot: Array in lots:
+		await _burn(lot[1], lot[0] if is_instance_valid(lot[0]) else null, true)
+		if state == State.OVER:
+			return
+	_spread()
+	if state == State.OVER:
+		return
+	_prune_fires()
+	_flames.refresh(_fire_shown)
+	_see_fire()
+
+
+## Jokainen palava esine voi sytyttää yhden viereisen: sivulla, yllä tai alla.
+func _spread() -> void:
+	var rules := Rules.section("burning")
+	var kegs := {}   # ruutitynnyri räjähtää heti syttyessään
+	for c: Vector3i in fires.keys():
+		if fires.size() >= int(rules["max"]):
+			break
+		if _fuel(c).is_empty():
+			continue
+		var near: Array = (Combat.ORTHOGONAL + [Vector3i(0, 0, 1), Grid.BELOW]).map(func(d: Vector3i) -> Vector3i: return c + d) \
+				.filter(func(n: Vector3i) -> bool: return not fires.has(n) and not _fuel(n).is_empty())
+		if near.is_empty():
+			continue
+		var next: Vector3i = near[rng.randi_range(0, near.size() - 1)]
+		var chance := 0.0
+		for prop: Prop in _fuel(next):
+			chance = maxf(chance, float(rules["spread"][prop.material]))
+			if prop.material == "ruuti":
+				kegs[next] = _lit_by(c)
+		if rng.randf() < chance:
+			_kindle(next, _lit_by(c), 0, false)
+		else:
+			kegs.erase(next)
+	for c: Vector3i in kegs:
+		if state == State.OVER or not grid.props.has(c):
+			continue
+		_blame(kegs[c] if is_instance_valid(kegs[c]) else null, "fire")
+		_damage_prop(grid.props[c], ceili(grid.props[c].hp) + 1000, c, 2.0)
+		_settle()
+
+
+## Palo loppuu, kun maa on palanut aikansa eikä ruudussa ole enää palavaa, tai kun ruutu romahti.
+func _prune_fires() -> void:
+	_put_out(func(c: Vector3i) -> bool: return not grid.standable(c) or (int(fires[c]["turns"]) <= 0 and _fuel(c).is_empty()))
+
+
+func _put_out(which: Callable, delay := 0.0) -> void:
+	var gone: Array = fires.keys().filter(which)
+	for c: Vector3i in gone:
+		fires.erase(c)
+	if gone.is_empty():
+		return
+	if delay > 0.0:
+		await get_tree().create_timer(delay, false).timeout
+	for c: Vector3i in gone:
+		if not fires.has(c):
+			_flames.drop(c)
+	_flames.refresh(_fire_shown)
+
+
+## Piilotetun katon tulta ei piirretä.
+func _fire_shown(c: Vector3i) -> bool:
+	return not grid.floors.has(c) or grid.floors[c].node.visible
+
+
+## Tietämätön, jonka vieressä palaa, alkaa etsiä. Pelaajan paikkaa hän ei tiedä.
+func _see_fire() -> void:
+	for enemy in enemies:
+		if enemy.hp <= 0 or enemy.alert or enemy.search > 0 or enemy.data.get("thing", false):
+			continue
+		for c: Vector3i in fires:
+			var gap := (c - enemy.cell).abs()
+			if maxi(gap.x, maxi(gap.y, gap.z)) <= 1:
+				enemy.errand = {}
+				enemy.search = int(Rules.section("alert")["search_turns"])
+				enemy.search_at = c
+				enemy.face(c)
+				_say(enemy, Lang.t("näki tulen ja etsii sytyttäjää"), "?", Color("ffd040"))
+				break
+
+
+## Tekoälyhahmo ei kävele tuleen. Palavassa ruudussa seisova saa kulkea sen läpi pois. null = pelaajan vuoro, ei rajoituksia.
+func _mind_fire(unit: Unit) -> void:
+	var shy := unit != null and not fires.is_empty() and not fires.has(unit.cell)
+	if not shy and grid.hot.is_empty():
+		return
+	grid.hot = fires.duplicate() if shy else {}
+	grid.changed()
 
 
 ## Räjäyttää ansalangat, joiden viereen vihollinen astui.
@@ -5217,20 +5369,16 @@ func _climb_rope(c: Vector3i) -> void:
 
 ## Sytytyslanka palaa jokaisen vihollisvuoron lopussa.
 func _tick_tnt() -> void:
+	_mind_fire(null)
 	for cloud: Dictionary in smokes.duplicate():
 		cloud["turns"] -= 1
 		if cloud["turns"] <= 0:
 			smokes.erase(cloud)
 			cloud["node"].queue_free()
 	_update_smoke()
-	for fire: Dictionary in fires.duplicate():
-		fire["turns"] -= 1
-		if fire["turns"] <= 0:
-			fires.erase(fire)
-			fire["node"].queue_free()
-			_burn(fire)
-			if state == State.OVER:
-				return
+	await _tick_fires()
+	if state == State.OVER or not is_inside_tree():
+		return
 	for tnt: Dictionary in tnt_list.duplicate():
 		if tnt["wire"]:
 			continue
@@ -5255,12 +5403,14 @@ func _tick_tnt() -> void:
 func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	var data: Dictionary = Rules.section("weapons")[id]
 	_noise(center, int(Rules.section("alert")["explosion"]))
-	_effects.explosion(Unit.cell_to_world(center) + Vector3(0, 0.4, 0))
+	var lighter := owner if owner != null else (_culprit if id == "keg" and is_instance_valid(_culprit) else null)
+	var blast := id if data.has("blast_diameter") else "tnt"
+	var wide := float(Rules.weapon(blast)["blast_diameter"]) if id != "nail" else float(Rules.weapon("tnt")["blast_diameter"])
+	_effects.explosion(Unit.cell_to_world(center) + Vector3(0, 0.4, 0), wide / float(Rules.weapon("tnt")["blast_diameter"]))
 	_sounds.play("explosion", Unit.cell_to_world(center))
 	_hud.add_log(Lang.f("%s räjähti", data["name"]))
-	var blast := id if data.has("blast_diameter") else "tnt"
 	if center.z == 0 and id != "nail" and _train == null:
-		_ground.crater(Vector2i(center.x, center.y), Rules.section("weapons")["tnt"]["blast_diameter"] / 2.0)
+		_ground.crater(Vector2i(center.x, center.y), wide / 2.0)
 	if id != "keg":
 		_culprit = null   # tynnyristä vastaa se, joka sen räjäytti
 	_blame(owner, id)
@@ -5281,7 +5431,7 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 		_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), center, 8.0)
 	_begin_batch()
 	for hit: Array in hits:
-		_hud.add_log(Lang.f("%s: räjähdys, %d vauriota", [hit[0].display_name, hit[1]]))
+		_hud.add_log(Lang.f("%s: räjähdys, %d vauriota", [hit[0].display_name, _dealt(hit[1], lighter)]))
 		if not is_instance_valid(hit[0]) or hit[0].hp <= 0:
 			continue
 		_blame(owner, id)
@@ -5292,6 +5442,16 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	for lamp: Dictionary in _scenery.lamps.duplicate():
 		if state != State.OVER and lamp["cell"].z == center.z and Combat.plan(lamp["cell"] - center).length() <= float(Rules.weapon(blast)["blast_diameter"]) / 2.0:
 			_break_lamp(lamp, owner)
+	if state != State.OVER and data.has("fire_chance") and not _weather.has("wet"):
+		_scatter_fire(center, blast, float(data["fire_chance"]), lighter)
+
+
+## Osa räjähtäneistä ruuduista syttyy. Räjähdys satutti jo, joten uusi tuli polttaa vasta seuraavalla kierroksella.
+func _scatter_fire(center: Vector3i, blast: String, chance: float, owner: Unit) -> void:
+	for c in Combat.blast_cells(grid, center, blast):
+		if rng.randf() < chance:
+			_kindle(c, owner if is_instance_valid(owner) else null, int(Rules.weapon("fire")["turns"]), true)
+	_flames.refresh(_fire_shown)
 
 
 # --- Syötteet ja näkymä ---
@@ -5725,7 +5885,7 @@ func show_info(unit: Unit) -> void:
 	var lines: Array[String] = [Lang.f("HP %d / %d", [unit.hp, unit.max_hp])]
 	for id: String in unit.weapons:
 		var data := Rules.weapon(id)
-		lines.append(Lang.f("%s: vaurio %d-%d, panoksia %d / %d", [data["name"], data["damage"][0], data["damage"][1], unit.ammo[id], unit.capacity(id)]))
+		lines.append(Lang.f("%s: vaurio %d-%d, panoksia %d / %d", [data["name"], _dealt(int(data["damage"][0]), unit), _dealt(int(data["damage"][1]), unit), unit.ammo[id], unit.capacity(id)]))
 		if Rules.tier(id) > 0:
 			lines.append("  " + Rules.mod_text(id))
 	for part: Array in [[Lang.t("Perkit"), unit.perks, "perks"], [Lang.t("Vammat"), unit.injuries, "injuries"]]:
@@ -5805,6 +5965,8 @@ func _update_roofs() -> void:
 			grid.props[f].node.visible = show_it
 	for overlay: TileOverlay in [_danger_overlay, _exit_overlay, _range_overlay, _path_overlay]:
 		overlay.refresh()
+	if not fires.is_empty():
+		_flames.refresh(_fire_shown)
 
 
 ## Lattiaa, jolla joku seisoo, ei piiloteta ainakaan hänen ympäriltään.

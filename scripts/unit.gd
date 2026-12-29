@@ -68,6 +68,7 @@ var weapons: Array = []
 var ammo: Dictionary = {}  # aseen tunnus -> panokset
 var tnt := 0
 var bandages := 0
+static var foe_rules: Dictionary = {}   # vaikeustason muutos vihollisille: {"hit": -2, "damage": 0.75} (kohta 135)
 var effects: Dictionary = {}   # perkit, varusteet tai vaikeustaso: {"hit": 1, ...}
 var injuries: Array = []       # vammojen tunnukset
 var alert := false             # onko vihollinen huomannut pelaajan
@@ -414,6 +415,8 @@ func stats(weapon: String, mode := "", extra := 0) -> Dictionary:
 		if key == "hit" and moved and not Rules.has_tag(weapon, "shotgun"):
 			total += stat("winded")
 		out[key] = total if key in ["crit", "damage", "injury"] else int(total)
+	if side == 1:
+		out["hit"] += int(foe_rules.get("hit", 0))
 	var tuned := Rules.mods(weapon)
 	for key: String in ["damage", "injury"]:
 		out[key] += tuned.get(key, 0) / 100.0

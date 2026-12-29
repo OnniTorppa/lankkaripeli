@@ -164,6 +164,15 @@ func _model() -> Array:
 	return _models[key]
 
 
+## Palava esine tummuu vähitellen. Kutsu ennen carvea, joka päivittää mallin.
+func scorch() -> void:
+	if _shared:
+		voxels = voxels.duplicate()
+		_shared = false
+	for v: Vector3i in voxels:
+		voxels[v] = (voxels[v] as Color).lerp(Color("1c1512"), 0.28)
+
+
 ## Näyttää myös kyljet, jotka ehjä naapuri peitti.
 func show_sides() -> void:
 	node.mesh = Voxels.build_mesh(voxels)
