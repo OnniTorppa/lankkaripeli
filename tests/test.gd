@@ -107,6 +107,7 @@ func _run() -> void:
 		"surprise": await _test_surprise()
 		"sneak": await _test_sneak()
 		"errands": await _test_errands()
+		"treasure": await _test_treasure()
 		"cross": await _test_crosses()
 		"train": await _test_train()
 		"daily": await _test_daily()
@@ -196,7 +197,7 @@ func _test_lang() -> void:
 	Rules.all()["languages"] = ["fi", "en"]
 	Lang.use("en", false)
 	_check(Lang.t("Kauppa") == "Store" and Lang.t("revolveri") == "revolver" and Lang.t("\nSaalis: ") == "\nLoot: ", "englanti, pienet kirjaimet ja reunat")
-	_check(Lang.t("Revolveri II  1h") == "Revolver II  1h" and Lang.t("Revolveri, Haulikko") == "Revolver, Shotgun", "tasot ja luettelot: %s" % Lang.t("Revolveri II  1h"))
+	_check(Lang.t("Revolveri II  1k") == "Revolver II  1h" and Lang.t("Revolveri, Haulikko") == "Revolver, Shotgun", "tasot ja luettelot: %s" % Lang.t("Revolveri II  1k"))
 	_check(Lang.f("Vaatii %d toimintoa", 1) == "Needs 1 action" and Lang.f("Vaatii %d toimintoa", 2) == "Needs 2 actions", "yksikkö ja monikko")
 	_check(Lang.t("Eipä ole käännetty") == "Eipä ole käännetty" and Lang.f("%s kuoli", "Bob Virtanen") == "Bob Virtanen died", "puuttuva teksti ja nimet pysyvät")
 	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
@@ -1253,7 +1254,7 @@ func _test_crosses() -> void:
 		town.open(id)
 		await _press_cross(town._panel, id, func() -> bool: return town._panel == null)
 		_check(town._carts.is_empty(), "kärryt tyhjenevät: %s" % id)
-	# Kohta 103: hinta näkyy myös ilman rahaa, ja aseen nimessä on 1h tai 2h
+	# Kohta 103: hinta näkyy myös ilman rahaa, ja aseen nimessä on 1k tai 2k
 	Campaign.state["injuries"] = ["kasi"]
 	Campaign.state["guns"]["guns"] = ["sawnoff", "rifle~1~hit=1", "elephant"]
 	Campaign.state["guns"]["black"] = ["shotgun~2~hit=1"]
@@ -1274,7 +1275,7 @@ func _test_crosses() -> void:
 			_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "ikkuna mahtuu ruudulle: %s" % id)
 			await _shot("103_%s_%d" % [id, cash])
 			town.close()
-	_check(Rules.title("sawnoff").ends_with(" 1h") and Rules.title("rifle~1~hit=1").ends_with(" 2h") and Rules.title("axe") == "Kirves" and Rules.title("bow").ends_with(" 2h"), "aseen kädet nimen perässä")
+	_check(Rules.title("sawnoff").ends_with(" 1k") and Rules.title("rifle~1~hit=1").ends_with(" 2k") and Rules.title("axe") == "Kirves" and Rules.title("bow").ends_with(" 2k"), "aseen kädet nimen perässä")
 	var hall: Object = town._cart("guns")
 	Campaign.state["money"] = Campaign.cost(Rules.weapon("sawnoff")["price"]) + 10
 	hall.add("guns", "sawnoff", 0)
@@ -7223,5 +7224,57 @@ func _test_errands() -> void:
 				_check(false, "pomo vaihtoi tasoa: %s" % boss.cell)
 		_check(steps >= 3, "%s liikkuu: %d / 20 vuoroa, ylhäällä %s" % [boss.display_name, steps, high])
 		print("ok    pomo ", boss.display_name, " ", steps, " ylhäällä ", high)
+	# Väijytys: saapuneilla ei ole vanhaa kierrosta kesken
+	for number in 3:
+		var b := await _open_battle("ranch", "ambush", 970 + number, {"difficulty": 4})
+		EnemyAI.view = 0
+		_check(b._waiting.all(func(e: Unit) -> bool: return e.errand.is_empty()), "odottavilla väijyttäjillä ei ole asioita")
+		await b._arrive()
+		var walked := {}
+		for turn in 25:
+			var at := {}
+			for e: Unit in b.enemies:
+				e.alert = false
+				at[e] = e.cell
+			b._patrol()
+			await _until(func() -> bool: return b.enemies.all(func(e: Unit) -> bool: return e.position.distance_to(Unit.cell_to_world(e.cell)) < 0.05))
+			for e: Unit in b.enemies:
+				if at[e] != e.cell and not e.march:
+					walked[e] = true
+		_check(walked.size() >= 2, "väijyttäjät elävät perille päästyään: %d / %d" % [walked.size(), b.enemies.size()])
 	_check(seen.size() >= 4 and most >= 2, "arki: %s, liikkeellä enintään %d, hitain vuoro %.1f ms" % [seen, most, slowest / 1000.0])
 	print("ok    arki ", seen, " hitain ", slowest / 1000.0, " ms")
+
+
+## Kohta 132: aarteesta tarvikkeita, harvoin ase.
+func _test_treasure() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 132
+	var tiers := [0, 0, 0]
+	for i in 20000:
+		var skulls := 1 + i % 5
+		var found := Campaign.roll_treasure(dice, skulls)
+		var amount := 0
+		for id: String in found:
+			if id != "guns":
+				amount += int(found[id])
+		if amount != 3 + skulls or found.get("guns", []).size() > 1:
+			_check(false, "väärä määrä: %s" % [found])
+			break
+		for gun: String in found.get("guns", []):
+			tiers[Rules.tier(gun)] += 1
+	_check(absf(tiers[0] / 200.0 - 20.0) < 1.5 and absf(tiers[1] / 200.0 - 4.0) < 0.8 and absf(tiers[2] / 200.0 - 1.0) < 0.4, "aseita: %s / 20000" % [tiers])
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	for id: String in Rules.section("loot")["kinds"]:
+		Campaign.state[id] = 0
+	var b := await _mission("treasure", 2)
+	b._done = true
+	b._finish("win")
+	var got := 0
+	for id: String in Rules.section("loot")["kinds"]:
+		got += Campaign.number(id)
+	_check(b._bags.is_empty() and got == 5, "2 pääkallon aarteesta 5 tarviketta: %d" % got)
+	await _wait(0.4)
+	await _shot("132_aarre")
+	Lang.use("en", false)
+	_check(Lang.t(Rules.section("objectives")["treasure"]["text"]) == "Dig up the treasure and return", "teksti myös englanniksi")

@@ -155,7 +155,7 @@
     "loot": { "group": "fetch", "bonus": 1.3, "text": "Tyhjennä kassakaappi ja palaa lähtöpaikalle", "label": "Kassakaappi", "act": "Ota saalis", "goal": "Tyhjennä kassakaappi" },
     "bank": { "group": "fetch", "bonus": 1.8, "kinds": ["ghost_town"], "text": "Ryöstä pankin holvi ja palaa lähtöpaikalle", "label": "Pankin holvi", "act": "Ota rahat", "goal": "Tyhjennä holvi" },
     "info": { "group": "fetch", "bonus": 1.3, "text": "Varasta asiakirjat ja palaa lähtöpaikalle", "label": "Asiakirjat", "act": "Ota asiakirjat", "goal": "Varasta asiakirjat" },
-    "treasure": { "group": "fetch", "bonus": 0.8, "text": "Kaiva aarre esiin ja palaa. Aarteessa on aina tason II ase", "label": "Aarre", "act": "Kaiva aarre", "goal": "Kaiva aarre esiin" },
+    "treasure": { "group": "fetch", "bonus": 0.8, "text": "Kaiva aarre esiin ja palaa", "label": "Aarre", "act": "Kaiva aarre", "goal": "Kaiva aarre esiin" },
     "horse": { "group": "fetch", "bonus": 1.3, "text": "Varasta hevonen ja palaa lähtöpaikalle", "label": "Hevonen", "act": "Ota hevonen", "goal": "Varasta hevonen" },
     "wagon": { "group": "fetch", "bonus": 1.3, "text": "Ryöstä vankkurit ja palaa lähtöpaikalle", "label": "Vankkurit", "act": "Ryöstä vankkurit", "goal": "Ryöstä vankkurit" },
     "burn": { "group": "fetch", "bonus": 1.4, "text": "Polta jengin talo ja palaa lähtöpaikalle", "label": "Polta tämä talo", "act": "Sytytä talo", "goal": "Sytytä talo sisältä" },
@@ -196,7 +196,7 @@
   "train": { "tunnel_first": 5, "tunnel_turns": [2, 3], "tunnel_gap": [4, 5], "duck": 0.75, "horse_delay": 3, "uncouple_actions": 2 },
   "daily": { "perks": 14, "tier": 1, "skulls": 3 },
   "last_shot": { "seconds": 1.8, "speed": 0.25 },
-  "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure_tier": 2, "message_distance": 36, "burn_fuse": 2 },
+  "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01] }, "message_distance": 36, "burn_fuse": 2 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
     "by_hp": [[25, -5], [45, -2], [70, 2], [100, 5], [125, 7]], "above": 10, "noise": 3, "kick_push": 2, "max_knives": 3,

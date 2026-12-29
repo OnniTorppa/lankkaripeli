@@ -358,7 +358,7 @@ Säännöt:
 - Pomon tier III -aseessa on lisäksi oma erikoisominaisuus.
 - Vihollisella on tier I -ase: 1 pääkallo 0 %, 2 5 %, 3 10 %, 4 15 %, 5 20 %. Kaatuneen aseen voi kerätä.
 - **Vihollisen aseperkit** (käyttäjän päätös 27.12.2026): Mestariase antaa viholliselle tier II -aseen. Asemuutokset antaa tier I -aseen. Parannukset arvotaan normaalisti. Aseen voi kerätä kaatuneelta kuten muutkin. Tämä on ainoa tapa, jolla tavallinen vihollinen saa tier II -aseen (nemesis on eri asia, kohta 42).
-- Asekaupan jokaisen aseen tier arvotaan: 0 70 %, I 25 %, II 5 %. Aarretehtävästä saa aina tier II -aseen.
+- Asekaupan jokaisen aseen tier arvotaan: 0 70 %, I 25 %, II 5 %. Aarretehtävän palkinto: kohta 132.
 - Tier 0 -hinnat: revolveri 100 $, haulikko 150 $, puukko 40 $, machete 60 $, kirves 80 $, hakku 80 $, jousi 100 $, sahattu haulikko 120 $, pistooli 150 $, kivääri 200 $, norsupyssy 300 $. Myydessä saa puolet (kohta 110).
 - Poista kaupan Tähtäinkiikari ja Hiottu piippu, koska parannukset tekevät saman.
 
@@ -1112,7 +1112,7 @@ Käyttäjän päätös 27.12.2026.
 
 ### 103. Asekaupan hinnat ja aseen kädet
 - Aseen hinta näkyy asekaupassa aina, myös kun rahat eivät riitä (käyttäjän pyyntö 27.12.2026).
-- Kaupassa kerrotaan, onko ase yhden vai kahden käden: **1h** tai **2h** (käyttäjän pyyntö).
+- Kaupassa kerrotaan, onko ase yhden vai kahden käden: **1k** tai **2k** suomeksi ja **1h** tai **2h** englanniksi (käyttäjän pyyntö, suomen lyhenne muutettu 29.12.2026: k = käsi).
 - Oletuksia:
   - Hinta on omassa kohdassaan rivillä, kullanvärisenä kun rahat riittävät ja punaisena kun eivät riitä. Napissa lukee silloin "Ei varaa", ja se on harmaa. Muutkin syyt (kärryssä, liikaa puukkoja) näkyvät napissa hinnan peittymättä.
   - Koskee kaikkia ostoikkunoita: asekauppa, kauppa, pimeä kauppa, lääkäri, aseseppä, toverit ja farmin huoneet.
@@ -1463,6 +1463,61 @@ Käyttäjän päätös 29.12.2026: viholliset "elelevät omaa elämäänsä", li
 - Oletus: ruumiin näkeminen, laukaus tai pelaajan huomaaminen keskeyttää arjen kuten partion.
 - Heikkous: liikkuvaa on vaikeampi kiertää, joten hiipimisen onnistuminen (tavoite 25-35 %) mitataan kohtien 128-131 jälkeen uudelleen.
 
+### 132. Aarteesta tarvikkeita, harvoin ase
+Käyttäjän päätös 29.12.2026: aarteessa ei ole enää aina tason II ase, vaan satunnaisia tarvikkeita, harvoin ase ja vielä harvemmin perkillinen ase.
+- Oletus: tarvikkeita tulee aina 3 + pääkallojen määrä, eli 4-8 kpl. Lajit arvotaan kuten kaatuneiden saalis (kangas 4, ruuti 3, rauta 2, alkoholi 1,5).
+- Oletus: lisäksi 20 % tavallinen ase, 4 % taso I ja 1 % taso II. Muuten (75 %) pelkkiä tarvikkeita.
+- Kartan teksti: "Kaiva aarre esiin ja palaa". Se ei lupaa sisältöä, ja löytö näkyy tehtävän lopussa kuten muukin saalis.
+- Aarteen keskiarvo kaupan hinnoilla: ennen noin 376 $, nyt 3 pääkallolla noin 104 $.
+- Rahapalkkio pysyy 0,8-kertaisena: 80 / 144 / 208 $ 1 / 3 / 5 pääkallolla (käyttäjä perui noston 29.12.2026).
+
+### 133. Uusi tuli: maassa, leviää hitaasti puurakenteita pitkin
+Käyttäjän päätös 29.12.2026: uusi ulkoasu, tuli on maassa, polttaa kaikenlaista palavaa ja leviää hitaasti puurakenteita pitkin. Nyt tuli on leijuvia oransseja kuutioita ja sammuu aina 2 vuorossa (kuva: mallikuvat/palaminen_nyt.png).
+
+**Ulkoasu**
+- Voxeliliekit seisovat maassa tai palavan esineen pinnalla, eivät leiju. Ne kapenevat ylöspäin ja lepattavat: keltainen sydän, oranssi keskiosa, punainen kärki.
+- Kipinöitä, tummaa savua ylhäällä (ei estä näkyvyyttä), lepattava valo ja mustunut maa, joka jää taistelun loppuun. Palava esine tummuu ennen kuin hajoaa.
+- Palavat ruudut erottuvat yhä selvästi.
+
+**Leviäminen** (luvut oletuksia)
+- Syttyvät: puu (lankku ja tukki), kangas, heinä, lehdet ja ruuti (`BURNS`). Kivi, metalli ja hiekka eivät pala.
+- Polttopullo sytyttää halkaisijan 3 kuten nyt. Paljas maa palaa 2 vuoroa kuten nyt, eikä tuli leviä sitä pitkin.
+- Palavassa ruudussa oleva esine palaa, kunnes se hajoaa. Vaurio 30-50 vuorossa kuten nyt, eli laatikko noin 2, puu 5 ja hirsiseinä 6 vuoroa.
+- Kierroksen lopussa jokainen palava esine sytyttää yhden viereisen palavan esineen 40 %:n todennäköisyydellä, heinä, kangas ja lehdet 80 %. Myös ylös- ja alaspäin: seinästä kattoon ja välipohjaan. Ei vinottain eikä tyhjän ruudun yli.
+- Ruutitynnyri räjähtää heti syttyessään, kuten nyt vauriosta.
+- Palavassa ruudussa oleva hahmo saa 15-25 vauriota kuten nyt. Seinän palaminen ei vahingoita vieressä seisovaa.
+- Sade sammuttaa ja estää leviämisen.
+- Simuloitu 9 x 6 -talo: 10 vuorossa hajonnut noin 20 %, 20 vuorossa noin 55 %. Enintään noin 10 ruutua palaa kerralla.
+- Enintään 40 palavaa ruutua kentällä, jotta peli ei hidastu.
+
+**Muut** (oletuksia)
+- Kaikki tuli toimii samoin: polttopullo, talon polttaminen ja vihollisten pullot.
+- Tapot ja vauriot lasketaan sytyttäjälle, myös viattomien ja liittolaisten kohdalla.
+- Kukaan tekoälyhahmo ei kävele tuleen, ja palavasta ruudusta siirrytään pois. Tietämätön vihollinen, jonka vieressä palaa, alkaa etsiä mutta ei tiedä pelaajan paikkaa.
+- Oman tehtävän kohde (kärry, vanki, matkalainen) voi palaa. Se on pelaajan riski.
+- Heikkous: yksi pullo voi ajan kanssa polttaa koko talon, joten polttopullo vahvistuu selvästi. Mitataan boteilla.
+
+### 134. Ruutitynnyri räjähtää isommin ja sytyttää tulipaloja
+Käyttäjän päätös 29.12.2026: tynnyri ei ole enää TNT eri ulkonäöllä. Räjähdysalue +1, ja noin 20 % räjähtäneistä ruuduista syttyy satunnaisesti.
+- Tulkinta: +1 ruutu joka suuntaan, eli halkaisija 3 -> 5 ja alue 9 -> 21 ruutua. Vaurio ennallaan (60-100, TNT:llä 80-140), samoin puolitus suojan takana.
+- Jokainen räjähdysalueen ruutu syttyy 20 %:n todennäköisyydellä, keskimäärin noin 4 ruutua. Tuli noudattaa kohtaa 133: paljas maa palaa 2 vuoroa, palavista esineistä tuli leviää.
+- Oletus: tuli syttyy räjähdyksen jälkeen, joten räjähdyksessä hajonneet esineet eivät enää pala. Ehjäksi jääneet puurakenteet voivat syttyä.
+- Oletus: räjähdys näyttää isommalta ja jättää suuremman kuopan. Ketjureaktio muihin tynnyreihin toimii uudella alueella.
+- Oletus: kenttä ei laita tynnyriä 3 ruudun sisälle pelaajan lähtöpaikasta, vangista tai suojeltavasta kohteesta.
+- Isompi alue on vaarallinen myös pelaajalle. Se on tarkoitus: käyttäjä haluaa siitä lisää vaikeutta (29.12.2026).
+
+### 135. Helpon viholliset heikommiksi ja vaikeustasojen tekstit lyhyiksi
+Käyttäjän päätös 29.12.2026.
+- Helpolla vihollisten vaurio on 25 % pienempi ja osuma -2. Normaali ja Vaikea eivät muutu.
+- Laskettu perusosumalla +3: avoimessa 65 -> 55 %, half 40 -> 30 %, full 15 -> 5 %. Keskimääräinen vaurio laukausta kohti pienenee 37 % / 44 % / 75 %.
+- Oletus: koskee kaikkia vihollisia, myös pomoja, ja kaikkea niiden tekemää vauriota (aseet, lyönnit, räjähteet, tuli), myös liittolaisiin. Pelaajan omat räjähteet eivät heikkene.
+- Oletus: vaurio pyöristetään lähimpään ja on vähintään 1. Pelissä näkyvät prosentit ja vauriot ovat jo pienennettyjä.
+- Aloituksessa vaikeustasoilla on vain nämä tekstit, ei perkkimääriä:
+  - Helppo: "Viholliset ovat heikkoja"
+  - Normaali: "Viholliset ovat vaikeampia kuin Helpolla"
+  - Vaikea: "Viholliset ovat vaikeampia kuin Normaalilla"
+- Tulkinta: käyttäjä kirjoitti Normaalin ja Vaikean kohdalle "helpompia", mutta tarkoitti todennäköisesti "vaikeampia".
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)
@@ -1528,6 +1583,7 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
+- **Aarretehtävän rahapalkkio 0,8x -> 1,3x** (kohta 132): käyttäjä hyväksyi ja perui sen heti 29.12.2026.
 - **Käsi-, Rinta-, Kallo- ja Silmävamman vaikutus haulikkoon** (vähemmän vauriota tai kantamaa): käyttäjä piti nykyisen 29.12.2026. Haulikko osuu aina, myös vammautuneena.
 - Etsintäkuulutukset (käyttäjä otti uuden version mukaan 27.12.2026, kohta 80), Sanomalehti, Raukeava lupa, Aloituksen suoja, Silmien väliin 5 -> 3 tasoa ja Musta Jackin Fanhammerin raja: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.
 - Liikkeen peruminen, vihollisten huudahdukset ja tehtävät, jotka heikentävät pomoa: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.

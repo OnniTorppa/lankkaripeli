@@ -1074,11 +1074,9 @@ static func finish(result: Dictionary) -> Dictionary:
 		xp += int(rules["mission_xp"]) * difficulty
 		state["wins"] = number("wins") + 1
 		if mission["objective"] == "treasure":
-			var kinds: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
-			var dice := _dice()
-			var found := Rules.roll_weapon(dice, kinds[dice.randi_range(0, kinds.size() - 1)], int(Rules.section("missions")["treasure_tier"]))
-			for id: String in _keep_loot({"guns": [found]}):
-				out["loot"]["guns"] = out["loot"].get("guns", []) + [found]
+			var found := _keep_loot(roll_treasure(_dice(), difficulty))
+			for id: String in found:
+				out["loot"][id] = out["loot"].get(id, []) + found[id] if id == "guns" else int(out["loot"].get(id, 0)) + int(found[id])
 		if mission.has("rival"):
 			state["branch"] = {"name": mission["rival"], "done": branch_done() + 1}
 			out["branch"] = mission["rival"]
@@ -1137,6 +1135,34 @@ static func finish(result: Dictionary) -> Dictionary:
 		_next_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
 	save()
 	return out
+
+
+## Aarre: tarvikkeita pääkallojen mukaan, harvoin ase ja vielä harvemmin perkillinen ase (kohta 132).
+static func roll_treasure(dice: RandomNumberGenerator, skulls: int) -> Dictionary:
+	var rules: Dictionary = Rules.section("missions")["treasure"]
+	var out := {}
+	for i in int(rules["items"]) + skulls:
+		var id := roll_kind(dice)
+		out[id] = out.get(id, 0) + 1
+	var luck := dice.randf()
+	for tier in rules["guns"].size():
+		luck -= float(rules["guns"][tier])
+		if luck < 0.0:
+			var guns: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
+			out["guns"] = [Rules.roll_weapon(dice, guns[dice.randi_range(0, guns.size() - 1)], tier)]
+			break
+	return out
+
+
+## Tarvikkeen laji saaliin painoilla.
+static func roll_kind(dice: RandomNumberGenerator) -> String:
+	var kinds: Dictionary = Rules.section("loot")["kinds"]
+	var pick := dice.randf() * float(kinds.values().reduce(func(sum: float, part: float) -> float: return sum + part, 0.0))
+	for id: String in kinds:
+		pick -= float(kinds[id])
+		if pick <= 0.0:
+			return id
+	return kinds.keys()[0]
 
 
 ## Saalis talteen, sen verran kuin mahtuu. Palauttaa mitä jäi: {"iron": 2, "guns": [..]}.

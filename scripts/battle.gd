@@ -1205,7 +1205,8 @@ func _raise_alarm(enemy: Unit, news := {}) -> void:
 func _patrol() -> void:
 	var walking := [0]   # montako on vielä matkalla
 	var free := [maxi(1, enemies.size() / 2) - enemies.filter(func(e: Unit) -> bool: return not e.alert and _under_way(e)).size(), 1]
-	for enemy in enemies:
+	var order: Array = enemies.filter(_is_chief) + enemies.filter(func(e: Unit) -> bool: return not _is_chief(e))   # pomo valitsee ensin
+	for enemy: Unit in order:
 		if enemy.alert:
 			continue
 		var path: Array[Vector3i] = []
@@ -2756,6 +2757,7 @@ func _send_away() -> void:
 	for i in _waiting.size():
 		_waiting[i].home = spots[i] if i < spots.size() else goal
 		_waiting[i].route = []
+		_waiting[i].errand = {}
 		_waiting[i].hide()
 	player.face(goal)
 	var best := INF
@@ -2877,6 +2879,7 @@ func _find_corpses() -> void:
 func _plan_patrols() -> void:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = hash([map_seed, map_kind, "vartiot"])
+	var laps := 0
 	var left: Array = enemies.filter(func(e: Unit) -> bool: return not e.alert)
 	while not left.is_empty():
 		var group: Array = [left.pop_front()]
@@ -2892,7 +2895,9 @@ func _plan_patrols() -> void:
 			var guard: Unit = group.pop_at(luck.randi_range(0, group.size() - 1))
 			guard.route = _make_route(guard.cell, luck, guard)
 			if not guard.route.is_empty():
-				_begin_lap(guard)
+				if laps < maxi(1, enemies.size() / 2):   # muut lähtevät kierrokselle myöhemmin
+					_begin_lap(guard)
+					laps += 1
 				break
 	var stay: Array = Rules.section("errands")["stay"]
 	for enemy in enemies:
@@ -4680,15 +4685,8 @@ func _drop_loot(unit: Unit) -> void:
 			found[id] = unit.count(id)
 	var wanted := float(rules["chance"]) * (1.0 + player.stat("loot"))
 	for i in floori(wanted) + int(rng.randf() < wanted - floorf(wanted)):
-		var total := 0.0
-		for id: String in rules["kinds"]:
-			total += float(rules["kinds"][id])
-		var pick := rng.randf() * total
-		for id: String in rules["kinds"]:
-			pick -= float(rules["kinds"][id])
-			if pick <= 0.0:
-				found[id] = found.get(id, 0) + 1
-				break
+		var id := Campaign.roll_kind(rng)
+		found[id] = found.get(id, 0) + 1
 	if player.stat("workshop") > 0.0 and rng.randf() < float(rules["workshop_iron"]):
 		found["iron"] = found.get("iron", 0) + 1
 	var guns: Array = (unit.weapons + ([unit.melee_weapon] if unit.melee_weapon != "" else [])).filter(func(id: String) -> bool: return Rules.tier(id) > 0 or unit == _named or (unit == _boss and not _rival.is_empty()))

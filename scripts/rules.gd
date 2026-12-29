@@ -37,9 +37,9 @@ static func weapon(id: String) -> Dictionary:
 	return _tuned[id]
 
 
-## Aseen nimi ja kädet: 1h tai 2h. Lähitaisteluaseilla ei ole merkintää.
+## Aseen nimi ja kädet: 1k tai 2k, englanniksi 1h tai 2h (lang.gd). Lähitaisteluaseilla ei ole merkintää.
 static func title(id: String) -> String:
-	return weapon(id)["name"] + {"one": "  1h", "two": "  2h"}.get(weapon(id).get("class", ""), "")
+	return weapon(id)["name"] + {"one": "  1k", "two": "  2k"}.get(weapon(id).get("class", ""), "")
 
 
 ## Parannetun aseen luvut. Vaurio, vammat ja teräsluodit lisätään perkkien kanssa yhteen (unit.stats).
