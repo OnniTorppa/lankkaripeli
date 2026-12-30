@@ -4692,6 +4692,8 @@ func _bell_battle() -> Node:
 
 ## Kohta 42: tappaja saa nimen ja aseen, ilmestyy kartalle, voi karata ja palauttaa aseen.
 func _test_nemesis() -> void:
+	await _test_spoils()
+	Campaign.forget_rival(Campaign.rivals()[0]["name"])
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
 	_check(Campaign.rivals().is_empty() and Campaign.state["missions"].size() == 8, "ensimmäisellä hahmolla ei ole nemesistä")
 	Campaign.state["arms"]["two"] = "rifle~2~damage=15~hit=1"
@@ -4756,6 +4758,77 @@ func _test_nemesis() -> void:
 	_check(Campaign.best_gun() == "revolver~1~hit=1", "tappajan ase on ehjä")
 
 
+## Kohta 141: tappaja pitää ensimmäisen uhrinsa aseet, kerää lempiaseita ja nostaa aseensa tasoa.
+func _test_spoils() -> void:
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	var s := Campaign.state
+	s["arms"] = {"one": "revolver", "one2": "", "two": "rifle~2~damage=15~hit=1", "melee": "axe"}
+	_check(Campaign.spoils({})["gun"] == "rifle~2~damage=15~hit=1" and Campaign.spoils({"tnt": 9, "axe": 3})["favourite"] == "axe" and Campaign.spoils({"axe": 3})["gun"] == "rifle~2~damage=15~hit=1", "ilman ampuma-aselempparia pääase on paras")
+	s["arms"]["two"] = "shotgun~1~hit=1!200"
+	s["tally"]["by"] = {"revolver": 2, "shotgun": 1}
+	var b := await _mission("kill", 3)
+	b.tally["by"] = {"shotgun": 2}
+	_die(b, b.enemies[0])
+	var foe: Dictionary = Campaign.rivals()[0].duplicate(true)
+	_check(foe["gun"] == "shotgun~1~hit=1" and foe["melee"] == "axe" and foe["guns"] == ["shotgun~1~hit=1", "revolver", "axe"] and not foe.has("took"), "ensimmäinen uhri: pääase, lyömäase ja muut: %s" % [foe["guns"]])
+	_check(Campaign.stored_guns(foe) == ["revolver"], "varastossa on vain se, mitä hän ei kanna")
+	# Toisella uhrilla on parempi ase: oma ase nousee samalle tasolle, lempiase varastoon
+	s = Campaign.state
+	s["arms"] = {"one": "revolver", "one2": "", "two": "rifle~3~damage=20~hit=2~crit=5~bell=1", "melee": ""}
+	b = await _mission("nemesis", 3, {"boss": foe["name"]})
+	_check(b._boss.weapons == ["shotgun~1~hit=1"] and b._boss.melee_weapon == "axe", "taistelussa: %s, %s" % [b._boss.weapons, b._boss.melee_weapon])
+	b.tally["by"] = {"revolver": 1}
+	_die(b, b._boss)
+	var now: Dictionary = Campaign.rivals()[0].duplicate(true)
+	_check(Rules.base(now["gun"]) == "shotgun" and Rules.tier(now["gun"]) == 3 and Rules.mods(now["gun"]).size() == 3 and int(Rules.mods(now["gun"])["hit"]) == 1 and now["melee"] == "axe", "ase nousee tasolle III: %s" % now["gun"])
+	_check(now["guns"] == ["shotgun~1~hit=1", "revolver", "axe", "revolver"] and foe["perks"] == now["perks"].slice(0, foe["perks"].size()) and int(now["kills"]) == 1, "lempiase varastoon, vanhat perkit pysyvät: %s" % [now["guns"]])
+	var show := Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["name"] == foe["name"])[0] as Dictionary
+	_check(show["crimes"][-1] == "Kantaa: Haulikko III" and show["crimes"].size() <= 5, "etsintäkuulutus: %s" % [show["crimes"]])
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.5)
+	current_scene.open("map")
+	await _wait(0.3)
+	current_scene._panel.select(Campaign._find_mission(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"))
+	await _wait(0.3)
+	await _shot("141_kartta")
+	current_scene.open("board")
+	await _wait(0.6)
+	await _shot("141_taulu")
+	# Heikompi uhri ei laske tasoa. Ladattu kuolema tuo vain yhden kopion
+	Campaign.start(false, {"first": "Eeva", "last": "", "woman": true})
+	for i in 2:
+		b = await _mission("nemesis", 3, {"boss": foe["name"]})
+		b._blame(b._boss, "revolver")
+		b.player.hp = 1
+		b._hurt(b.player, 50)
+		if i == 0:
+			_check(Campaign.resume(), "tallennus on tallella")
+	now = Campaign.rivals()[0]
+	_check(int(now["kills"]) == 3 and now["guns"].size() == 4 and Campaign.guns_of(now).size() == 5 and Rules.tier(now["gun"]) == 3 and not now.has("took"), "ladatut kuolemat: yksi kopio, taso pysyy: %s" % [Campaign.guns_of(now)])
+	b._bury()
+	now = Campaign.rivals()[0]
+	_check(now["guns"].size() == 5 and Campaign.guns_of(now).size() == 5, "haudatun oikea ase korvaa kopion: %s" % [Campaign.guns_of(now)])
+	await _wait(0.5)
+	# Kuollessaan hän palauttaa aseet alkuperäisinä
+	Campaign.start(false, {"first": "Eeva", "last": "", "woman": true})
+	b = await _mission("nemesis", 3, {"boss": foe["name"]})
+	b._attacker = b.player
+	b._boss.last_breath_used = true
+	b._hurt(b._boss, 99999)
+	b._check_over()
+	await _go_home(b)
+	_check(Campaign.rivals().is_empty() and Campaign.owned("shotgun~1~hit=1") == 1 and Campaign.owned("axe") == 1 and Campaign.owned("revolver") >= 3 and not (Campaign.state["stash"] + Campaign.state["arms"].values()).any(func(id: String) -> bool: return Rules.tier(id) == 3), "aseet takaisin alkuperäisinä: %s %s" % [Campaign.state["arms"], Campaign.state["stash"]])
+	# Nimetty bossi vaihtaa ensimmäisen uhrinsa aseisiin
+	b = await _mission("kill", 3, {"named": true})
+	Campaign.state["arms"]["two"] = "elephant"
+	_check(b._named != null and b.mission.get("named", false), "kentässä on nimetty: %s, %s, tila %s" % [b._named, b.enemies.size(), b.state])
+	b._blame(b._named, "revolver")
+	b.player.hp = 1
+	b._hurt(b.player, 50)
+	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
+	_check(Campaign.rivals()[0]["gun"] == "elephant" and Campaign.guns_of(Campaign.rivals()[0]) == ["elephant"], "nimetty: %s" % [Campaign.rivals()[0]["gun"]])
+
+
 ## Kuolee tehtävässä niin, että who tappaa. Sen jälkeen uusi hahmo.
 func _die(b: Node, who: Unit) -> void:
 	b._blame(who, "revolver")
@@ -4794,7 +4867,7 @@ func _test_board() -> void:
 	_check(posters.size() == 8, "taulussa kahdeksan lappua")
 	for p: Dictionary in posters:
 		if p["name"] in [runner, "Piilo Pete"]:
-			_check(p["mission"] == -1 and p["bounty"] == (100 if p["name"] == runner else 200) and p["crimes"].size() == 1, "%s: olinpaikka tuntematon" % p["name"])
+			_check(p["mission"] == -1 and p["bounty"] == (100 if p["name"] == runner else 200) and p["crimes"].size() == (1 if p["name"] == runner else 2), "%s: olinpaikka tuntematon" % p["name"])
 
 	# Taulu kaupungissa: oikea klikkaus ja nappi kartalle
 	Campaign.state["fallen"] = [posters[-1].merged({"dead": true, "name": "Vainaa Ville"}, true)]
@@ -5407,7 +5480,7 @@ func _test_nature() -> void:
 	b = await _open_battle("ranch", "kill", 32, {"weather": "rain", "items": {"fire": 1}})
 	_check(EnemyAI.view == 12 and EnemyAI.notice == 9, "sateessa sinut huomataan vasta 9 ruudusta")
 	b._ignite(b.grid.nearest_free(b.player.cell + Vector3i(4, 0, 0)), b.player)
-	_check(b.fires.is_empty(), "sade sammuttaa tulen heti")
+	_check(not b.fires.is_empty(), "sade ei sammuta tulta heti")
 	await _wait(0.5)
 	await _shot("113_sade")
 
@@ -7457,13 +7530,14 @@ func _test_fire() -> void:
 		slowest = maxi(slowest, Time.get_ticks_msec() - before)
 		most = maxi(most, b.fires.size())
 		if turn == 1:
-			_check(b.fires.keys().all(func(c: Vector3i) -> bool: return not b._fuel(c).is_empty()), "paljas maa sammuu 2 vuorossa, palava esine jatkaa")
+			_check(b.fires.keys().all(func(c: Vector3i) -> bool: return b.fires[c]["plank"] or not b._fuel(c).is_empty()), "paljas maa sammuu 2 vuorossa, palava esine jatkaa")
 		if turn in [5, 9]:
 			await _wait(0.7)
 			await _shot("133_vuoro_%d" % (turn + 1))
 			print("ok    vuoro ", turn + 1, ": jäljellä ", count.call(), " / ", parts, ", palaa ", b.fires.size())
 	print("ok    20 vuoron jälkeen ", count.call(), " / ", parts, ", eniten ", most, ", hitain ", slowest, " ms, pisin kuva ", gap[1], " ms")
 	_check(most > 3 and most <= 40 and count.call() < parts, "tuli levisi: enintään %d ruutua" % most)
+	await _test_plank_fire(b, at)
 	# Kivi ei pala eikä tuli hyppää tyhjän yli
 	b._put_out(func(_c: Vector3i) -> bool: return true)
 	for d: Vector3i in [Vector3i(-3, -3, 0), Vector3i(-1, -3, 0)]:
@@ -7546,6 +7620,83 @@ func _test_fire() -> void:
 	for i in 60:
 		await process_frame
 	print("ok    ", b.fires.size(), " palavaa ruutua: ", snappedf(60000000.0 / (Time.get_ticks_usec() - started), 0.1), " fps")
+
+
+## Kohta 142: lautalattia palaa kerran, ja sade sammuttaa palon vasta 10 kierroksen jälkeen.
+func _test_plank_fire(b: Node, at: Vector3i) -> void:
+	var out := func(_c: Vector3i) -> bool: return true
+	var clean := func(floors: bool) -> void:
+		b._put_out(out)
+		for x in range(-3, 14):
+			for y in range(-3, 10):
+				b._planks.erase(Vector2i(at.x + x, at.y + y))
+				for z in 3:
+					for list: Dictionary in [b.grid.props, b.grid.floors]:
+						if list.has(at + Vector3i(x, y, z)):
+							list[at + Vector3i(x, y, z)].node.queue_free()
+							list.erase(at + Vector3i(x, y, z))
+		if floors:
+			for x in 9:
+				for y in 6:
+					b._planks[Vector2i(at.x + x, at.y + y)] = true
+		b.grid.changed()
+	clean.call(true)
+	_place(b, b.player, at + Vector3i(4, 9, 0))
+	b._kindle(at + Vector3i(4, 3, 0), b.player, 2, true)
+	_check(b.fires[at + Vector3i(4, 3, 0)]["turns"] == 4 and not b._is_plank(at + Vector3i(4, 3, 0)), "lattia palaa 4 kierrosta ja hiiltyy")
+	var burnt := {}
+	for turn in 200:   # tuli voi sammua alkuunsa, joten sytytetään tarvittaessa uudestaan
+		for c: Vector3i in b.fires:
+			burnt[c] = true
+		if b.fires.is_empty():
+			if burnt.size() > 10:
+				break
+			var fresh: Vector2i = b._planks.keys().filter(func(p: Vector2i) -> bool: return Rect2i(at.x, at.y, 9, 6).has_point(p))[0]
+			b._kindle(Vector3i(fresh.x, fresh.y, 0), b.player, 2, true)
+		await b._tick_fires()
+	_check(burnt.size() > 10 and b.fires.is_empty() and burnt.keys().all(func(c: Vector3i) -> bool: return Rect2i(at.x, at.y, 9, 6).has_point(Vector2i(c.x, c.y)) and b.grid.standable(c)), "tuli leviää lattiaa pitkin, sammuu, ja lattialla voi seistä: %d / 54" % burnt.size())
+	var dry: Dictionary = b._weather
+	b._weather = Rules.section("weather")["rain"]
+	var lost: Array[int] = []
+	var ends: Array[int] = []
+	for round in 10:
+		clean.call(true)
+		var parts := 0
+		for x in 9:
+			for y in 6:
+				if x in [0, 8] or y in [0, 5]:
+					_put(b, "W", at + Vector3i(x, y, 0))
+					parts += 1
+				_put(b, "=", at + Vector3i(x, y, 1))
+				parts += 1
+		b.grid.changed()
+		b._ignite(at + Vector3i(4, 6, 0), b.player)
+		var turn := 0
+		while not b.fires.is_empty() and turn < 60:
+			await b._tick_fires()
+			turn += 1
+		var left := 0
+		for list: Dictionary in [b.grid.props, b.grid.floors]:
+			left += list.keys().filter(func(c: Vector3i) -> bool: return Rect2i(at.x, at.y, 9, 6).has_point(Vector2i(c.x, c.y))).size()
+		lost.append(roundi(100.0 * (parts - left) / parts))
+		ends.append(turn)
+	b._weather = dry
+	var mean: float = lost.reduce(func(sum: int, v: int) -> int: return sum + v, 0) / 10.0
+	print("ok    sateessa paloi % ", lost, ", keskimäärin ", mean, ", kierroksia ", ends)
+	_check(mean > 5.0 and mean < 40.0 and ends.min() > 10 and ends.max() < 40, "sade sammuttaa palon vähitellen")
+	# Täysi 40 ruudun palo: vuoron laskenta
+	clean.call(true)
+	for x in 9:
+		for y in 6:
+			_put(b, "=", at + Vector3i(x, y, 1))
+	b.grid.changed()
+	for i in 40:
+		b._kindle(at + Vector3i(i % 9, i / 9, 0), b.player, 9, false)
+	var started := Time.get_ticks_msec()
+	for i in 3:
+		await b._tick_fires()
+	print("ok    ", b.fires.size(), " palavaa ruutua, vuoro ", (Time.get_ticks_msec() - started) / 3, " ms")
+	clean.call(false)
 
 
 func _put(b: Node, kind: String, c: Vector3i) -> void:

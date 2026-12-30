@@ -156,7 +156,7 @@ static func _bombs() -> Array:
 		Lang.f("TNT räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
 		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
 		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),
-		Lang.t("Tuli leviää hitaasti puuta, heinää ja kangasta pitkin. Kivi ei pala, ja sade sammuttaa tulen."),
+		Lang.t("Tuli leviää hitaasti puuta, heinää, kangasta ja lautalattioita pitkin. Kivi ei pala, ja sade sammuttaa tulen vähitellen."),
 	]
 
 
@@ -307,6 +307,8 @@ static func _gangs() -> Array:
 		Lang.f("Kartalla on viisi jengiä. Tee jengin %d tehtävää, niin löydät leirin ja pääset sen pomon luo. Peli on voitettu, kun kaikki viisi pomoa ovat kuolleet.", Campaign.story_length()),
 		Lang.t("Muut bossit ovat etsintäkuulutettuja. Heidän julisteensa ovat kaupungin taululla."),
 		Lang.t("Vihollinen, joka tappaa hahmosi, vahvistuu bossiksi ja jää odottamaan myös seuraavaa hahmoasi. Löydät hänet kartalta."),
+		Lang.t("Tappaja ottaa hahmosi aseet ja pitää ne. Jokaisesta uudesta taposta hän saa perkin ja vie uhrin lempiaseen varastoonsa. Jos uhrilla oli korkeamman tason ase, tappajan ase nousee samalle tasolle."),
+		Lang.t("Kun tapat hänet, saat kaikki uhrien aseet ehjinä. Tappajan tekemät parannukset katoavat."),
 		Lang.f("Bossin palkkio on %d $ ja vielä %d $ jokaisesta hänen tappamastaan hahmosta. Saat myös hänen aseensa.", [int(n["bounty"]), int(n["bounty_kill"])]),
 		Lang.t("Haavoittunut etsintäkuulutettu bossi voi karata ja palata myöhemmin. Jengien pomot eivät karkaa."),
 	]

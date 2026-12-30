@@ -108,7 +108,8 @@ var player: Unit
 var enemies: Array[Unit] = []
 var friends: Array[Unit] = []         # toverit
 var tnt_list: Array[Dictionary] = []  # {cell, turns, node, owner, kind, wire}
-var fires: Dictionary = {}            # palava ruutu -> {turns, owner, fresh}. Esine palaa, kunnes se hajoaa, paljas maa vuorojen ajan
+var fires: Dictionary = {}            # palava ruutu -> {turns, owner, fresh, plank, age}. Esine palaa, kunnes se hajoaa, paljas maa vuorojen ajan
+var _planks: Dictionary = {}   # Vector2i, lautalattiat jotka voivat vielä syttyä
 var smokes: Array[Dictionary] = []    # {cells, turns, node}
 var loot: Dictionary = {}             # poimittu saalis: {"iron": 2, "guns": [..]}
 var _bags: Array[Dictionary] = []     # maassa oleva saalis: {cell, loot, node}
@@ -364,7 +365,11 @@ func _build_map(map: Dictionary) -> void:
 		add_child(_train)
 		_train.setup(map, grid.size)
 	else:
-		_ground.setup(grid.size, Maps.ground_kinds(map), Maps.Biomes.of(map["biome"]))
+		var kinds := Maps.ground_kinds(map)
+		for c: Vector2i in kinds:
+			if kinds[c] == Ground.Kind.PLANK:
+				_planks[c] = true
+		_ground.setup(grid.size, kinds, Maps.Biomes.of(map["biome"]))
 	_ladder_nodes = Maps.add_models(grid, self)
 	for spawn: Array in spawns:
 		match spawn[0]:
@@ -2220,7 +2225,7 @@ func _slayer() -> Dictionary:
 	if mission.is_empty() or _group() == "prologue" or not is_instance_valid(_attacker) or _attacker.side != 1 or _attacker.hp <= 0 \
 			or _attacker.unit_id.begins_with("boss") or _weapon_used in ["fall", "debris", "herd", "cart", ""]:
 		return {}
-	return Foes.new_nemesis(_attacker, Campaign.best_gun(), int(mission["difficulty"]), Campaign.state.get("setting", "normal"), player.display_name, _named_foe if _attacker == _named else _rival,
+	return Foes.new_nemesis(_attacker, Campaign.spoils(tally["by"]), int(mission["difficulty"]), Campaign.state.get("setting", "normal"), player.display_name, _named_foe if _attacker == _named else _rival,
 			{"gun": Rules.base(_weapon_used), "place": Maps.Biomes.of(mission["biome"])["name"]})
 
 
@@ -5182,14 +5187,17 @@ func _ignite(center: Vector3i, owner: Unit, cells: Array[Vector3i] = []) -> void
 	_flames.refresh(_fire_shown)
 	_noise(center, int(Rules.section("melee")["noise"]))
 	_burn(cells, owner)
-	if _weather.has("wet"):
-		_hud.add_log(Lang.t("Sade sammutti tulen"))
-		_put_out(func(_c: Vector3i) -> bool: return true, 0.8)
 
 
 ## fresh: juuri syttynyt ruutu poltti jo, joten saman kierroksen lopussa se ei polta uudestaan.
-func _kindle(c: Vector3i, owner: Unit, turns: int, fresh: bool) -> void:
-	fires[c] = {"turns": turns, "owner": owner, "fresh": fresh}
+## age: montako kierrosta palo on kestänyt. Lautalattia syttyy vain kerran ja jää hiiltyneenä paikalleen.
+func _kindle(c: Vector3i, owner: Unit, turns: int, fresh: bool, age := 0) -> void:
+	var plank := _is_plank(c)
+	if plank:
+		_planks.erase(Vector2i(c.x, c.y))
+		turns = maxi(turns, int(Rules.section("burning")["plank_turns"]))
+	plank = plank or (fires.has(c) and fires[c]["plank"])
+	fires[c] = {"turns": turns, "owner": owner, "fresh": fresh, "plank": plank, "age": age}
 	_flames.place(c, _fuel(c))
 
 
@@ -5197,6 +5205,11 @@ func _kindle(c: Vector3i, owner: Unit, turns: int, fresh: bool) -> void:
 func _fuel(c: Vector3i) -> Array:
 	var kinds: Dictionary = Rules.section("burning")["spread"]
 	return [grid.props.get(c), grid.floors.get(c)].filter(func(prop: Prop) -> bool: return prop != null and kinds.has(prop.material))
+
+
+## Palamaton lautalattia maan tasalla.
+func _is_plank(c: Vector3i) -> bool:
+	return c.z == 0 and _planks.has(Vector2i(c.x, c.y))
 
 
 func _lit_by(c: Vector3i) -> Unit:
@@ -5231,13 +5244,11 @@ func _burn(cells: Array, owner: Unit, slow := false) -> void:
 func _tick_fires() -> void:
 	if fires.is_empty():
 		return
-	if _weather.has("wet"):
-		_put_out(func(_c: Vector3i) -> bool: return true)
-		return
 	var lots: Array = []   # [sytyttäjä, ruudut]
 	for c: Vector3i in fires:
 		var fire: Dictionary = fires[c]
 		fire["turns"] -= 1
+		fire["age"] += 1
 		if fire["fresh"]:
 			fire["fresh"] = false
 			continue
@@ -5254,32 +5265,46 @@ func _tick_fires() -> void:
 	_spread()
 	if state == State.OVER:
 		return
+	_rain_on_fires()
 	_prune_fires()
 	_flames.refresh(_fire_shown)
 	_see_fire()
 
 
-## Jokainen palava esine voi sytyttää yhden viereisen: sivulla, yllä tai alla.
+## Sade ei sammuta tuoretta paloa. Vanha palo ei enää leviä, ja sen ruudut sammuvat yksi kerrallaan.
+func _rain_on_fires() -> void:
+	if fires.is_empty() or not _weather.has("wet"):
+		return
+	_put_out(func(c: Vector3i) -> bool: return _soaked(c) and rng.randf() < float(Rules.section("burning")["wet_out"]))
+	if fires.is_empty():
+		_hud.add_log(Lang.t("Sade sammutti tulen"))
+
+
+func _soaked(c: Vector3i) -> bool:
+	return _weather.has("wet") and int(fires[c]["age"]) > int(Rules.section("burning")["wet_turns"])
+
+
+## Jokainen palava esine tai lautalattia voi sytyttää yhden viereisen: sivulla, yllä tai alla.
 func _spread() -> void:
 	var rules := Rules.section("burning")
 	var kegs := {}   # ruutitynnyri räjähtää heti syttyessään
 	for c: Vector3i in fires.keys():
 		if fires.size() >= int(rules["max"]):
 			break
-		if _fuel(c).is_empty():
+		if _soaked(c) or (_fuel(c).is_empty() and not fires[c]["plank"]):
 			continue
 		var near: Array = (Combat.ORTHOGONAL + [Vector3i(0, 0, 1), Grid.BELOW]).map(func(d: Vector3i) -> Vector3i: return c + d) \
-				.filter(func(n: Vector3i) -> bool: return not fires.has(n) and not _fuel(n).is_empty())
+				.filter(func(n: Vector3i) -> bool: return not fires.has(n) and (_is_plank(n) or not _fuel(n).is_empty()))
 		if near.is_empty():
 			continue
 		var next: Vector3i = near[rng.randi_range(0, near.size() - 1)]
-		var chance := 0.0
+		var chance := float(rules["plank"]) if _is_plank(next) else 0.0
 		for prop: Prop in _fuel(next):
 			chance = maxf(chance, float(rules["spread"][prop.material]))
 			if prop.material == "ruuti":
 				kegs[next] = _lit_by(c)
 		if rng.randf() < chance:
-			_kindle(next, _lit_by(c), 0, false)
+			_kindle(next, _lit_by(c), 0, false, int(fires[c]["age"]))
 		else:
 			kegs.erase(next)
 	for c: Vector3i in kegs:
@@ -5445,7 +5470,7 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	for lamp: Dictionary in _scenery.lamps.duplicate():
 		if state != State.OVER and lamp["cell"].z == center.z and Combat.plan(lamp["cell"] - center).length() <= float(Rules.weapon(blast)["blast_diameter"]) / 2.0:
 			_break_lamp(lamp, owner)
-	if state != State.OVER and data.has("fire_chance") and not _weather.has("wet"):
+	if state != State.OVER and data.has("fire_chance"):
 		_scatter_fire(center, blast, float(data["fire_chance"]), lighter)
 
 

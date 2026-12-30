@@ -94,7 +94,10 @@ func select(i: int) -> void:
 			_details.add_child(Ui.label(Lang.f("Merkittävä bossi %s: tehtävä %d / %d", [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1]), 19, Color("ff9a70"), 330))
 		elif not foe.is_empty():
 			_details.add_child(Ui.label(Lang.f("Hän on %s. Uhrit: %s", [Campaign.rank(foe), Lang.join(", ", foe["victims"])]), 19, Color("ff9a70"), 330))
-			_details.add_child(Ui.label(Lang.f("Kantaa: %s%s", [Lang.join(", ", Campaign.guns_of(foe).map(func(id: String) -> String: return Rules.weapon(id)["name"])), Lang.f(". Karannut %d", int(foe["escapes"])) if int(foe["escapes"]) > 0 else ""]), 19, Ui.PAPER, 330))
+			_details.add_child(Ui.label(Lang.f("Kantaa: %s%s", [Campaign.names_of([foe["gun"]] + ([foe["melee"]] if foe.get("melee", "") != "" else [])), Lang.f(". Karannut %d", int(foe["escapes"])) if int(foe["escapes"]) > 0 else ""]), 19, Ui.PAPER, 330))
+			var stored := Campaign.stored_guns(foe)
+			if not stored.is_empty():
+				_details.add_child(Ui.label(Lang.f("Varastossa: %s", Campaign.names_of(stored)), 19, Ui.PAPER, 330))
 		else:
 			_details.add_child(Ui.label(Lang.t("Sivutehtävä"), 19, Ui.FADED.lightened(0.2)))
 		_details.add_child(Ui.label(Lang.f("%s, %s", [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()]), 20, Ui.FADED.lightened(0.3)))

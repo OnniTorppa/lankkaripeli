@@ -134,44 +134,75 @@ static func give(unit: Unit, perks: Array, rng: RandomNumberGenerator, models: D
 
 # --- Bossiketju: hahmon tappaja palaa seuraavissa seikkailuissa ja vahvistuu jokaisesta taposta ---
 
-## who = tappanut vihollinen. Vanha bossi pitää nimensä ja perkkinsä, vaihtaa aseen ja saa uuden perkin.
-## kills = bossina tehdyt tapot, victims = kaikki uhrit, guns = haudattujen aseet, copy = kopio ladatun hahmon aseesta,
+## who = tappanut vihollinen. Ensimmäisestä uhristaan hän saa aseet (Campaign.spoils). Sen jälkeen aseet pysyvät: jokainen tappo
+## tuo perkin ja uhrin lempiaseen varastoon, ja oma ase nousee uhrin parhaan aseen tasolle (kohta 141).
+## kills = bossina tehdyt tapot, victims = kaikki uhrit, gun ja melee = aseet taistelussa, guns = haudattujen aseet alkuperäisinä,
+## copy = kopio ladatun hahmon aseesta, took = viimeisestä uhrista saadut aseet (vain tapon ja tallennuksen välissä),
 ## deeds = rikokset {"name", "gun", "place", "petty"}, stamp = järjestysnumero (suurin on viimeisin tappaja).
-static func new_nemesis(who: Unit, gun: String, skulls: int, setting: String, victim: String, old: Dictionary = {}, deed: Dictionary = {}) -> Dictionary:
+static func new_nemesis(who: Unit, loot: Dictionary, skulls: int, setting: String, victim: String, old: Dictionary = {}, deed: Dictionary = {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var out := {}
+	var gun: String = loot["gun"]
+	var took: Array = loot["all"]
 	if who.unit_id in ["nemesis", "named"] and not old.is_empty():
 		out = old.duplicate(true)
-		out.merge({"gun": gun, "skulls": skulls, "victim": victim, "kills": int(old.get("kills", 0)) + 1,
-				"victims": old.get("victims", []) + [victim], "guns": old.get("guns", []) + [gun]}, true)
-		out["perks"] = refit(old["perks"], gun)
-		var have: Array = out["perks"]
-		for level: String in out.get("more", {}):
-			var all := refit(have + out["more"][level], gun)
-			out["more"][level] = all.slice(have.size())
-			have = all
+		if old.has("victims"):
+			took = [loot["favourite"]]
+			out["gun"] = improve(rng, old["gun"], int(loot["tier"]))
+		else:   # nimetty vaihtaa ensimmäisen uhrinsa aseisiin
+			out.merge({"gun": gun, "melee": loot["melee"]}, true)
+			out["perks"] = refit(old["perks"], gun, loot["melee"])
+			var have: Array = out["perks"]
+			for level: String in out.get("more", {}):
+				var all := refit(have + out["more"][level], gun, loot["melee"])
+				out["more"][level] = all.slice(have.size())
+				have = all
+		out.merge({"skulls": skulls, "victim": victim, "kills": int(old.get("kills", 0)) + 1,
+				"victims": old.get("victims", []) + [victim], "guns": old.get("guns", []) + took}, true)
 		grow(out, rng)
 		out["person"] = out.get("person", who.person).duplicate(true)
 	else:
-		out = {"name": _name(rng, who.person.get("woman", false)), "person": who.person.duplicate(true), "victim": victim, "gun": gun, "skulls": skulls, "perks": _strong_perks(rng, gun, skulls, setting), "escapes": 0,
-				"kills": 0, "victims": [victim] if victim != "" else [], "guns": [gun]}
+		out = {"name": _name(rng, who.person.get("woman", false)), "person": who.person.duplicate(true), "victim": victim, "gun": gun, "melee": loot["melee"], "skulls": skulls, "perks": _strong_perks(rng, gun, skulls, setting, loot["melee"]), "escapes": 0,
+				"kills": 0, "victims": [victim] if victim != "" else [], "guns": took.duplicate()}
 		_add_order(out, rng, setting)
 		if not out["person"].has("stage"):
 			out["person"]["kind"] = who.unit_id
 	if not deed.is_empty():
 		var petty: Array = Rules.section("nemesis")["petty"]
 		out["deeds"] = old.get("deeds", []) + [{"name": victim, "petty": petty[rng.randi_range(0, petty.size() - 1)]}.merged(deed)]
+	out["took"] = took.duplicate()
 	out["stamp"] = Campaign.next_stamp()
 	Looks.dress(out["person"], rng, 3 if out.get("major", false) else mini(out["kills"], 2), Campaign.flairs())
 	out["person"]["skulls"] = out["victims"].size()
 	return out
 
 
-## Ladatun hahmon tappaja saa vain kopion aseesta. Vanha kopio korvautuu, joten aseita ei voi monistaa.
+## Nostaa aseen tasolle to. Jokainen uusi taso tuo arvotun parannuksen, vanhat säilyvät.
+static func improve(rng: RandomNumberGenerator, id: String, to: int) -> String:
+	var with := Rules.mods(id)
+	for i in maxi(0, to - Rules.tier(id)):
+		with = Rules.add_mod(rng, Rules.base(id), with)
+	return Rules.make_id(Rules.base(id), maxi(to, Rules.tier(id)), with)
+
+
+## Ladatun hahmon tappaja saa vain yhden kopion, ja se on aina sama, joten aseita ei voi monistaa kuolemalla uudestaan.
 static func as_copy(foe: Dictionary) -> Dictionary:
 	var out := foe.duplicate(true)
-	out["copy"] = out["guns"].pop_back()
+	var took: Array = out["took"]
+	out["guns"] = out["guns"].slice(0, out["guns"].size() - took.size())
+	if out.get("copy", "") == "" and not took.is_empty():
+		out["copy"] = took[0]
+	out.erase("took")
+	return out
+
+
+## Haudatun hahmon tappaja: oikea ase korvaa aiemman kopion.
+static func as_real(foe: Dictionary) -> Dictionary:
+	var out := foe.duplicate(true)
+	if out.get("copy", "") in out.get("took", []):
+		out["copy"] = ""
+	out.erase("took")
 	return out
 
 
@@ -185,7 +216,7 @@ static func grow(foe: Dictionary, rng: RandomNumberGenerator) -> void:
 ## Uusi perkki, jota hänellä ei ole millään pääkallomäärällä. Palauttaa false, jos sopivia ei enää ole.
 static func _learn(foe: Dictionary, kill: bool, rng: RandomNumberGenerator) -> bool:
 	var all := perks_at(foe, 5)
-	var more := roll(rng, foe["gun"], kill, 1, all)
+	var more := roll(rng, foe["gun"], kill, 1, all, [], foe.get("melee", ""))
 	if more.size() == all.size():
 		return false
 	foe["perks"].append(more[-1])
@@ -209,8 +240,8 @@ static func _add_order(foe: Dictionary, rng: RandomNumberGenerator, setting: Str
 	for level in range(int(foe["skulls"]) + 1, 6):
 		var next: Array = have
 		var kills := have.filter(func(id: String) -> bool: return all[id]["tree"] == "kill").size()
-		next = roll(rng, foe["gun"], false, count_for(rng, setting, level) - (have.size() - kills), next)
-		next = roll(rng, foe["gun"], true, int(Rules.section("settings")[setting]["cap"][level - 1]) - kills, next)
+		next = roll(rng, foe["gun"], false, count_for(rng, setting, level) - (have.size() - kills), next, [], foe.get("melee", ""))
+		next = roll(rng, foe["gun"], true, int(Rules.section("settings")[setting]["cap"][level - 1]) - kills, next, [], foe.get("melee", ""))
 		foe["more"][str(level)] = next.slice(have.size())
 		have = next
 
@@ -237,11 +268,11 @@ static func _name(rng: RandomNumberGenerator, woman: bool) -> String:
 
 
 ## Bossin ja nimetyn perkit: aina kaksi HP-perkkiä, ja tappoperkkejä pääkallorajan verran tai yksi enemmän.
-static func _strong_perks(rng: RandomNumberGenerator, gun: String, skulls: int, setting: String) -> Array:
+static func _strong_perks(rng: RandomNumberGenerator, gun: String, skulls: int, setting: String, blade := "") -> Array:
 	var rules := Rules.section("named")
 	var perks: Array = rules["base_perks"].duplicate()
-	perks = roll(rng, gun, false, count_for(rng, setting, skulls) - perks.size(), perks)
-	return roll(rng, gun, true, int(Rules.section("settings")[setting]["cap"][clampi(skulls, 1, 5) - 1]) + int(rng.randf() < float(rules["extra_kill"])), perks)
+	perks = roll(rng, gun, false, count_for(rng, setting, skulls) - perks.size(), perks, [], blade)
+	return roll(rng, gun, true, int(Rules.section("settings")[setting]["cap"][clampi(skulls, 1, 5) - 1]) + int(rng.randf() < float(rules["extra_kill"])), perks, [], blade)
 
 
 # --- Nimetyt viholliset: pomon tekoäly tavallisessa tehtävässä ---
@@ -278,22 +309,22 @@ static func _ready_boss(unit: Unit, foe: Dictionary, perks: Array, rng: RandomNu
 	unit.data = unit.data.duplicate()
 	unit.data["hp"] = int(unit.data["hp"]) + int(foe.get("hp", 0))
 	unit.display_name = foe["name"]
-	unit.arm([foe["gun"]], "", unit.knives, models)
+	unit.arm([foe["gun"]], foe.get("melee", ""), unit.knives, models)
 	give(unit, perks, rng, models)
 
 
 ## Aseen vaihtuessa sille sopimattomat perkit vaihtuvat sopiviin. Perkkien määrä pysyy samana, jos sopivia riittää.
-static func refit(perks: Array, gun: String) -> Array:
+static func refit(perks: Array, gun: String, blade := "") -> Array:
 	var all := Rules.section("perks")
 	var out: Array = []
 	for id: String in perks:
-		if usable(id, gun) and (need(id, gun) == "" or need(id, gun) in out):
+		if (usable(id, gun) or (blade != "" and str(all[id].get("foe", "")) == "melee")) and (need(id, gun) == "" or need(id, gun) in out):
 			out.append(id)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	for kill: bool in [false, true]:
 		var of_kind := func(id: String) -> bool: return (all[id]["tree"] == "kill") == kill
-		out = roll(rng, gun, kill, perks.filter(of_kind).size() - out.filter(of_kind).size(), out)
+		out = roll(rng, gun, kill, perks.filter(of_kind).size() - out.filter(of_kind).size(), out, [], blade)
 	return out
 
 

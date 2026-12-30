@@ -1361,7 +1361,7 @@ static func _find_mission(fits: Callable) -> int:
 static func _poster(foe: Dictionary, dead := false) -> Dictionary:
 	var name: String = foe["name"]
 	var parts := name.rsplit(" ", true, 1)
-	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": crimes(foe), "deeds": foe.get("deeds", []), "dead": dead,
+	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": crimes(foe) if dead or not foe.has("victims") else crimes(foe).slice(0, int(Rules.section("nemesis")["crimes"]) - 1) + [Lang.f("Kantaa: %s", names_of([foe["gun"]]))], "deeds": foe.get("deeds", []), "dead": dead,
 		"mission": _find_mission(func(m: Dictionary) -> bool: return m.get("rival", "") == name or (m["objective"] == "nemesis" and m["boss"] == name))}
 
 
@@ -1385,6 +1385,43 @@ static func crimes(foe: Dictionary) -> Array:
 
 static func _sentence(text: String) -> String:
 	return text.substr(0, 1).to_upper() + text.substr(1)
+
+
+## Aseet, joita tappaja vain säilyttää: kaikki paitsi ne, joilla hän taistelee.
+static func stored_guns(foe: Dictionary) -> Array:
+	var out := guns_of(foe).duplicate()
+	for used: String in [foe["gun"], foe.get("melee", "")]:
+		for id: String in out:
+			if used != "" and Rules.base(id) == Rules.base(used):
+				out.erase(id)
+				break
+	return out
+
+
+static func names_of(guns: Array) -> String:
+	return Lang.join(", ", guns.map(func(id: String) -> String: return Rules.weapon(id)["name"]))
+
+
+## Mitä tappaja saa hahmolta: "gun" = pääase, "melee", "all" = kaikki mukana olleet pääase ensin, "favourite" = lempiase,
+## "tier" = korkein taso. by = tapot aseittain tässä taistelussa. Aseet ovat ehjiä ja ilman pomojen erikoisominaisuuksia.
+static func spoils(by: Dictionary) -> Dictionary:
+	var worn: Array = []
+	for slot: String in ["one", "one2", "two", "melee"]:
+		if state["arms"].get(slot, "") != "":
+			worn.append(Rules.lower(Rules.plain(state["arms"][slot]), 3))
+	var before: Dictionary = state["tally"].get("by", {})
+	var favourite := ""
+	var most := 0
+	for id: String in worn:
+		var kills := int(before.get(Rules.base(id), 0)) + int(by.get(Rules.base(id), 0))
+		if kills > most:
+			most = kills
+			favourite = id
+	var gun := favourite if favourite != "" and not Rules.has_tag(favourite, "melee") else best_gun()
+	var rest := worn.duplicate()
+	rest.erase(gun)
+	return {"gun": gun, "melee": Rules.lower(Rules.plain(state["arms"]["melee"]), 3) if state["arms"].get("melee", "") != "" else "", "all": [gun] + rest,
+			"favourite": favourite if favourite != "" else gun, "tier": worn.reduce(func(high: int, id: String) -> int: return maxi(high, Rules.tier(id)), 0)}
 
 
 ## Uhrien aseet, jotka saa bossin kuollessa.
@@ -1531,7 +1568,7 @@ static func memory_of(grave: Dictionary) -> Dictionary:
 ## Siirtää hahmon hautausmaalle ja poistaa seikkailun tallennuksen.
 static func bury(killer: String, tally: Dictionary, cause := "", retired := false, slayer: Dictionary = {}) -> void:
 	if not slayer.is_empty():
-		remember_rival(slayer)
+		remember_rival(load("res://scripts/foes.gd").as_real(slayer))   # foes.gd lataa tämän tiedoston
 	_add_tally(tally)
 	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp(), "farm": state.get("farm", []), "helped": int(state.get("deeds", {}).get("helped", 0))}
 	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:

@@ -48,7 +48,7 @@
     "machete": { "name": "Machete", "price": 80, "class": "melee", "tags": ["melee", "machete"], "double_hit": -7, "damage": [35, 45], "crit_chance": 0.10 },
     "slug": { "name": "Täyteisluoti", "class": "ammo", "tags": ["shotgun"], "damage": [60, 80], "headshot_multiplier": 3, "crit_chance": 0.05, "optimal_range": 8, "penalty_per_tile": -1 },
     "smoke": { "name": "Savupommi", "class": "throw", "tags": ["smoke"], "throw_range": 5, "blast_diameter": 5, "turns": 2 },
-    "fire": { "name": "Polttopullo", "class": "throw", "tags": ["fire"], "throw_range": 5, "blast_diameter": 3, "damage": [15, 25], "turns": 2, "material_multiplier": 2 },
+    "fire": { "name": "Polttopullo", "class": "throw", "tags": ["fire"], "throw_range": 5, "blast_diameter": 3, "damage": [15, 25], "turns": 2, "material_multiplier": 1 },
     "nail": { "name": "Naulapommi", "class": "throw", "tags": ["nail"], "throw_range": 5, "blast_diameter": 5, "damage": [50, 80], "fuse_turns": [1, 4], "behind_cover_multiplier": 0.5, "material_multiplier": 1 },
     "trap": { "name": "Ansalanka", "class": "throw", "tags": ["trap"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "behind_cover_multiplier": 0.5, "material_multiplier": 10 },
     "hands": { "name": "Kädet ylös!", "class": "tool", "tags": ["hands"] },
@@ -197,7 +197,7 @@
   "daily": { "perks": 14, "tier": 1, "skulls": 3 },
   "last_shot": { "seconds": 1.8, "speed": 0.25 },
   "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01], "early_guns": [0.2, 0.05, 0] }, "message_distance": 36, "burn_fuse": 2 },
-  "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "max": 40 },
+  "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "plank": 0.4, "plank_turns": 4, "max": 40, "wet_turns": 10, "wet_out": 0.25 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
     "by_hp": [[25, -5], [45, -2], [70, 2], [100, 5], [125, 7]], "above": 10, "noise": 3, "kick_push": 2, "max_knives": 3,
@@ -237,7 +237,7 @@
   "weather": {
     "chance": 0.3,
     "storm": { "name": "Hiekkamyrsky", "text": "näkyvyys 6 ruutua, laukaus kuuluu 7 ruutua", "sight": 6, "gunshot": 7 },
-    "rain": { "name": "Sade", "text": "tuli sammuu heti, sinut huomataan vasta 9 ruudun päästä", "notice": 9, "wet": true }
+    "rain": { "name": "Sade", "text": "tuli sammuu vähitellen, sinut huomataan vasta 9 ruudun päästä", "notice": 9, "wet": true }
   },
   "challenges": {
     "bombs": { "text": "Ei räjähteitä", "not": ["destroy"] },
