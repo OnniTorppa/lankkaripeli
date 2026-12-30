@@ -1640,7 +1640,7 @@ Käyttäjän päätös 30.12.2026 videon perusteella (mallikuvat/talopalo.mp4): 
 - **Vaurio rakenteille puoleen** (oletus): 30-50 -> 15-25 kierroksessa (`material_multiplier` 2 -> 1). Vaurio hahmoille ennallaan 15-25.
 - **Lautalattia syttyy** (oletukset): myös pohjakerroksen lattia (`Ground.Kind.PLANK`) syttyy 40 %:n todennäköisyydellä, palaa 4 kierrosta ja levittää tulta viereisiin. Sen jälkeen se on hiiltynyt eikä syty uudestaan. Lattia ei häviä, joten siinä voi kävellä. Yläkerran lattiat palavat ja sortuvat kuten nyt.
 - **Sade** (luvut oletuksia): tuli ei enää sammu heti. Palo etenee 8 kierrosta normaalisti (versiossa 42 toteutettu 10 kierrosta, mitattu tuho keskimäärin 23 %). Sitten se ei enää leviä, ja jokainen palava ruutu sammuu 25 %:n todennäköisyydellä kierroksessa. Sään teksti "tuli sammuu heti" muuttuu, esim. "tuli sammuu vähitellen".
-- Paljas maa palaa 2 kierrosta kuten nyt, myös sateessa. Oletus: ruutitynnyrin räjähdys sytyttää tulia (kohta 134) nyt myös sateessa, ja ne sammuvat saman säännön mukaan.
+- (Kohta 143 korvaa: maa 3 kierrosta, katto suojaa sateelta.) Paljas maa palaa 2 kierrosta kuten nyt, myös sateessa. Oletus: ruutitynnyrin räjähdys sytyttää tulia (kohta 134) nyt myös sateessa, ja ne sammuvat saman säännön mukaan.
 
 Laskettu version 40 kopiolla samoissa taloissa kuin videossa:
 
@@ -1652,6 +1652,43 @@ Laskettu version 40 kopiolla samoissa taloissa kuin videossa:
 - Sateessa 10 paloa kahdessa talossa: tuhoa 9-28 %, keskimäärin 18 %, sammui kierroksilla 15-18.
 - Pullo tekee seinään aukon hitaammin, mutta kuivalla säällä pitkä palo vie lopulta lähes koko talon, koska lattiat levittävät tulta.
 - Lattioiden takia raja 40 palavaa ruutua tulee usein täyteen. Tarkistettava, ettei vuoron vaihto hidastu (testaaja mittasi 40 ruudulla 0,5-2 s).
+
+### 143. Tuli hyppää maata pitkin, ja katto suojaa sitä sateelta
+Käyttäjän päätös 30.12.2026. Täydentää kohtia 133 ja 142.
+
+- **Tyhjä maa palaa 3 kierrosta** (ennen 2).
+- **Maahan leviäminen:** palava esine tai lautalattia voi sytyttää viereisen tyhjän maaruudun. Oletus: 25 %:n todennäköisyys kierroksessa, enintään yksi ruutu palavaa ruutua kohti.
+- Tuli pääsee maata pitkin vain yhden ruudun päähän palavasta materiaalista: palava maa ei sytytä uutta maata. Se voi sytyttää viereisen palavan esineen tavallisilla todennäköisyyksillä (40 / 80 %). Tuli voi siis ylittää yhden ruudun raon, ja tiiviisti rakennetut paikat voivat palaa kokonaan.
+- Oletus: sama maaruutu syttyy leviämällä vain kerran taistelussa. Vesi, kallio ja junan ulkopuoli eivät pala.
+- **Palavien ruutujen raja 40 -> 120** (oletus): nykyinen raja tulee täyteen jo yhdestä talosta ja estäisi isot palot. Vuoron vaihto mitattava. Jos se kestää yli 1 s, rajaa lasketaan tai laskentaa kevennetään.
+- **Katto suojaa tulta sateelta:** ruutu, jonka yläpuolella on kattoa tai lattiaa, palaa ja levittää tulta sateessakin normaalisti. Sade sammuttaa vain taivasalla olevia ruutuja (10 kierroksen jälkeen 25 % kierroksessa, kuten versiossa 42). Kun katto palaa puhki, sade alkaa sammuttaa myös alla olevaa lattiaa.
+
+Kokeiltu version 42 kopiolla (saluuna, raja 120, maahan leviäminen 25 %):
+
+| Tuhoutunut talosta | Kierros 10 | 15 | 20 | 30 | 40 |
+|---|---|---|---|---|---|
+| Kuiva sää (2 paloa) | 7-10 % | 33 % | 48-54 % | 81-85 % | 95-98 % |
+| Sade, katto suojaa (3 paloa) | 7-10 % | 22-33 % | 36-47 % | 53-76 % | 63-89 % |
+
+- Sateessa palaa siis selvästi enemmän kuin kohdan 142 tavoite 20 %. Käyttäjä hyväksyi tämän 30.12.2026, joten 20 %:n tavoite ei ole enää voimassa.
+- Kerralla paloi enimmillään 56-82 ruutua. Aavekaupungin talot ovat niin kaukana toisistaan, ettei tuli hypännyt talosta toiseen. Lähekkäiset esineet syttyivät.
+
+### 144. Tekoäly varoo tulta ja pakenee aina poispäin vihollisistaan
+Käyttäjän päätös 30.12.2026. Koskee vihollisia, bosseja, tovereita ja sivullisia. Tarkat luvut ovat oletuksia.
+
+**Tuli**
+- Nyt tekoäly vain väistää palavia ruutuja eikä huomaa jäävänsä tulen saartamaksi.
+- Jokainen katsoo vuoronsa alussa, minne tuli voi seuraavaksi levitä: palavien ruutujen viereiset palavat esineet, lautalattiat ja tyhjä maa.
+- Jos nämä ruudut katkaisisivat hänen viimeisen reittinsä turvaan (vähintään 3 ruudun päähän tulesta), hän lähtee heti. Se menee ampumisen, suojan ja muiden tehtävien edelle.
+- Hän ei jää vuoronsa lopuksi ruutuun, joka voi syttyä seuraavaksi, jos muu ruutu on tarjolla. Palavasta talosta lähdetään ulos.
+- Jos hän on jo saarroksissa, hän juoksee tulen läpi lyhintä reittiä eikä jää palamaan. Yksi palava ruutu tekee 15-25 vauriota.
+- Tietämätön vihollinen siirtyy ensin turvaan ja alkaa sitten etsiä sytyttäjää. Hän ei saa tietää pelaajan paikkaa.
+
+**Pakeneminen**
+- Syy: tavallinen perääntyminen (kohta 122) vie jo poispäin, mutta valkoisen liinan pakenijat ja karkaavat bossit juoksevat lähimmälle kentän reunalle (`_nearest_edge`), vaikka se olisi pelaajan takana.
+- Uusi sääntö kaikille: reitti ei saa viedä lähemmäs ketään vastustajaa, jonka pakenija tietää, kuin missä hän nyt on. Reuna valitaan sen mukaan, ei lyhimmän matkan mukaan.
+- Jos sellaista reittiä ei ole, hän valitsee reitin, jolla etäisyys vastustajiin pysyy suurimpana. Jos sekin veisi vastustajan viereen, hän puolustautuu suojasta.
+- Tuli menee edelle: palavasta paikasta saa paeta myös vastustajaa kohti, jos muuta reittiä ei ole.
 
 ## Harkinnassa
 

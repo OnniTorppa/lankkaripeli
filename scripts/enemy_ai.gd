@@ -117,10 +117,13 @@ static func flee_path(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, s
 	var least := _flee_least(unit, eyes)
 	var goal := haven(grid, unit, eyes, danger, pull)
 	var rest: Dictionary = {} if goal == unit.cell else grid.routes_to(goal)
+	var near := _nearing(reach, unit.cell, eyes)
 	var best := unit.cell
 	var best_score := -INF
 	for c: Vector3i in reach["cost"]:
 		var far := gap(c, eyes)
+		if near.has(c) and near[c] <= 1.5:
+			continue   # reitti veisi vastustajan viereen
 		if c == unit.cell or danger.has(c) or (far < least and not is_away(grid, c, eyes)):
 			continue
 		if not rest.is_empty() and rest.get(c, INF) > rest.get(unit.cell, INF) - 1.0 and far >= float(Rules.section("ai")["flight"]["distance"]) and not is_away(grid, c, eyes):
@@ -129,20 +132,36 @@ static func flee_path(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, s
 		score += pull.call(c) if rest.is_empty() else -2.0 * minf(rest.get(c, 200.0), 200.0)
 		if is_away(grid, c, eyes):
 			score += 60.0
+		if near.has(c):
+			score -= 80.0
 		if score > best_score:
 			best = c
 			best_score = score
 	return Grid.path_to(reach, best)
 
 
+## Ruudut, joihin pääsee vain käymällä lähempänä jotakuta vastustajaa kuin nyt -> kuinka lähellä matkalla käydään (kohta 144).
+static func _nearing(reach: Dictionary, from: Vector3i, eyes: Array) -> Dictionary:
+	var now: Array = eyes.map(func(eye: Vector3i) -> float: return Combat.plan(from - eye).length() - 0.01)
+	var out := {}
+	var order: Array = reach["cost"].keys()
+	order.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return reach["cost"][a] < reach["cost"][b])
+	for c: Vector3i in order:
+		var before: float = out.get(reach["from"].get(c, from), INF)
+		if before < INF or range(eyes.size()).any(func(i: int) -> bool: return Combat.plan(c - eyes[i]).length() < now[i]):
+			out[c] = minf(before, gap(c, eyes))
+	return out
+
+
 ## Yhden toiminnon reitti kauempana olevaan suojaan, josta voi ampua jotakuta kohteista. Tyhjä = sellaista ei ole.
 static func flee_cover(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, targets: Array) -> Array[Vector3i]:
 	var reach := grid.flood(unit.cell, unit.move_range)
 	var least := gap(unit.cell, eyes) + float(Rules.section("ai")["flight"]["gain"])   # samaan suojaan ei jäädä
+	var near := _nearing(reach, unit.cell, eyes)
 	var best := unit.cell
 	var best_score := -INF
 	for c: Vector3i in reach["cost"]:
-		if danger.has(c) or gap(c, eyes) < least:
+		if danger.has(c) or near.has(c) or gap(c, eyes) < least:
 			continue
 		for target: Vector3i in targets:
 			var cover := Combat.cover_for(grid, c, target)

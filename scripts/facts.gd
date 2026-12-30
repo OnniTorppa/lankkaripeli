@@ -156,7 +156,9 @@ static func _bombs() -> Array:
 		Lang.f("TNT räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
 		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
 		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),
-		Lang.t("Tuli leviää hitaasti puuta, heinää, kangasta ja lautalattioita pitkin. Kivi ei pala, ja sade sammuttaa tulen vähitellen."),
+		Lang.t("Tuli leviää hitaasti puuta, heinää, kangasta ja lautalattioita pitkin. Se voi hypätä myös yhden maaruudun yli. Kivi ei pala."),
+		Lang.t("Sade sammuttaa tulen vähitellen, mutta ei katon alta."),
+		Lang.t("Viholliset ja toverit lähtevät palavasta paikasta ennen kuin jäävät loukkuun."),
 	]
 
 

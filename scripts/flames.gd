@@ -10,6 +10,7 @@ const GROUND_TONGUES := 7     # liekkiä paljaalla maalla
 const PROP_TONGUES := 9       # liekkiä palavassa esineessä
 const SPARKS := 4             # ruutua kohti
 const PUFFS := 3
+const MANY := 50              # isossa palossa jokainen ruutu piirretään kevyemmin
 const LIGHTS := 4             # näin monta valoa enintään, lähekkäiset ruudut jakavat valon
 const LIGHT_GAP := 3.5
 const GLOW := Color("ff9a4a")
@@ -163,15 +164,15 @@ func refresh(shown: Callable) -> void:
 	var cells: Array = _spots.keys().filter(shown)
 	var spots: Array[Vector3] = []
 	for c: Vector3i in cells:
-		spots.append_array(_spots[c])
+		spots.append_array(_spots[c] if cells.size() <= MANY else _spots[c].slice(0, 5))
 	_tongues.instance_count = spots.size()
 	for i in spots.size():
 		var seed_of := float(absi(hash(spots[i])) % 1000) / 1000.0
 		_tongues.set_instance_transform(i, Transform3D(Basis(Vector3.UP, seed_of * TAU).scaled(Vector3.ONE * (0.75 + seed_of * 0.75)), spots[i]))
 		_tongues.set_instance_custom_data(i, Color(seed_of, 0, 0))
 		_tongues.set_instance_color(i, Color.WHITE)
-	_scatter(_sparks, cells, SPARKS, 0.0, 1.9, 0.75, 0.35)
-	_scatter(_puffs, cells, PUFFS, 0.9, 2.4, 0.22, 0.5)
+	_scatter(_sparks, cells, SPARKS if cells.size() <= MANY else 2, 0.0, 1.9, 0.75, 0.35)
+	_scatter(_puffs, cells, PUFFS if cells.size() <= MANY else 1, 0.9, 2.4, 0.22, 0.5)
 	var middles: Array[Vector3] = []
 	for c: Vector3i in cells:
 		var at := Unit.cell_to_world(c) + Vector3(0, 0.9, 0)
