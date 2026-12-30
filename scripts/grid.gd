@@ -32,6 +32,11 @@ func changed() -> void:
 	_routes.clear()
 
 
+## Kulku muuttui, mutta näkyvyys ei.
+func forget_routes() -> void:
+	_routes.clear()
+
+
 ## Etäisyydet ruudusta c kaikkialle, muista hahmoista välittämättä. Pysyy muistissa.
 func routes_to(c: Vector3i) -> Dictionary:
 	if not _routes.has(c):

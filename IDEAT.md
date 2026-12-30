@@ -1632,6 +1632,7 @@ Käyttäjän päätös 30.12.2026. Korvaa säännön, jossa nemesis vaihtaa joka
 - Ladattu kuolema: vain yksi kopio kuten ennen, jotta aseita ei voi monistaa. Tason nousu koskee myös ladattua kuolemaa.
 - Tarkennus (vika 48): jos sama hahmo kuolee lataamisen jälkeen samalle tappajalle ja haudataan, tappaja saa kaikki hahmon mukana olleet aseet kuten ensimmäisestä taposta. Kopio korvautuu aidoilla aseilla, eikä pääase vaihdu.
 - Jo olemassa olevat nemesikset pitävät nykyisen aseensa pääaseena.
+- **Kopio saa jäädä** (käyttäjän päätös 30.12.2026): jos ladattu hahmo kuolee eri tappajalle ja haudataan, ensimmäiselle tappajalle jää kopio pääaseesta. Enintään yksi kopio tappajaa kohti. Tämä ei ole vika.
 
 ### 142. Tuli tuhoaa hitaammin, palaa lautalattioilla ja sammuu sateessa vähitellen
 Käyttäjän päätös 30.12.2026 videon perusteella (mallikuvat/talopalo.mp4): leviämisen tahti on hyvä, mutta tuli tuhoaa ympäristöä liian nopeasti. Sateessa palon pitää sammua nopeasti niin, että talosta palaa noin 20 %. Tulen pitää levitä myös puisia lattioita pitkin.
@@ -1689,6 +1690,42 @@ Käyttäjän päätös 30.12.2026. Koskee vihollisia, bosseja, tovereita ja sivu
 - Uusi sääntö kaikille: reitti ei saa viedä lähemmäs ketään vastustajaa, jonka pakenija tietää, kuin missä hän nyt on. Reuna valitaan sen mukaan, ei lyhimmän matkan mukaan.
 - Jos sellaista reittiä ei ole, hän valitsee reitin, jolla etäisyys vastustajiin pysyy suurimpana. Jos sekin veisi vastustajan viereen, hän puolustautuu suojasta.
 - Tuli menee edelle: palavasta paikasta saa paeta myös vastustajaa kohti, jos muuta reittiä ei ole.
+
+### 145. Hahmo syttyy palamaan
+Käyttäjän päätös 30.12.2026. Koskee pelaajaa, vihollisia, bosseja, tovereita ja sivullisia.
+
+- **Syttyminen on satunnaista, ja hahmo on tulelle leviämiskohde kuten tyhjä maa** (käyttäjän tarkennus 30.12.2026): 25 %, sama luku kuin `burning.ground`. Palavan talon läpi voi siis juosta, mutta siinä voi syttyä.
+  - Liike palavien ruutujen läpi tai vierestä: yksi 25 %:n heitto koko liikettä kohti (oletus), ei jokaisesta ruudusta. Tulen läpi kulkeminen tekee lisäksi 15-25 kuten nyt.
+  - Kierroksen loppu palavan ruudun vieressä (4 sivua, ylä- ja alapuoli): yksi 25 %:n heitto, vaikka palavia naapureita olisi monta (oletus).
+  - Varma syttyminen (oletus): polttopullo osuu suoraan, tai hahmo on palavassa ruudussa kierroksen lopussa.
+  - Vedessä ja sateessa taivasalla ei syty.
+- **Poistuttuaan tulesta hän palaa vielä 2 kierrosta: 10-15 vauriota kummankin kierroksen lopussa.** Oletus: niin kauan kuin hän seisoo tulessa, hän saa vain tulen oman vaurion (15-25), eivät molempia.
+- Uusi osuma tulesta aloittaa 2 kierrosta alusta. Vauriot eivät kasaannu.
+- **Sammuttaminen:** kieriminen maassa, 1 toiminto. Vesi sammuttaa heti, samoin sade taivasalla. Tulessa seisova ei voi sammuttaa itseään (oletus).
+- **Palava hahmo voi sytyttää ympäristönsä:** kierroksen lopussa jokainen ympäröivä ruutu (8 kpl, sama kerros) syttyy 10 %:n todennäköisyydellä. Mikä tahansa ruutu kelpaa, myös tyhjä maa, joka palaa 3 kierrosta. Oletus: 10 % heitetään jokaiselle ruudulle erikseen. Vesi, kallio, tyhjä ilma ja sateen kastelema ruutu eivät syty. 120 ruudun raja pätee.
+- Luvut: yksi juoksu tulen läpi tekee 20 HP, ja syttyessä 25 HP lisää, jos ei sammuta: keskimäärin 26 HP. Kahdella liikkeellä syttyy 44 %. Vähintään yksi ruutu syttyy kahden kierroksen aikana noin 81 %:n todennäköisyydellä.
+- Vauriosta saa kunnian tulen sytyttäjä. Palovaurio ei tee kriittistä osumaa eikä tavallista vammaa (oletus). Palovamma: kohta 147.
+- Tekoäly (oletus): menee ensin pois tulesta ja sammuttaa sitten itsensä, jos palo voisi tappaa hänet tai HP on alle puolet. Ei jää palavana toverin viereen, jos muu ruutu on tarjolla.
+- Näkyvyys: liekit hahmon päällä ja "Sammuta"-nappi vain palaessa. Opas ja englanti mukaan.
+
+### 146. Side pikapalkkiin
+Käyttäjän päätös 30.12.2026. Korvaa nykyisen Side-napin ja "Kenet hoidat?" -valikon.
+
+- Side on pikapalkissa oma paikkansa kuten aseet ja heitettävät: kuva ja jäljellä oleva määrä. Näppäin on yhä 6.
+- Valinta ei vielä käytä sidettä. Kun side on valittuna, pelaaja klikkaa itseään tai toveria, ja vasta se hoitaa.
+- Kantama on sama kuin lyömäaseilla, eli viereinen ruutu.
+- Hoidettavat hahmot korostetaan, ja hiiren kohdalla näkyy, paljonko side parantaa. Terveen klikkaaminen ei tee mitään eikä kuluta sidettä.
+- Hinta 1 toiminto ja 35 HP kuten nyt. Esc peruu valinnan.
+
+### 147. Palovamma
+Käyttäjän päätös 30.12.2026.
+
+- **Hahmo saa palovamman, kun hän on palanut 2 täyttä kierrosta putkeen** eli ottanut palovauriota kahden peräkkäisen kierroksen lopussa. Varma, ei arvontaa. Tulessa seisominen ja palaminen tulen jälkeen lasketaan samaan putkeen.
+- Sammuttaminen ennen toisen kierroksen loppua estää vamman ja aloittaa laskun alusta.
+- **Vaikutus (käyttäjän päätös 30.12.2026): -15 max HP ja 15 % enemmän vauriota kaikesta** (luodit, lyömäaseet, räjähdykset, tuli, putoaminen). Lasketaan lopullisesta vauriosta ja pyöristetään lähimpään (oletus). Vertailu: 100 HP:n hahmo kestää saman kuin terve 74 HP:n hahmo, Vatsavammalla 70 HP.
+- Enintään 1. Ei tule luodeista, joten se ei ole mukana tavallisessa vamma-arvonnassa eikä yhden pääkallon vihollisten valmiissa vammoissa.
+- Koskee kaikkia hahmoja (oletus). Paranee lääkärillä ja leikkaussarjalla kuten muut vammat.
+- Muistikirja, opas ja englanti ("Burn injury") mukaan.
 
 ## Harkinnassa
 
@@ -1755,6 +1792,7 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
+- **Junan lattia palaa kuten lautalattia:** käyttäjä hylkäsi 30.12.2026. Koko juna syttyisi, ja tehtävästä tulisi joko mahdoton tai liian helppo. Junan lattia pysyy palamattomana kuten nyt (palaa enintään 3 kierrosta kuten tyhjä maa). Kokeessa palava lattia levitti tulen 4 palossa 4:stä vaunusta toiseen.
 - **Auto loot -perkki** (kohta 138): käyttäjä perui 30.12.2026, koska peli kerää saaliin jo itsestään, kun kaikki viholliset ovat poissa.
 - **Aseen nosto tasolle II vasta 4 pääkallon voitosta** (kohta 137): käyttäjä piti noston vapaana 30.12.2026.
 - **Aarretehtävän rahapalkkio 0,8x -> 1,3x** (kohta 132): käyttäjä hyväksyi ja perui sen heti 29.12.2026.

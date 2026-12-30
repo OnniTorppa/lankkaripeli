@@ -7801,6 +7801,57 @@ func _test_fire_sense(b: Node, at: Vector3i) -> void:
 		tried += 1
 		_check(not path.is_empty() and path.all(func(c: Vector3i) -> bool: return Combat.plan(c - b.player.cell).length() >= now - 0.02), "karkaa poispäin pelaajasta: %s -> %s, pelaaja %s" % [spot, path[-1] if not path.is_empty() else spot, b.player.cell])
 	_check(tried >= 2, "pakoreittejä kokeiltu %d" % tried)
+	# Puhdas reitti löytyy aina, kun sellainen on, vaikka halvin reitti kävisi lähempänä jotakuta (vika 50)
+	var pal: Unit = b.enemies.filter(func(e: Unit) -> bool: return e != foe)[0]
+	pal.side = 0
+	b.friends.append(pal)
+	var spots: Array = b.grid.flood(b.player.cell, 30.0, true)["cost"].keys().filter(func(c: Vector3i) -> bool: return c.z == 0 and b.grid.is_free(c) and not on_edge.call(c))
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 50
+	var clear := 0
+	var bad_way: Array = []
+	for i in 1500:
+		_place(b, foe, spots[dice.randi_range(0, spots.size() - 1)])
+		var eyes: Array = [spots[dice.randi_range(0, spots.size() - 1)], spots[dice.randi_range(0, spots.size() - 1)]]
+		if eyes.any(func(e: Vector3i) -> bool: return Combat.distance(e, foe.cell) < 3 or Combat.distance(e, foe.cell) > 12):
+			continue
+		var closer: Dictionary = EnemyAI.nearer(b.grid.flood(foe.cell, INF)["cost"].keys(), foe.cell, eyes)
+		b.grid.hot = closer
+		var free: Dictionary = b.grid.flood(foe.cell, INF)["cost"]
+		b.grid.hot = {}
+		if clear >= 15:
+			break
+		if not free.keys().any(on_edge):
+			continue
+		clear += 1
+		foe.known = {b.player: {"cell": eyes[0], "news": 1}, pal: {"cell": eyes[1], "news": 1}}
+		var path: Array = b._escape(foe, on_edge)
+		var walk: Array = EnemyAI.flee_path(b.grid, foe, eyes, {}, 2, func(_c: Vector3i) -> float: return 0.0)
+		if path.is_empty() or path.any(func(c: Vector3i) -> bool: return closer.has(c)):
+			bad_way.append(["pako", foe.cell, eyes, path])
+		if not walk.is_empty() and free.get(walk[-1], INF) <= foe.move_range * 2 and walk.any(func(c: Vector3i) -> bool: return closer.has(c)):
+			bad_way.append(["perääntyminen", foe.cell, eyes, walk])
+	_check(clear >= 15 and bad_way.is_empty(), "puhdas pakoreitti löytyy, kun sellainen on: %d tapausta, virheet %s" % [clear, bad_way.slice(0, 2)])
+	b.friends.erase(pal)
+	pal.side = 1
+	# Palava maa polttaa mutta ei kerro, missä sytyttäjä on
+	foe.max_hp = 1000
+	foe.hp = 1000
+	foe.alert = false
+	foe.informed = false
+	foe.known = {}
+	_place(b, foe, at + Vector3i(4, 2, 0))
+	_place(b, b.player, at + Vector3i(4, 12, 0))
+	await b._burn([foe.cell], b.player, true)
+	_check(foe.hp < 1000 and foe.alert and foe.known.get(b.player, {"cell": b.player.cell})["cell"] == foe.cell, "tulesta saatu vaurio ei paljasta pelaajan paikkaa")
+	foe.hp = 1000
+	# Tulen väistäminen ei hukkaa muistissa olevia näkyvyyksiä
+	b._kindle(at, b.player, 3, false)
+	Combat.can_see(b.grid, foe.cell, b.player.cell)
+	b._mind_fire(foe)
+	b._mind_fire(null)
+	_check(not b.grid.sight.is_empty() and b.grid.hot.is_empty(), "näkyvyydet pysyvät muistissa palon aikana")
+	b._put_out(out)
 	# Iso palo ja koko vihollisvuoron päätökset
 	_place(b, b.player, at + Vector3i(4, 9, 0))
 	for i in 97:

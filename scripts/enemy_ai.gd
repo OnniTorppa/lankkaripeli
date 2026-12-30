@@ -113,11 +113,12 @@ static func haven(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, pull:
 ## Reitti pois annetuilla toiminnoilla. Joka vuorolla pitää päästä selvästi kauemmas, joten suojaan ei jäädä. Tyhjä = reittiä ei ole.
 ## pull = ruudun lisäpisteet: vihollinen hakeutuu omiensa luo, toveri pelaajan taakse.
 static func flee_path(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, steps: int, pull: Callable) -> Array[Vector3i]:
-	var reach := grid.flood(unit.cell, unit.move_range * steps)
+	var ways := _roundabout(grid, unit, eyes, unit.move_range * steps)
+	var reach: Dictionary = ways["reach"]
 	var least := _flee_least(unit, eyes)
 	var goal := haven(grid, unit, eyes, danger, pull)
 	var rest: Dictionary = {} if goal == unit.cell else grid.routes_to(goal)
-	var near := _nearing(reach, unit.cell, eyes)
+	var near: Dictionary = ways["near"]
 	var best := unit.cell
 	var best_score := -INF
 	for c: Vector3i in reach["cost"]:
@@ -137,7 +138,37 @@ static func flee_path(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, s
 		if score > best_score:
 			best = c
 			best_score = score
-	return Grid.path_to(reach, best)
+	return _way(ways, best)
+
+
+## Ruudut, jotka ovat lähempänä jotakuta vastustajaa kuin lähtöruutu.
+static func nearer(cells: Array, from: Vector3i, eyes: Array) -> Dictionary:
+	var now: Array = eyes.map(func(eye: Vector3i) -> float: return Combat.plan(from - eye).length() - 0.01)
+	var out := {}
+	for c: Vector3i in cells:
+		if range(eyes.size()).any(func(i: int) -> bool: return Combat.plan(c - eyes[i]).length() < now[i]):
+			out[c] = true
+	return out
+
+
+## Reitit, joilla ei käydä lähempänä ketään, jos niin pääsee; muihin ruutuihin halvin reitti. Palauttaa {reach, near}.
+static func _roundabout(grid: Grid, unit: Unit, eyes: Array, budget: float) -> Dictionary:
+	var reach := grid.flood(unit.cell, budget)
+	var near := _nearing(reach, unit.cell, eyes)
+	if near.is_empty():
+		return {"reach": reach, "near": near}
+	var before := grid.hot
+	grid.hot = before.merged(nearer(reach["cost"].keys(), unit.cell, eyes))
+	var clean := grid.flood(unit.cell, budget)
+	grid.hot = before
+	for c: Vector3i in clean["cost"]:
+		near.erase(c)
+	return {"reach": reach, "near": near, "clean": clean}
+
+
+## Reitti ruutuun: kiertotie, jos se ei vie lähemmäs ketään.
+static func _way(ways: Dictionary, c: Vector3i) -> Array[Vector3i]:
+	return Grid.path_to(ways["clean"] if ways.has("clean") and ways["clean"]["cost"].has(c) else ways["reach"], c)
 
 
 ## Ruudut, joihin pääsee vain käymällä lähempänä jotakuta vastustajaa kuin nyt -> kuinka lähellä matkalla käydään (kohta 144).
@@ -155,9 +186,10 @@ static func _nearing(reach: Dictionary, from: Vector3i, eyes: Array) -> Dictiona
 
 ## Yhden toiminnon reitti kauempana olevaan suojaan, josta voi ampua jotakuta kohteista. Tyhjä = sellaista ei ole.
 static func flee_cover(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, targets: Array) -> Array[Vector3i]:
-	var reach := grid.flood(unit.cell, unit.move_range)
+	var ways := _roundabout(grid, unit, eyes, unit.move_range)
+	var reach: Dictionary = ways["reach"]
 	var least := gap(unit.cell, eyes) + float(Rules.section("ai")["flight"]["gain"])   # samaan suojaan ei jäädä
-	var near := _nearing(reach, unit.cell, eyes)
+	var near: Dictionary = ways["near"]
 	var best := unit.cell
 	var best_score := -INF
 	for c: Vector3i in reach["cost"]:
@@ -170,7 +202,7 @@ static func flee_cover(grid: Grid, unit: Unit, eyes: Array, danger: Dictionary, 
 			if shot > 0.0 and score > best_score:
 				best = c
 				best_score = score
-	return Grid.path_to(reach, best)
+	return _way(ways, best)
 
 
 ## Kuinka hyvä laukaus ruudusta c on, 0..1. Nolla = ei kannata ampua.

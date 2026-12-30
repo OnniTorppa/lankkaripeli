@@ -111,6 +111,7 @@ var tnt_list: Array[Dictionary] = []  # {cell, turns, node, owner, kind, wire}
 var fires: Dictionary = {}            # palava ruutu -> {turns, owner, fresh, plank, age}. Esine palaa, kunnes se hajoaa, paljas maa vuorojen ajan
 var _planks: Dictionary = {}   # Vector2i, lautalattiat jotka voivat vielä syttyä
 var _scorched: Dictionary = {} # Vector2i, kerran palaneet maaruudut: tuli ei hyppää niihin uudestaan
+var _smoulder := false   # vaurio tulee jo palavasta tulesta: se ei kerro, missä sytyttäjä on
 var _fire_near: Dictionary = {} # ks. _fire_map, tyhjä = laskettava uudestaan
 var smokes: Array[Dictionary] = []    # {cells, turns, node}
 var loot: Dictionary = {}             # poimittu saalis: {"iron": 2, "guns": [..]}
@@ -4820,7 +4821,7 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	_debris.burst(blood, Voxels.PERSON_SIZE, unit.position + Vector3(0, 0.7, 0), 2.5)
 	if unit.hp > 0:
 		if unit.side == 1:
-			var hitter: Unit = _attacker if _attacker != null and is_instance_valid(_attacker) and _attacker.side == 0 else null
+			var hitter: Unit = _attacker if _attacker != null and is_instance_valid(_attacker) and _attacker.side == 0 and not _smoulder else null
 			if not unit.alert:
 				# Ilman ampujaa (putoaminen, tuli) hän alkaa etsiä omalta paikaltaan.
 				_news += 1
@@ -5257,7 +5258,9 @@ func _burn(cells: Array, owner: Unit, slow := false) -> void:
 	for c: Vector3i in cells:
 		_blame(owner, "fire")
 		if grid.units.has(c):
+			_smoulder = slow
 			_hurt(grid.units[c], Combat.roll(rng, data["damage"]))
+			_smoulder = false
 		for prop: Prop in _fuel(c):
 			prop.scorch()
 			_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), c, 2.0, true)
@@ -5403,10 +5406,11 @@ func _see_fire() -> void:
 ## Tekoälyhahmo ei kävele tuleen. Palavassa ruudussa seisova saa kulkea sen läpi pois. null = pelaajan vuoro, ei rajoituksia.
 func _mind_fire(unit: Unit) -> void:
 	var shy := unit != null and not fires.is_empty() and not fires.has(unit.cell)
-	if not shy and grid.hot.is_empty():
+	var next: Dictionary = fires if shy else {}
+	if grid.hot.size() == next.size() and grid.hot.has_all(next.keys()):
 		return
-	grid.hot = fires.duplicate() if shy else {}
-	grid.changed()
+	grid.hot = next.duplicate()
+	grid.forget_routes()   # näkyvyyteen tuli ei vaikuta
 
 
 ## "front": ruudut, joihin tuli voi seuraavaksi levitä. "zone": ruudut alle turvavälin päässä tulesta. Lasketaan, kun palo muuttuu.
@@ -5458,16 +5462,27 @@ func _fire_exit(unit: Unit, budget: float, step_off := false) -> Array[Vector3i]
 	var front: Dictionary = _fire_map()["front"]
 	var before := grid.hot
 	grid.hot = fires.merged(front)
-	var trap: Dictionary = grid.flood(unit.cell, INF, true)["cost"]
-	var calm := _safe_from_fire(trap) != NO_CELL
+	var trap: Dictionary = {}
+	var calm := false
+	var steps: Array = [float(Rules.section("burning")["care"]) * 1.5, INF]   # yleensä turva löytyy läheltä, eikä koko kenttää tarvitse käydä läpi
+	for wide: float in steps:
+		trap = grid.flood(unit.cell, wide, true)["cost"]
+		calm = _safe_from_fire(trap) != NO_CELL
+		if calm:
+			break
 	var bad := grid.hot
 	var path := none
 	if not calm:
 		for hot: Dictionary in [fires.duplicate(), {}]:
 			grid.hot = hot
-			var goal := _safe_from_fire(grid.flood(unit.cell, INF, true)["cost"], trap)
+			var goal := NO_CELL
+			for wide: float in steps:
+				var cost: Dictionary = grid.flood(unit.cell, wide, true)["cost"]
+				goal = _safe_from_fire(cost, trap)
+				if goal != NO_CELL and (wide == INF or (goal.z == 0 and not _roofed(goal))):
+					path = _leg_towards(unit, goal, budget, bad)
+					break
 			if goal != NO_CELL:
-				path = _leg_towards(unit, goal, budget, bad)
 				break
 	elif step_off and bad.has(unit.cell):
 		grid.hot = fires.duplicate()
@@ -5497,11 +5512,12 @@ func _leg_towards(unit: Unit, goal: Vector3i, budget: float, bad: Dictionary) ->
 
 ## Lähtee palavasta paikasta ennen kuin jää loukkuun. Palauttaa true, jos vuoro kului siihen.
 func _leave_fire(unit: Unit) -> bool:
-	if _fire_exit(unit, unit.move_range * unit.actions).is_empty():
+	var path := _fire_exit(unit, unit.move_range * unit.actions)
+	if path.is_empty():
 		return false
 	if unit.prone and not _under_rock(unit):
 		_stand_up(unit)
-	var path := _fire_exit(unit, unit.move_range * unit.actions)
+		path = _fire_exit(unit, unit.move_range * unit.actions)
 	if path.is_empty():
 		return false
 	_say(unit, Lang.t("pakenee tulta"), Lang.t("Tuli!"), Color("ff9a4a"))
@@ -5541,7 +5557,7 @@ func _escape(unit: Unit, out: Callable) -> Array[Vector3i]:
 	var near := EnemyAI._nearing(reach, unit.cell, eyes)
 	var before := grid.hot
 	if not eyes.is_empty():
-		grid.hot = before.merged(near)
+		grid.hot = before.merged(EnemyAI.nearer(reach["cost"].keys(), unit.cell, eyes))
 		var clear := grid.flood(unit.cell, INF)
 		grid.hot = before
 		var free := _best_exit(unit, clear, out, {})
