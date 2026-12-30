@@ -53,6 +53,7 @@
     "trap": { "name": "Ansalanka", "class": "throw", "tags": ["trap"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "behind_cover_multiplier": 0.5, "material_multiplier": 10 },
     "hands": { "name": "Kädet ylös!", "class": "tool", "tags": ["hands"] },
     "duel": { "name": "Kaksintaistelu", "class": "tool", "tags": ["duel"], "actions": 0 },
+    "bandage": { "name": "Side", "class": "tool", "tags": ["bandage"] },
     "hook": { "name": "Heittokoukku", "class": "tool", "tags": ["hook"], "throw_range": 3 },
     "herd": { "name": "Karjalauma" },
     "cart": { "name": "Kaivosvaunu" },
@@ -197,7 +198,7 @@
   "daily": { "perks": 14, "tier": 1, "skulls": 3 },
   "last_shot": { "seconds": 1.8, "speed": 0.25 },
   "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01], "early_guns": [0.2, 0.05, 0] }, "message_distance": 36, "burn_fuse": 2 },
-  "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "plank": 0.4, "plank_turns": 4, "ground": 0.25, "max": 120, "safe": 3, "open": 150, "care": 8, "wet_turns": 10, "wet_out": 0.25 },
+  "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "plank": 0.4, "plank_turns": 4, "ground": 0.25, "max": 120, "safe": 3, "open": 150, "care": 8, "wet_turns": 10, "wet_out": 0.25, "person_turns": 2, "person_damage": [10, 15], "person_spread": 0.1, "person_fuel": 3, "scar_rounds": 2 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
     "by_hp": [[25, -5], [45, -2], [70, 2], [100, 5], [125, 7]], "above": 10, "noise": 3, "kick_push": 2, "max_knives": 3,
@@ -402,7 +403,8 @@
     "keuhko": { "name": "Keuhkovamma", "place": "torso", "max": 1, "effects": { "winded": -2 }, "text": "-2 osumiin, jos olet liikkunut samalla vuorolla" },
     "aivo": { "name": "Aivotärähdys", "place": "head", "max": 1, "effects": { "daze": 1 }, "text": "taistelun ensimmäisellä vuorolla vain 1 toiminto" },
     "korva": { "name": "Korvavamma", "place": "head", "max": 2, "effects": { "deaf": 1 }, "text": "kuuloetäisyys puolittuu", "text_two": "ei kuule mitään" },
-    "leuka": { "name": "Leukavamma", "place": "head", "max": 1, "only": "player", "effects": { "dearer": 0.1 }, "text": "kaupungin hinnat +10 %" }
+    "leuka": { "name": "Leukavamma", "place": "head", "max": 1, "only": "player", "effects": { "dearer": 0.1 }, "text": "kaupungin hinnat +10 %" },
+    "palo": { "name": "Palovamma", "place": "torso", "max": 1, "only": "fire", "effects": { "max_hp": -15, "frail": 0.15 }, "text": "-15 max HP, 15 % enemmän vauriota kaikesta" }
   },
   "materials": {
     "lankku": 100,

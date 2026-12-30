@@ -15,7 +15,7 @@ signal command(id: String)
 const HELP: Array = [
 	[["Taistelu", [["Vasen hiiri", "liiku tai ammu"], ["Oikea hiiri", "vihollisen tiedot tai peru"], ["1 ja 2", "yhden käden aseet"], ["3", "kahden käden ase"],
 		["4", "lähitaistelu, uudelleen: seuraava puukko"], ["5", "TNT ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
-		["6", "side"], ["7", "leikkaussarja"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
+		["6", "side"], ["7", "leikkaussarja"], ["B", "sammuta itsesi, kun palat"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
 	[["Perkit", [["O", "Overwatch"], ["V", "Hiipiminen päälle tai pois"], ["X", "Maihinmeno"], ["P", "Parry päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"]]],
 		["Peli", [["F1", "tämä ohje"], ["Tab", "muistikirja", true], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
@@ -91,7 +91,7 @@ func _ready() -> void:
 	bar.custom_minimum_size.x = 1120
 	bar.add_theme_constant_override("h_separation", 24)
 	bar.alignment = FlowContainer.ALIGNMENT_END
-	for id: String in ["act", "horse", "drag", "heal", "kit", "sneak", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
+	for id: String in ["act", "horse", "drag", "douse", "kit", "sneak", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
 		var button := Button.new()
 		button.pressed.connect(func() -> void: command.emit(id))
 		Style.free_style(button)
@@ -400,7 +400,7 @@ class WeaponSlot extends Button:
 		var view := SubViewport.new()
 		view.size = Vector2i(_picture.size) * 4
 		add_child(view)
-		Pictures.fill(view, voxels, Pictures.SIDE)
+		Pictures.fill(view, voxels, Pictures.CORNER if id == "bandage" else Pictures.SIDE)
 		_picture.texture = view.get_texture()
 
 	func show_state(ammo: Array, enabled: bool, selected: bool) -> void:
@@ -431,6 +431,7 @@ class WeaponSlot extends Button:
 		match Rules.base(id):
 			"shotgun", "sawnoff": return [Vector2(8, 14), Color("b83a2a"), Color("d9a83c"), -4.0]
 			"trap": return [Vector2(6, 14), Color("8a5c34"), Color("efe6cf"), 3.0]
+			"bandage": return [Vector2(8, 13), Color("efe6cf"), Color("c0392b"), 4.0]
 			"tnt": return [Vector2(6, 14), Color("b8321f"), Color("efe6cf"), 3.0]
 			"pistol": return [Vector2(4, 11), Color("d9a83c"), Color("a5683c"), 4.0]
 			"rifle": return [Vector2(5, 17), Color("d9a83c"), Color("a5683c"), 6.0]

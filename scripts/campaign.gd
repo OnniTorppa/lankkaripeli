@@ -1035,7 +1035,7 @@ static func leaving_counts() -> bool:
 static func abandon() -> void:
 	var all := Rules.section("injuries")
 	var hurt: Array = state["injuries"].duplicate()
-	var options := all.keys().filter(func(id: String) -> bool: return hurt.count(id) < int(all[id]["max"]))
+	var options := all.keys().filter(func(id: String) -> bool: return all[id].get("only", "") != "fire" and hurt.count(id) < int(all[id]["max"]))
 	var words := "Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, "
 	var name := ""
 	if not options.is_empty():

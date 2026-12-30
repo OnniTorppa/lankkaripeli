@@ -115,6 +115,9 @@ var quick: Dictionary = {}     # ilmaiset lataukset aseittain
 var slowed := 0                # koukkuterä: vuoroja, joina liike on 1 pienempi
 var bleed := 0                 # verenvuotovuoroja jäljellä
 var wound := 0                 # avohaavan vuotovuoroja jäljellä
+var burning := 0               # kierroksia, jotka hahmo vielä palaa tulesta poistuttuaan (kohta 145)
+var lit_by: Node3D             # kuka sytytti
+var scorched := 0              # peräkkäisiä kierroksen loppuja, joina tuli on polttanut (kohta 147)
 var dazed := false             # aivotärähdys: seuraavalla vuorolla vain 1 toiminto
 var poison := 0                # myrkytysvuoroja jäljellä
 var retreat_at := float(Rules.section("ai")["retreat_below_hp"])

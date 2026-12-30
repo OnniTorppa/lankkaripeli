@@ -156,6 +156,9 @@ static func _bombs() -> Array:
 		Lang.f("TNT räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
 		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
 		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),
+		Lang.f("Polttopullon osuma tai tuleen jääminen sytyttää hahmon. Tulen läpi tai vierestä kulkeva syttyy %d %%:n todennäköisyydellä.", [_percent(Rules.section("burning")["ground"])]),
+		Lang.f("Palava hahmo palaa vielä %d kierrosta tulesta poistuttuaan, %d-%d vauriota kierroksessa, ja voi sytyttää ympäristönsä. Kaksi kierrosta putkeen jättää palovamman.", [int(Rules.section("burning")["person_turns"]), int(Rules.section("burning")["person_damage"][0]), int(Rules.section("burning")["person_damage"][1])]),
+		Lang.t("Sammuta itsesi kierimällä maassa [B], 1 toiminto. Tulessa seisten se ei onnistu. Vesi ja sade sammuttavat heti."),
 		Lang.t("Tuli leviää hitaasti puuta, heinää, kangasta ja lautalattioita pitkin. Se voi hypätä myös yhden maaruudun yli. Kivi ei pala."),
 		Lang.t("Sade sammuttaa tulen vähitellen, mutta ei katon alta."),
 		Lang.t("Viholliset ja toverit lähtevät palavasta paikasta ennen kuin jäävät loukkuun."),
@@ -213,7 +216,7 @@ static func _foes() -> Array:
 static func _health() -> Array:
 	var injury := Rules.section("injury")
 	var out := [
-		Lang.f("Side parantaa %d HP ja maksaa toiminnon. Voit sitoa myös vieressä olevan toverin.", int(Rules.section("shop")["bandages"]["heal"])),
+		Lang.f("Side parantaa %d HP ja maksaa toiminnon. Valitse side [6] ja klikkaa itseäsi tai vieressä olevaa toveria.", int(Rules.section("shop")["bandages"]["heal"])),
 		Lang.f("Saluunan huone antaa täydet HP:t. Heinissä nukkuminen on ilmaista ja antaa %d HP.", int(Rules.section("campaign")["rough_heal"])),
 		Lang.f("Yksi vähintään %d vaurion osuma jättää vamman %d %%:n todennäköisyydellä.", [int(injury["threshold"]), _percent(injury["chance"])]),
 		Lang.f("Vamma ei parane nukkumalla. Lääkäri parantaa sen hintaan %d $, ja leikkaussarjalla voit hoitaa sen itse.", Campaign.doctor_price()),

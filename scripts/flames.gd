@@ -11,6 +11,7 @@ const PROP_TONGUES := 9       # liekkiä palavassa esineessä
 const SPARKS := 4             # ruutua kohti
 const PUFFS := 3
 const MANY := 50              # isossa palossa jokainen ruutu piirretään kevyemmin
+const PERSON_TONGUES := 8     # liekkiä palavassa hahmossa
 const LIGHTS := 4             # näin monta valoa enintään, lähekkäiset ruudut jakavat valon
 const LIGHT_GAP := 3.5
 const GLOW := Color("ff9a4a")
@@ -203,6 +204,34 @@ func _scatter(many: MultiMesh, cells: Array, amount: int, from: float, height: f
 		many.set_instance_transform(i, Transform3D(Basis(Vector3.UP, luck * TAU), at))
 		many.set_instance_custom_data(i, Color(luck, height * (0.7 + luck * 0.5), speed * (0.8 + luck * 0.5), drift))
 		many.set_instance_color(i, Color.WHITE)
+
+
+## Hahmo palaa: liekit seuraavat häntä, kunnes ne sammutetaan.
+func wear(unit: Node3D, on: bool) -> void:
+	var old := unit.get_node_or_null("Liekit")
+	if _plain or (old != null) == on:
+		return
+	if old != null:
+		unit.remove_child(old)
+		old.queue_free()
+		return
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = true
+	many.use_colors = true
+	many.mesh = _tongues.mesh
+	many.instance_count = PERSON_TONGUES
+	for i in PERSON_TONGUES:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, i * TAU * 0.382)
+		many.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * (0.55 + 0.07 * (i % 4))), way * 0.27 + Vector3(0, 0.15 + 0.17 * i, 0)))
+		many.set_instance_custom_data(i, Color(i * 0.123, 0, 0))
+		many.set_instance_color(i, Color.WHITE)
+	var node := MultiMeshInstance3D.new()
+	node.name = "Liekit"
+	node.multimesh = many
+	node.material_override = _shader(FLAME)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	unit.add_child(node)
 
 
 ## Junan irronneet vaunut vievät tulensa ja nokensa mukanaan.

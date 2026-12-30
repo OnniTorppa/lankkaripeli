@@ -110,6 +110,7 @@ func _run() -> void:
 		"treasure": await _test_treasure()
 		"fire": await _test_fire()
 		"fire2": await _test_fire2()
+		"aflame": await _test_aflame()
 		"easy": await _test_easy()
 		"cross": await _test_crosses()
 		"train": await _test_train()
@@ -2473,10 +2474,10 @@ func _test_arms() -> void:
 		item["node"].queue_free()
 	b._dropped.clear()
 	setup.call(["revolver", "revolver:2", "shotgun"], "", {}, "", "", near)
-	_check(b._arsenal() == [["1", "revolver"], ["2", "revolver:2"], ["3", "shotgun"], ["4", "knife"], ["5", "tnt"]], "näppäimet 1-5: %s" % [b._arsenal()])
+	_check(b._arsenal() == [["1", "revolver"], ["2", "revolver:2"], ["3", "shotgun"], ["4", "knife"], ["5", "tnt"], ["6", "bandage"]], "näppäimet 1-6: %s" % [b._arsenal()])
 	for blade: String in ["machete", "axe", "pick"]:
 		setup.call(["revolver", "shotgun"], blade, {}, blade, "kick", near)
-		_check(p.knives.is_empty() and b._arsenal() == [["1", "revolver"], ["3", "shotgun"], ["4", blade], ["5", "tnt"]], "%s: ei puukkoja, paikat eivät siirry" % blade)
+		_check(p.knives.is_empty() and b._arsenal() == [["1", "revolver"], ["3", "shotgun"], ["4", blade], ["5", "tnt"], ["6", "bandage"]], "%s: ei puukkoja, paikat eivät siirry" % blade)
 		_check("kick" in b._modes(blade) and await b.try_attack(near) and a.cell == Vector3i(7, 10, 0) and lost.call(a) <= 45, "%s: potku toimii" % blade)
 		await _until(func() -> bool: return b.state == b.State.PLAYER)
 	setup.call(guns, "machete", {}, "", "", Vector3i(9, 13, 0))
@@ -2751,6 +2752,8 @@ func _test_craft() -> void:
 	await b._tick_tnt()
 	await b._tick_tnt()
 	_check(a.hp < hp and not b.fires.has(Vector3i(8, 13, 0)), "tuli polttaa yhä ja sammuu 3 kierroksessa")
+	b._put_off(a)
+	a.injuries.clear()   # palovamma ei sotke seuraavia lukuja
 
 	b.weapon = "nail"
 	b._fuse = 0
@@ -4573,10 +4576,23 @@ func _test_guards() -> void:
 	b.player.bandages = 2
 	b.player.actions = 2
 	b._refresh_player_view()
-	_check(await b.try_heal() and pal.hp == 75, "viereisen toverin voi hoitaa siteellä")
+	_check(await b.try_heal(pal) and pal.hp == 75, "viereisen toverin voi hoitaa siteellä")
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
 	b.player.hp = 50
-	_check(not await b.try_heal() and await b.try_heal(b.player) and b.player.hp == 85, "kaksi haavoittunutta: peli kysyy, kumpi hoidetaan")
+	pal.hp = pal.max_hp
+	b.player.actions = 2
+	b._refresh_player_view()
+	b._on_command("bandage")
+	_check(b.weapon == "bandage" and b.player.bandages == 1 and b.player.hp == 50, "siteen valinta ei vielä käytä sitä")
+	_check(b._aim_info(b.player.cell)["ok"] and b._aim_info(b.player.cell)["tiles"].has(b.player.cell) and "+35" in b._aim_info(b.player.cell)["hint"], "itsensä voi hoitaa, paraneminen näkyy: %s" % b._aim_info(b.player.cell)["hint"])
+	_check(not b._aim_info(pal.cell)["ok"] and not await b.try_attack(pal.cell) and b.player.bandages == 1 and b.player.actions == 2, "terveen klikkaaminen ei tee mitään: %s" % b._aim_info(pal.cell)["hint"])
+	b._on_command("cancel")
+	_check(b.weapon == "", "Esc peruu siteen valinnan")
+	b._on_command("bandage")
+	_check(await b.try_attack(b.player.cell) and b.player.hp == 85 and b.player.bandages == 0, "klikkaus hoitaa valitun")
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	b._on_command("bandage")
+	_check(b.weapon == "", "loppunutta sidettä ei voi valita")
 
 	# Jengiläiset ja puoskari rinnakkain kuvassa
 	for id: String in ["gang_jack", "gang_rautaleuka", "gang_tex", "gang_kalkkaro", "gang_hopea", "medic", "nemesis", "named"]:
@@ -6736,6 +6752,10 @@ func _test_slots() -> void:
 	b.player.hp = 40
 	b._refresh_player_view()
 	_key(KEY_6)
+	await process_frame
+	_check(b.weapon == "bandage" and b.player.bandages == bandages, "6 valitsee siteen")
+	await _shot("146_side")
+	await b.try_attack(b.player.cell)
 	await _wait(0.5)
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
 	_check(b.player.bandages == bandages - 1 and b.player.hp > 40, "6 sitoo haavan")
@@ -7680,6 +7700,168 @@ func _fire_yard() -> Array:
 						list[c].node.queue_free()
 						list.erase(c)
 	return [b, at]
+
+
+## Kohta 145: hahmo syttyy palamaan.
+func _test_aflame() -> void:
+	var yard: Array = await _fire_yard()
+	var b: Node = yard[0]
+	var at: Vector3i = yard[1]
+	var p: Unit = b.player
+	var out := func(_c: Vector3i) -> bool: return true
+	var rules: Dictionary = Rules.section("burning")
+	var foe: Unit = b.enemies[0]
+	for u: Unit in [p, foe]:
+		u.data = u.data.duplicate()
+		u.data["hp"] = 1000
+		u.max_hp = 1000
+		u.hp = 1000
+	b._weather = {}
+	_place(b, foe, at + Vector3i(8, 12, 0))
+	_place(b, p, at + Vector3i(2, 5, 0))
+	# Tulen läpi: oma vaurio kerran, sitten kaksi kierrosta 10-15
+	b._kindle(at + Vector3i(3, 5, 0), foe, 1, false)
+	var caught := 0
+	for i in 60:
+		_place(b, p, at + Vector3i(2, 5, 0))
+		p.hp = 1000
+		b._put_off(p)
+		p.warp([p.cell] as Array[Vector3i])
+		await b._move_unit(p, [at + Vector3i(3, 5, 0)] as Array[Vector3i], 0)
+		caught += int(p.burning == 2)
+	_check(p.hp <= 985 and p.hp >= 975 and caught >= 6 and caught <= 25, "tulen läpi kulkeva saa 15-25 ja syttyy joskus: %d / 60" % caught)
+	caught = 0
+	_place(b, p, at + Vector3i(4, 5, 0))
+	for i in 200:
+		b._put_off(p)
+		b._singe(p)
+		caught += int(p.burning == 2)
+	_check(caught > 30 and caught < 70, "tulen vieressä syttyy noin 25 %%: %d / 200" % caught)
+	_place(b, p, at + Vector3i(6, 5, 0))
+	_check(not b._singe(p), "kaukana tulesta ei syty")
+	_place(b, p, at + Vector3i(4, 5, 0))
+	b._put_off(p)
+	b._set_alight(p, foe)
+	b._refresh_player_view()
+	b._set_alight(foe, p)
+	_place(b, foe, at + Vector3i(6, 6, 0))
+	b._rig.focus(p.position, true)
+	await _wait(1.0)
+	await _shot("145_palaa")
+	b._put_off(foe)
+	_place(b, foe, at + Vector3i(8, 12, 0))
+	b._put_out(out)
+	var losses: Array = []
+	for i in 3:
+		var hp := p.hp
+		await b._tick_tnt()
+		losses.append(hp - p.hp)
+		b._put_out(out)
+	_check(losses[0] >= 10 and losses[0] <= 15 and losses[1] >= 10 and losses[1] <= 15 and losses[2] == 0 and p.burning == 0, "palaa kaksi kierrosta: %s" % [losses])
+	_check(p.injuries == ["palo"] and p.max_hp < 1000, "kaksi kierrosta putkeen jättää palovamman")
+	p.hp = 500
+	b._blame(null, "")
+	b._hurt(p, 20)
+	_check(p.hp == 477, "palovamma: 15 %% enemmän vauriota: %d" % (500 - p.hp))
+	p.injuries.clear()
+	p.refresh_stats()
+	p.max_hp = 1000
+	p.hp = 1000
+	b._set_alight(p, foe)
+	await b._tick_tnt()
+	b._put_out(out)
+	p.actions = 2
+	await b.try_douse()
+	b._set_alight(p, foe)
+	await b._tick_tnt()
+	b._put_out(out)
+	_check(p.injuries.is_empty(), "sammuttaminen välissä estää palovamman")
+	b._put_off(p)
+	await b._tick_tnt()
+	# Tulessa seisova saa vain tulen vaurion
+	b._kindle(p.cell, foe, 3, false)
+	var before := p.hp
+	await b._tick_tnt()
+	_check(before - p.hp >= 15 and before - p.hp <= 25 and p.burning == 2, "tulessa seisova saa vain tulen vaurion: %d" % (before - p.hp))
+	p.actions = 2
+	b._refresh_player_view()
+	_check(b.fires.has(p.cell) and not await b.try_douse(), "tulessa ei voi sammuttaa itseään")
+	b._put_out(out)
+	b._refresh_player_view()
+	_check(b._hud._buttons["douse"].visible and not b._hud._buttons["douse"].disabled, "Sammuta-nappi näkyy")
+	_check(await b.try_douse() and p.burning == 0 and p.actions == 1 and not p.prone, "kieriminen sammuttaa, 1 toiminto")
+	_check(not b._hud._buttons["douse"].visible, "nappi katoaa, kun liekit sammuvat")
+	# Kierroksen lopussa tulen vieressä syttyy joskus, tulessa seisova aina
+	_place(b, foe, at + Vector3i(8, 5, 0))
+	var near := 0
+	for i in 60:
+		b._put_off(foe)
+		foe.hp = 1000
+		b._kindle(at + Vector3i(9, 5, 0), p, 3, false)
+		await b._tick_burning([])
+		near += int(foe.burning == 2)
+		b._put_out(out)
+	_check(near >= 6 and near <= 25 and foe.hp == 1000, "kierroksen lopussa tulen vieressä syttyy joskus: %d / 60" % near)
+	b._put_off(foe)
+	_place(b, foe, at + Vector3i(8, 12, 0))
+	# Uusi osuma aloittaa alusta
+	b._set_alight(p, foe)
+	p.burning = 1
+	b._set_alight(p, foe)
+	_check(p.burning == 2, "uusi osuma aloittaa kierrokset alusta")
+	# Sade sammuttaa taivasalla
+	b._weather = {"wet": true}
+	await b._tick_tnt()
+	_check(p.burning == 0, "sade sammuttaa hahmon")
+	b._set_alight(p, foe)
+	_check(p.burning == 0, "sateessa taivasalla ei syty")
+	_put(b, "=", p.cell + Vector3i(0, 0, 1))
+	b._set_alight(p, foe)
+	_check(p.burning == 2, "katon alla syttyy sateellakin")
+	b._weather = {}
+	b._put_off(p)
+	# Ympäristö syttyy 10 % ruutua kohti
+	var lit := 0
+	for i in 150:
+		b._scorched.clear()
+		b._shed_sparks(at + Vector3i(4, 2, 0), p)
+		lit += b.fires.size()
+		b._put_out(out)
+	_check(lit > 85 and lit < 155, "palava hahmo sytyttää noin 10 %% ympäröivistä ruuduista: %d / 1200" % lit)
+	# Tietämätön ei saa tietää sytyttäjän paikkaa, ja kunnia menee sytyttäjälle
+	foe.alert = false
+	foe.informed = false
+	foe.known = {}
+	b._set_alight(foe, p)
+	await b._tick_burning([])
+	_check(foe.alert and foe.known.get(p, {"cell": p.cell})["cell"] == foe.cell, "palovaurio ei paljasta sytyttäjää")
+	_check(b._culprit == p and foe.injuries.is_empty(), "palovauriosta vastaa sytyttäjä, ei vammaa")
+	# Tekoäly sammuttaa itsensä vain, kun palo on vaarallinen
+	b._put_out(out)
+	for part: Array in [[900, true], [400, false], [28, false]]:
+		foe.hp = part[0]
+		b._set_alight(foe, p)
+		foe.actions = 2
+		await b._ai_douse(foe)
+		_check((foe.burning > 0) == part[1], "HP %d / 1000: %s" % [part[0], "palaa yhä" if foe.burning > 0 else "sammutti"])
+	foe.hp = 300
+	b._kindle(foe.cell, p, 3, false)
+	b._set_alight(foe, p)
+	foe.actions = 2
+	b._mind_fire(foe)
+	await b._ai_douse(foe)
+	b._mind_fire(null)
+	_check(not b.fires.has(foe.cell) and foe.burning == 0, "menee ensin pois tulesta ja sammuttaa sitten")
+	b._put_out(out)
+	# Palava ei jää omiensa viereen
+	var other: Unit = b.enemies[1]
+	b._set_alight(foe, p)
+	_check(b._danger_for(foe).has(other.cell + Vector3i(1, 0, 0)), "palava välttää omiensa viereisiä ruutuja")
+	b._mind_fire(null)
+	# Kuolema palamiseen
+	foe.hp = 5
+	await b._tick_burning([])
+	_check(foe.hp <= 0 and foe.burning == 0, "palava voi kuolla liekkeihin")
 
 
 func _test_fire2() -> void:
