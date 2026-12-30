@@ -358,8 +358,8 @@ Säännöt:
 - Pomon tier III -aseessa on lisäksi oma erikoisominaisuus.
 - Vihollisella on tier I -ase: 1 pääkallo 0 %, 2 5 %, 3 10 %, 4 15 %, 5 20 %. Kaatuneen aseen voi kerätä.
 - **Vihollisen aseperkit** (käyttäjän päätös 27.12.2026): Mestariase antaa viholliselle tier II -aseen. Asemuutokset antaa tier I -aseen. Parannukset arvotaan normaalisti. Aseen voi kerätä kaatuneelta kuten muutkin. Tämä on ainoa tapa, jolla tavallinen vihollinen saa tier II -aseen (nemesis on eri asia, kohta 42).
-- Asekaupan jokaisen aseen tier arvotaan: 0 70 %, I 25 %, II 5 %. Aarretehtävän palkinto: kohta 132.
-- Tier 0 -hinnat: revolveri 100 $, haulikko 150 $, puukko 40 $, machete 60 $, kirves 80 $, hakku 80 $, jousi 100 $, sahattu haulikko 120 $, pistooli 150 $, kivääri 200 $, norsupyssy 300 $. Myydessä saa puolet (kohta 110).
+- Asekaupan jokaisen aseen tier arvotaan: 0 88 %, I 10 %, II 2 % (muutettu 30.12.2026, tarkemmin kohta 137). Aarretehtävän palkinto: kohta 132.
+- Tier 0 -hinnat (VANHAT, uudet kohdassa 139, vihollisten aseiden myynti kohdassa 140): revolveri 100 $, haulikko 150 $, puukko 40 $, machete 60 $, kirves 80 $, hakku 80 $, jousi 100 $, sahattu haulikko 120 $, pistooli 150 $, kivääri 200 $, norsupyssy 300 $. Myydessä saa puolet (kohta 110).
 - Poista kaupan Tähtäinkiikari ja Hiottu piippu, koska parannukset tekevät saman.
 
 ### 31. Puukkojen parannukset ja katoaminen
@@ -1557,6 +1557,56 @@ Käyttäjän päätös 29.12.2026: Tiedot-sivulle täydet selitykset kaikista pe
 **Tyyli:** lyhyet lauseet, 3-6 riviä aihetta kohti, half ja full cover englanniksi kuten muualla. Kuva tai kuvake, jos sellainen on jo pelissä. Opas kertoo säännöt, ei parhaita taktiikoita tai perkkivalintoja, jotta pelaaja saa löytää ne itse.
 **Heikkous:** paljon tekstiä. Siksi aihelista, ja pelkkä "Näin aloitat" riittää ensimmäiseen tehtävään.
 
+### 137. Tason II aseet vasta 4-5 pääkallosta, taso III todella harvoin
+Käyttäjän päätös 30.12.2026: pelaajan pitäisi ruveta saamaan tason II aseita vasta pääkallotasoilla 4-5 ja tason III aseita todella harvoin, esimerkiksi jos vihollispomo sattuu kantamaan sellaista.
+
+**Nyt** (mitattu pelin koodilla, taso II vihollista kohti pääkalloilla 1-5):
+- Normaali 0 / 0 / 0,6 / 0,7 / 2 %, Normaalin eliitit 0 / 3 / 4 / 9 / 10 %, Vaikea 0,7 / 2 / 2 / 4 / 4 %, Vaikean eliitit 7 / 12 / 13 / 14 / 15 %.
+- Suurin lähde on asekauppa: joka vuorokausi 26 %:n todennäköisyydellä ainakin yksi tason II ase, jo päivästä 1. Pimeässä kaupassa sellainen on aina.
+- Taso III tulee vain viideltä tarinapomolta (5 pääkalloa).
+
+**Muutos**
+- **Viholliset:** 1-3 pääkallon tehtävissä enintään taso I, myös eliiteillä ja Mestariaseella. 4-5 pääkallolla kuten nyt.
+- **Asekauppa ja pimeä kauppa:** tason II aseita myydään vasta, kun hahmo on voittanut ensimmäisen vähintään 3 pääkallon tehtävän (käyttäjän päätös 30.12.2026). Pimeässä kaupassa on sitä ennen taso I, sen jälkeen aina II.
+- **Asekaupan harvinaisuus** (käyttäjän päätös 30.12.2026: tasot I ja II harvinaisemmiksi, luvut oletuksia): ennen 3 pääkallon voittoa taso 0 90 % ja taso I 10 %, sen jälkeen 88 / 10 / 2 % (ennen 70 / 25 / 5). Kuuden aseen hyllyssä on ainakin yksi taso I 47 %:n (ennen 82 %) ja taso II 11 %:n (ennen 26 %) todennäköisyydellä vuorokaudessa.
+- **Aarre (132):** 1-3 pääkallolla enintään taso I (5 %). 4-5 pääkallolla kuten nyt: 4 % taso I, 1 % taso II.
+- **Taso III** (oletus): nimetty bossi kantaa sellaista 3 %:n todennäköisyydellä 4 pääkallon ja 5 %:n 5 pääkallon tehtävässä. Nimetty bossi on 25-35 %:ssa tehtävistä, joten ase löytyy noin joka 60. viiden pääkallon tehtävässä. Ei erikoisominaisuutta, se on vain tarinapomoilla. Ase jää, kun bossin tappaa.
+- Tarinapomojen tason III aseet ennallaan. Tappaja kantaa yhä uhrinsa omaa asetta, enintään taso II, kaikilla pääkalloilla (oletus: pelaaja on jo ansainnut sen).
+- Tien kohtaamisen palkinto on jo taso I, ei muutosta.
+- Mestariase-perkillä saa nostaa aseen tasolle II milloin tahansa, kuten nyt (käyttäjän päätös 30.12.2026).
+
+**Rahapalkkiot käyty läpi, ei muutoksia:** (60 + 40 x pääkallot) x tehtävän kerroin 0,8-1,8. Aarteen kerroin 0,8 on oikein: palkkio + tarvikkeet ovat noin 162 / 248 / 334 $ (1/3/5 pääkalloa), muut hakutehtävät 130 / 234 / 338 $.
+
+### 139. Palkkiot, kokemus ja hinnat
+Käyttäjän toive: vaikeammista tehtävistä oikeasti tuntuva kasvu palkkioon ja XP:hen, mutta aseet ja varusteet tuntuvat kalliilta. Käyttäjä muutti ehdotuksesta norsupyssyn hinnan (1200 -> 600 $) ja aseiden myynnin (kohta 140) 30.12.2026, muu ehdotus sellaisenaan. Norsupyssyn osto tuntuu 1 pääkallon pelaajasta melkein mahdottomalta.
+
+| Pääkallot | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Peruspalkkio nyt | 100 | 140 | 180 | 220 | 260 |
+| Peruspalkkio uusi | 80 | 140 | 230 | 360 | 550 |
+| XP nyt | 40 | 80 | 120 | 160 | 200 |
+| XP uusi | 40 | 80 | 140 | 220 | 340 |
+
+- Tehtäväkertoimet (0,8-1,8), eliitin +50 % ja haasteen +50 % ennallaan. Kerroin on keskimäärin 1,35.
+- Nopein läpipeluu (130 pääkalloa): 5200 -> 6700 XP eli 13 -> 16 perkkiä 45:stä (36 %), kohdan 25 rajoissa (30-40 %).
+- Asehinnat (taso 0; I x2, II x3): revolveri 100, jousi 150, sahattu haulikko 200, pistooli 250, haulikko 250, kivääri 450, norsupyssy 600 (käyttäjän luku), puukko 40, machete 80, kirves ja hakku 110.
+- Varusteet: nahkaliivi 350, saappaat 450, hansikkaat 900, teräsliivi 1000, onnenkolikko 800.
+- Farmi: sänky 600, paja 1200, talli 1200, lääkärin huone 1800, talo 4000.
+- Ennallaan: tarvikkeet, huone 40, lääkäri 150, toverit, bossien palkkiot, ostettujen aseiden ja tavaroiden myynti 50 %.
+- Laskettu kohdan 140 kanssa, montako tehtävää ostoon tarvitaan (pääkallot 1 / 2 / 3 / 4 / 5, noin 60-130 $ kuluja tehtävää kohti): haulikko 5 / 1,9 / 0,9 / 0,5 / 0,3, kivääri 9 / 3,4 / 1,6 / 1 / 0,6, norsupyssy 13 / 4,5 / 2,2 / 1,3 / 0,8.
+
+### 140. Vihollisten pudottamat aseet ovat rikki
+Käyttäjän päätös 30.12.2026.
+- Vihollisen pudottama ase on rikki. Se menee varastoon, mutta sitä ei voi ottaa käyttöön, parantaa eikä antaa toverille ennen korjausta.
+- Asekauppias korjaa sen. Hinta on 50 % aseen normaalista hinnasta (taso mukana, esim. kivääri I 900 $ -> korjaus 450 $). Ei vaadi perkkiä.
+- Rikkinäisen aseen kauppias ostaa 10 %:lla normaalista hinnasta. Korjatun hän ostaa hinnalla 10 % + korjaushinta. Korjaamalla ei siis voita eikä häviä rahaa myynnissä.
+- Oletus: korjaushintana käytetään samaa alennettua hintaa kuin korjatessa (Tinkijä -20 %), jottei alennuksella voi tehdä voittoa.
+- Oletus: ostettujen, aarteesta löytyneiden ja palkinnoksi saatujen aseiden myynti pysyy 50 %:ssa, eivätkä ne ole rikki. Vanhoissa tallennuksissa jo olevat aseet ovat ehjiä.
+- Oletus: taistelussa poimitut tason 0 puukot ovat ehjiä, koska ne heitetään saman tien.
+- Rikkinäinen ase näkyy varastossa, saalisluettelossa ja kaupassa sanalla "rikki". Korjaus kulkee ostoskärryn kautta.
+- Laskettu Normaalilla: aseiden myynti tuo noin 50 / 80 / 120 $ 3 / 4 / 5 pääkallon tehtävästä, kun vanhalla 50 %:n säännöllä se olisi noin 270 / 400 / 600 $.
+- Tarinapomojen ja hahmon tappajan aseet ovat ehjiä (käyttäjän päätös 30.12.2026). Oletus: niiden myynti on 50 % kuten nyt. Muiden nimettyjen bossien aseet ovat rikki.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)
@@ -1622,6 +1672,8 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
+- **Auto loot -perkki** (kohta 138): käyttäjä perui 30.12.2026, koska peli kerää saaliin jo itsestään, kun kaikki viholliset ovat poissa.
+- **Aseen nosto tasolle II vasta 4 pääkallon voitosta** (kohta 137): käyttäjä piti noston vapaana 30.12.2026.
 - **Aarretehtävän rahapalkkio 0,8x -> 1,3x** (kohta 132): käyttäjä hyväksyi ja perui sen heti 29.12.2026.
 - **Käsi-, Rinta-, Kallo- ja Silmävamman vaikutus haulikkoon** (vähemmän vauriota tai kantamaa): käyttäjä piti nykyisen 29.12.2026. Haulikko osuu aina, myös vammautuneena.
 - Etsintäkuulutukset (käyttäjä otti uuden version mukaan 27.12.2026, kohta 80), Sanomalehti, Raukeava lupa, Aloituksen suoja, Silmien väliin 5 -> 3 tasoa ja Musta Jackin Fanhammerin raja: käyttäjä hylkäsi 26.12.2026, ei kertonut syytä.

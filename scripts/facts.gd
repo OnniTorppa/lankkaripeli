@@ -119,7 +119,7 @@ static func _guns() -> Array:
 	var out := [
 		Lang.t("Mukaan mahtuu yhden käden ase (1k), kahden käden ase (2k) ja lähitaisteluase. Muut aseet jäävät varastoon."),
 		Lang.t("Lataus maksaa yhden toiminnon. Varapanokset eivät lopu. Loppuun ammuttu lipas pitää ladata [R]."),
-		Lang.t("Haulikko ei heitä noppaa: se osuu kaikkiin vihollisiin kartion alueella. Suoja pysäyttää osan vauriosta."),
+		Lang.t("Haulikko ei heitä noppaa: se osuu kaikkiin vihollisiin kartion alueella. Full cover pysäyttää koko vaurion ja half cover suurimman osan."),
 		Lang.t("Jousi on äänetön, mutta ampuu vain kerran vuorossa. Norsupyssyn laukaus maksaa 2 toimintoa."),
 	]
 	for id: String in Rules.section("weapons"):
@@ -134,7 +134,7 @@ static func _melee() -> Array:
 	var knife := Rules.weapon("knife")
 	var out := [
 		Lang.t("Lyödä voi viereiseen ruutuun. Suoja ei haittaa lyöntiä."),
-		Lang.f("Osuminen riippuu kunnostasi: %d, kun HP:ta on enintään %d, ja %+d, kun HP:ta on yli %d.", [int(m["by_hp"][0][1]), int(m["by_hp"][0][0]), int(m["above"]), int(m["by_hp"][-1][0])]),
+		Lang.f("Osuminen riippuu kunnostasi: %d, kun HP:ta on enintään %d, %+d, kun HP:ta on %d, ja %+d, kun HP:ta on yli %d.", [int(m["by_hp"][0][1]), int(m["by_hp"][0][0]), int(m["by_hp"][3][1]), int(m["by_hp"][3][0]), int(m["above"]), int(m["by_hp"][-1][0])]),
 		Lang.f("Puukon voi heittää [H] %d ruudun päähän, ja critti on silloin %d %%. Puukko jää maahan. Poimi se kävelemällä yli. Voiton jälkeen omat puukot palaavat itsestään.", [int(knife["throw_range"]), _percent(knife["throw_crit"])]),
 		Lang.f("Puukkoja mahtuu mukaan %d. Lähitaistelupaikalla on joko puukot tai yksi muu ase.", int(m["max_knives"])),
 		Lang.f("Potku [H] työntää vihollista %d ruutua, myös alas reunalta. Kirveellä voit huitaista laajalle ja machetella lyödä kahdesti.", int(m["kick_push"])),
@@ -165,7 +165,8 @@ static func _collapse() -> Array:
 	return [
 		Lang.t("Katot, parvekkeet ja sillat lepäävät seinien ja tolppien varassa. Kun tuet tuhoutuvat, rakenne romahtaa."),
 		Lang.f("Romahduksen alle jäävä saa %s vauriota. Päällä seisova putoaa ja saa %s vauriota kerrosta kohti.", [_span(c["debris_damage"]), _span(c["fall_damage"])]),
-		Lang.t("Räjähteet, tuli ja hakku kaatavat tukia nopeimmin."),
+		Lang.t("Räjähteet, hakku ja norsupyssy kaatavat tukia nopeimmin."),
+		Lang.t("Vesitornin voi kaataa rikkomalla sen. Vesi kaataa lähellä olevat maahan, vie heiltä yhden toiminnon ja sammuttaa tulet."),
 	]
 
 
@@ -177,6 +178,8 @@ static func _alert() -> Array:
 		Lang.f("Hälytys leviää %d ruudun päässä oleviin. Ruumis huomataan %d ruudun päästä, mutta voit raahata sen piiloon [U].", [int(a["spread"]), int(a["corpse_sight"])]),
 		Lang.f("Kun kukaan ei ole huomannut sinua, saat %+d osumiin ja liikut pidemmälle.", int(a["surprise"])),
 		Lang.t("Jos päätät vuorosi vihollisen viereen, hän huomaa sinut."),
+		Lang.f("Perkillä Hiipijä voit hiipiä [V]. Liikut silloin ruudun vähemmän, mutta viholliset huomaavat sinut perkin joka tasolla ruutua lähempää, ja %d ruutua lähempää, kun kädessä on lyömäase tai jousi.", int(Rules.section("abilities")["sneak_factor"])),
+		Lang.f("Vähintään %d pääkallon rosvoleirissä on hälytyskello. Kun joku huomaa sinut, hän voi juosta soittamaan sitä, ja silloin koko kenttä tietää sinusta. Voit pysäyttää juoksijan tai katkaista kellon narun.", int(a["bell_skulls"])),
 	]
 
 
@@ -303,7 +306,7 @@ static func _gangs() -> Array:
 		Lang.t("Muut bossit ovat etsintäkuulutettuja. Heidän julisteensa ovat kaupungin taululla."),
 		Lang.t("Vihollinen, joka tappaa hahmosi, vahvistuu bossiksi ja jää odottamaan myös seuraavaa hahmoasi. Löydät hänet kartalta."),
 		Lang.f("Bossin palkkio on %d $ ja vielä %d $ jokaisesta hänen tappamastaan hahmosta. Saat myös hänen aseensa.", [int(n["bounty"]), int(n["bounty_kill"])]),
-		Lang.t("Haavoittunut bossi voi karata ja palata myöhemmin."),
+		Lang.t("Haavoittunut etsintäkuulutettu bossi voi karata ja palata myöhemmin. Jengien pomot eivät karkaa."),
 	]
 
 
@@ -311,7 +314,7 @@ static func _special() -> Array:
 	var elite := Rules.section("elite")
 	var train := Rules.section("train")
 	return [
-		Lang.t("Kassakaappi on viimeisessä vaunussa veturin takana. Reunan yli putoava jää pois kyydistä, myös sinä."),
+		Lang.t("Junassa kassakaappi on etupäässä, heti veturin takana. Reunan yli putoava jää pois kyydistä, myös sinä."),
 		Lang.f("Tunneli kestää %s vuoroa. Katolla seisova putoaa junasta, maassa makaava ei. Tunnelissa näkee kuin yöllä.", _span(train["tunnel_turns"])),
 		Lang.f("Vaunun kytkimen voi irrottaa [G]. Se maksaa %d toimintoa.", int(train["uncouple_actions"])),
 		Lang.f("Eliittikentällä vihollisia on %d %% tavallisesta, mutta perkkejä on %d-kertaisesti ja hyökkäyksiä %d vuorossa. Palkkio +%d %%.", [_percent(elite["enemies"]), int(elite["perks"]), int(elite["attacks"]), _percent(elite["reward"])]),
