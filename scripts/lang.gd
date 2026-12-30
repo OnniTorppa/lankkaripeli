@@ -12,7 +12,7 @@ static var _words: Dictionary = {}   # suomi -> englanti
 static var _low: Dictionary = {}     # samat pienillä kirjaimilla
 static var _done: Dictionary = {}    # jo käännetyt
 static var _plural := RegEx.create_from_string("(-?\\d+(?:[.,]\\d+)?)([^\\d{}]*)\\{([^|{}]*)\\|([^{}]*)\\}")
-static var _tail := RegEx.create_from_string("^(.*?\\S)((?: +(?:I{1,3}|\\d+|[12]k))+)$")
+static var _tail := RegEx.create_from_string("^(.*?\\S)((?: +(?:I{1,3}|\\d+|[12]k|\\(rikki\\)))+)$")
 
 
 ## Kielet, jotka voi valita. Yksi kieli = valintaa ei näytetä.
@@ -85,7 +85,7 @@ static func _find(text: String) -> String:
 	if out == "":
 		var parts := _tail.search(core)   # "Revolveri II", "Karaistunut 2", "Kangas 3"
 		if parts != null and _word(parts.get_string(1)) != "":
-			out = _word(parts.get_string(1)) + parts.get_string(2).replace("1k", "1h").replace("2k", "2h")   # käsi = hand
+			out = _word(parts.get_string(1)) + parts.get_string(2).replace("1k", "1h").replace("2k", "2h").replace("rikki", "broken")   # käsi = hand
 		elif ", " in core:
 			out = join(", ", Array(core.split(", ")))
 		else:

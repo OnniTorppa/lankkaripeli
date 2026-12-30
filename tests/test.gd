@@ -586,7 +586,7 @@ func _test_campaign() -> void:
 	_check(Campaign.number("level") == 3 and Campaign.number("points") == 2 and Campaign.number("xp") == 0, "390 XP nostaa tasolle 3")
 	_check(not Campaign.can_learn("hp1") and not Campaign.can_learn("siteet"), "perkki vaatii edeltävän perkin")
 	_check(Campaign.learn("sitkea") and Campaign.can_learn("hp1") and Campaign.can_learn("siteet") and not Campaign.can_learn("hp2") and Campaign.max_hp() == 120 and Campaign.number("hp") == 120, "Sitkeä: 120 HP")
-	s["money"] = 500
+	s["money"] = 670
 	s["tnt"] = 3
 	_check(Campaign.buy_item("tnt") and Campaign.buy_item("tnt") and not Campaign.buy_item("tnt"), "TNT:tä mahtuu 5")
 	_check(Campaign.buy_gear("liivi") and not Campaign.buy_gear("liivi") and Campaign.number("money") == 240, "varuste ostetaan kerran")
@@ -632,7 +632,7 @@ func _test_campaign() -> void:
 	_check(Campaign.resume() and Campaign.state["mission"]["place"] == mission["place"] and Campaign.max_hp() == 120, "tallennus latautuu samanlaisena")
 	var day := Campaign.number("day")
 	var out := Campaign.finish({"outcome": "win", "kills": 3, "hp": 50, "tnt": 1, "bandages": 0, "kits": 0, "healed": 1, "injuries": ["kasi"]})
-	_check(out["money"] == int(mission["reward"]) and out["xp"] == 40 * int(mission["difficulty"]) and Campaign.number("money") == 90 + out["money"], "voitto antaa palkkion ja kokemuksen")
+	_check(out["money"] == int(mission["reward"]) and out["xp"] == Campaign.mission_xp(int(mission["difficulty"])) and Campaign.number("money") == 90 + out["money"], "voitto antaa palkkion ja kokemuksen")
 	_check(Campaign.number("day") == day + 1 and Campaign.number("hp") == 50 and Campaign.state["mission"].is_empty(), "paluu kaupunkiin: päivä vaihtuu, HP jää")
 	_check(Campaign.in_stock("bandages") == 2 and Campaign.number("healed") == 1, "voitto täyttää varaston")
 	Campaign.state["kills"] = 11
@@ -1118,7 +1118,7 @@ func _test_cart(town: Node) -> void:
 	s["stock"]["cloth"] = 1
 	s["gear"] = ["liivi"]
 	s["bandages"] = 1
-	_check(cart.add("sell_item", "cloth") and cart.add("sell_item", "cloth") and not cart.add("sell_item", "cloth") and cart.add("sell_gear", "liivi") and not cart.add("sell_gear", "liivi") and cart.total() == -96, "myynti kärryyn: %d" % cart.total())
+	_check(cart.add("sell_item", "cloth") and cart.add("sell_item", "cloth") and not cart.add("sell_item", "cloth") and cart.add("sell_gear", "liivi") and not cart.add("sell_gear", "liivi") and cart.total() == -181, "myynti kärryyn: %d" % cart.total())
 	_check(cart.add("item", "tnt") and not Cart.JOBS.has("item") and s["cloth"] == 2, "myynnillä voi maksaa ostoksen")
 	town.open("store")
 	await _wait(0.3)
@@ -1128,8 +1128,8 @@ func _test_cart(town: Node) -> void:
 	await _shot("110_karry")
 	var had_tnt: int = s["tnt"]
 	town._checkout("store")
-	_check(s["cloth"] == 0 and s["stock"]["cloth"] == 3 and s["gear"].is_empty() and s["tnt"] == had_tnt + 1 and s["money"] == 96 - Campaign.cost(40), "myyty kangas menee varastoon, rahaa %d" % s["money"])
-	_check(Campaign.resale("shop", "bandages") == 12 and Campaign.resale("shop", "iron") == 7 and Campaign.resale("gear", "saappaat") == 110, "puolikkaat pyöristetään alas")
+	_check(s["cloth"] == 0 and s["stock"]["cloth"] == 3 and s["gear"].is_empty() and s["tnt"] == had_tnt + 1 and s["money"] == 181 - Campaign.cost(40), "myyty kangas menee varastoon, rahaa %d" % s["money"])
+	_check(Campaign.resale("shop", "bandages") == 12 and Campaign.resale("shop", "iron") == 7 and Campaign.resale("gear", "saappaat") == 225, "puolikkaat pyöristetään alas")
 	town.close()
 	s.clear()
 	s.merge(all)
@@ -2313,7 +2313,7 @@ func _test_weapons() -> void:
 ## Aseiden osto, vaihto ja myynti sekä tappopuun pisteet.
 func _test_buying() -> void:
 	var s := Campaign.state
-	s["money"] = 700
+	s["money"] = 920
 	s["arms"]["two"] = "shotgun"
 	_check(Campaign.weapons() == ["revolver", "shotgun"] and s["knives"].size() == 1, "alussa revolveri, haulikko ja puukko")
 	_check(not Campaign.carry_knives() and Campaign.buy_weapon("machete") and s["arms"]["melee"] == "" and s["stash"] == ["machete"], "machete menee varastoon, kun paikalla on puukko")
@@ -2336,7 +2336,7 @@ func _test_buying() -> void:
 	_check(s["arms"]["two"] == "rifle~1~hit=1" and s["arms"]["one2"] == "sawnoff" and s["stash"].is_empty(), "löydetyt aseet tulevat käyttöön: %s" % [s["arms"]])
 	s.clear()
 	s.merge(before_empty)
-	_check(Campaign.sell_weapon("shotgun") and Campaign.number("money") == 515 and s["guns"]["guns"][-1] == "shotgun" and not Campaign.sell_weapon("rifle"), "haulikosta saa puolet eli 75 $, ja se jää hyllyyn; mukana olevaa ei voi myydä")
+	_check(Campaign.sell_weapon("shotgun") and Campaign.number("money") == 515 and s["guns"]["guns"][-1] == "shotgun" and not Campaign.sell_weapon("rifle"), "haulikosta saa puolet eli 125 $, ja se jää hyllyyn; mukana olevaa ei voi myydä")
 	_check(Campaign.buy_weapon("knife") and Campaign.buy_weapon("knife") and not Campaign.buy_weapon("knife"), "puukkoja mahtuu 3")
 	_check(Campaign.buy_weapon("revolver") and not Campaign.carry("revolver", "one2"), "toinen revolveri vaatii perkin")
 	s["perks"] = []
@@ -2662,11 +2662,11 @@ func _test_craft() -> void:
 	s["money"] = 5000
 	s["guns"]["guns"][0] = "rifle~1~hit=1"
 	s["arms"]["two"] = "shotgun"
-	_check(Campaign.buy_from_shelf("guns", 0) and s["guns"]["guns"].size() == 2 and s["stash"] == ["rifle~1~hit=1"] and s["money"] == 4600, "tier I -kivääri maksaa 400 $")
+	_check(Campaign.buy_from_shelf("guns", 0) and s["guns"]["guns"].size() == 2 and s["stash"] == ["rifle~1~hit=1"] and s["money"] == 4100, "tier I -kivääri maksaa 900 $")
 	_check(not Campaign.can_upgrade(Campaign.gun_at(["stash", 0])), "tierin nosto vaatii perkin")
 	s["perks"] = ["paja", "muutos", "mestari", "ap", "slug", "kototnt", "poltto", "naula", "lanka", "levy", "levy2", "koukku", "taskut", "sitkea", "siteet", "suojassa", "suojaan", "savu", "lootti", "lootti2"]
-	_check(Campaign.upgrade_price("rifle~1~hit=1") == 300 and Campaign.upgrade(["stash", 0]) and Rules.tier(s["stash"][0]) == 2 and Rules.mods(s["stash"][0]).get("hit") == 1 and not Campaign.can_upgrade(s["stash"][0]), "I -> II maksaa 300 $ ja vanha parannus säilyy")
-	_check(Campaign.reroll(["stash", 0], "hit") and s["money"] == 4225 and Rules.mods(s["stash"][0]).size() == 2, "yhden parannuksen arpominen 75 $")
+	_check(Campaign.upgrade_price("rifle~1~hit=1") == 675 and Campaign.upgrade(["stash", 0]) and Rules.tier(s["stash"][0]) == 2 and Rules.mods(s["stash"][0]).get("hit") == 1 and not Campaign.can_upgrade(s["stash"][0]), "I -> II maksaa 675 $ ja vanha parannus säilyy")
+	_check(Campaign.reroll(["stash", 0], "hit") and s["money"] == 3350 and Rules.mods(s["stash"][0]).size() == 2, "yhden parannuksen arpominen 75 $")
 	s["stash"].append("shotgun~1~range=1")
 	_check(Campaign.saw(1) and Rules.base(s["stash"][1]) == "sawnoff" and Rules.mods(s["stash"][1]).size() == 1 and not Rules.mods(s["stash"][1]).has("range"), "haulikon sahaus vaihtaa sopimattoman parannuksen")
 	_check(Campaign.upgrade(["knives", 0]) and int(s["knives"][0]["tier"]) == 1 and Campaign.sell_knife(0) and s["knives"].is_empty() and Campaign.buy_weapon("knife") and not Campaign.sell_knife(0), "puukon parannus ja myynti")
@@ -2823,7 +2823,7 @@ func _test_craft() -> void:
 	_place(b, a, Vector3i(8, 12, 0))
 	b._blame(p, "revolver")
 	b._hurt(a, 99999)
-	_check(b._bags.size() == 1 and b._bags[0]["loot"]["bandages"] >= 1 and b._bags[0]["loot"]["guns"] == ["revolver~1~hit=2"], "kaatuneelta jää esineet ja parannettu ase")
+	_check(b._bags.size() == 1 and b._bags[0]["loot"]["bandages"] >= 1 and b._bags[0]["loot"]["guns"] == ["revolver~1~hit=2!0"], "kaatuneelta jää esineet ja parannettu, rikkinäinen ase")
 	await _wait(0.5)
 	await _shot("90_saalis")
 	b._pick_up([Vector3i(8, 12, 0)] as Array[Vector3i])
@@ -3637,7 +3637,7 @@ func _test_allies() -> void:
 	s["money"] = 3000
 	s["perks"] = ["maine", "tinkija", "kanta", "pimea", "palkkion"]
 	Campaign.restock()
-	_check(Campaign.cost(100) == 80 and Campaign.in_stock("bandages") == 4 and s["guns"]["black"].size() == 1 and Rules.tier(s["guns"]["black"][0]) == 2, "Kaupankäynti: hinnat, varasto ja takahuone")
+	_check(Campaign.cost(100) == 80 and Campaign.in_stock("bandages") == 4 and s["guns"]["black"].size() == 1 and Rules.tier(s["guns"]["black"][0]) == 1, "Kaupankäynti: hinnat, varasto ja takahuone")
 	_check(Campaign.reward_of({"reward": 100, "objective": "kill"}) == 110 and Campaign.reward_of({"reward": 100, "objective": "boss"}) == 160, "Maine ja Palkkionmetsästäjä nostavat palkkiota")
 	s["perks"] = ["maine", "toveri", "toinenase", "koulutus"]
 	var pal: Dictionary = Pals.candidates()[0]
@@ -3834,9 +3834,11 @@ func _stress(round_number: int) -> void:
 				var since := Time.get_ticks_msec()
 				while not b.state in [b.State.PLAYER, b.State.OVER]:
 					await process_frame
-					if Time.get_ticks_msec() - since > 15000:
+					if not b.state in [b.State.PLAYER, b.State.OVER] and Time.get_ticks_msec() - since > 15000:
 						_check(false, "%s, vuoro %d: jumissa tilassa %d" % [what, b.turn_number, b.state])
 						return
+				if Time.get_ticks_msec() - since > 4000:
+					print("ok    hidas vuoro %d: %d ms, palaa %d, vihollisia %d" % [b.turn_number, Time.get_ticks_msec() - since, b.fires.size(), b.enemies.size()])
 		var ending: String = "kesken"
 		if b.state == b.State.OVER:
 			ending = "kuolema" if b.player.hp <= 0 else "ohi"
@@ -4749,7 +4751,9 @@ func _test_nemesis() -> void:
 	_check(not FileAccess.file_exists(Campaign.nemesis_path()), "putoamisesta ei tule nemesistä")
 	Campaign.start(true, {"first": "Eeva", "last": "", "woman": true})
 	Campaign.state["arms"]["one"] = "revolver~3~damage=20~hit=2~reload=2~last=1"
-	_check(Campaign.best_gun() == "revolver~2~damage=20~hit=2", "pomon aseesta tulee tason II ase")
+	_check(Campaign.best_gun() == "revolver~3~damage=20~hit=2~reload=2", "pomon aseesta jää erikoisominaisuus pois: %s" % Campaign.best_gun())
+	Campaign.state["arms"]["one"] = "revolver~1~hit=1!100"
+	_check(Campaign.best_gun() == "revolver~1~hit=1", "tappajan ase on ehjä")
 
 
 ## Kuolee tehtävässä niin, että who tappaa. Sen jälkeen uusi hahmo.
@@ -5267,7 +5271,7 @@ func _test_elite() -> void:
 		b._hurt(e, 9999)
 	b._check_over()
 	await _go_home(b)
-	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and Campaign.owned(foe["gun"]) > 0, "kaatunut unohdetaan ja ase on saaliina: %s, varasto %s, kädessä %s" % [foe["gun"], Campaign.state["stash"], Campaign.state["arms"]])
+	_check(Campaign.known_boss(foe["name"]).is_empty() and Campaign.state["bosses"].size() == 2 and Campaign.owned(Rules.with_mark(foe["gun"], "0")) > 0, "kaatunut unohdetaan ja ase on saaliina: %s, varasto %s, kädessä %s" % [foe["gun"], Campaign.state["stash"], Campaign.state["arms"]])
 
 	# Etsintäkuulutettu ei ole koskaan nimetty. Koodin haltija antaa koodin karatessaan.
 	b = await _mission("capture", 3, {"named": true})
@@ -5908,7 +5912,17 @@ func _test_prologue() -> void:
 			if b.player.actions > 0:   # tyhjä ase ladataan, vaikka rosvo näkyisi
 				await b._on_command("reload")
 				await _until(func() -> bool: return b.state == b.State.PLAYER)
+			var hidden: bool = not b._aim_info(foe.cell)["ok"]
 			b.weapon = ""
+			b._refresh_player_view()
+			var near: Vector3i = b.player.cell   # näkymättömiin jäänyttä rosvoa mennään vastaan
+			var routes: Dictionary = b.grid.routes_to(foe.cell)
+			for c: Vector3i in b._reach["cost"]:
+				if routes.has(c) and b.grid.is_free(c) and routes[c] < routes.get(near, INF):
+					near = c
+			if b.player.actions > 0 and near != b.player.cell and hidden:
+				await b.try_move(near)
+				await _until(func() -> bool: return b.state == b.State.PLAYER)
 			b.end_turn()
 		else:
 			await b.try_attack(foe.cell)
@@ -6239,11 +6253,11 @@ func _test_master() -> void:
 		for i in 30:
 			luck.seed = i
 			foe.arm(["revolver"], "", [], Voxels.guns())
-			Foes.prepare(foe, "easy", 1, luck, Voxels.guns())
+			Foes.prepare(foe, "easy", 4, luck, Voxels.guns())   # taso II vasta 4 pääkallosta
 			b._bags.clear()
 			b._drop_loot(foe)
 			var bag: Array = b._bags[0]["loot"].get("guns", []) if not b._bags.is_empty() else []
-			good += int(Rules.tier(foe.weapons[0]) == 2 and bag == [foe.weapons[0].get_slice(":", 0)])
+			good += int(Rules.tier(foe.weapons[0]) == 2 and bag == [foe.weapons[0].get_slice(":", 0) + "!0"])
 			both += int(foe.weapons.size() == 2 and Rules.tier(foe.weapons[1]) == 2)
 		_check(good == 30, "Mestariase: tier II kädessä ja saaliina %d / 30, perkit %s, toinenkin tier II %d" % [good, perks, both])
 
@@ -6720,7 +6734,7 @@ func _test_farm() -> void:
 	await _shot("141c_rauniot")
 	# Rakentaminen huoneen kohdalla
 	var day: int = Campaign.number("day")
-	s["money"] = 5200
+	s["money"] = 8800
 	for id: String in Rules.section("farm"):
 		current_scene.go_to(id)
 		await _until(func() -> bool: return current_scene._panel != null)
@@ -6759,10 +6773,10 @@ func _test_home() -> void:
 	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
 	var s := Campaign.state
 	_check(Campaign.rest_price() == 40 and Campaign.reroll_price() == 75 and Campaign.doctor_price() == 150 and Campaign.horse_turns() == 2, "hinnat ilman farmia")
-	s["money"] = 5200
+	s["money"] = 8800
 	for id: String in Rules.section("farm"):
 		_check(Campaign.build(id) and not Campaign.build(id), "rakennus kerran: %s" % id)
-	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 40 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 5200 $")
+	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 40 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 8800 $")
 
 	# Teot
 	s["farm"] = []
@@ -7263,7 +7277,9 @@ func _test_treasure() -> void:
 			break
 		for gun: String in found.get("guns", []):
 			tiers[Rules.tier(gun)] += 1
-	_check(absf(tiers[0] / 200.0 - 20.0) < 1.5 and absf(tiers[1] / 200.0 - 4.0) < 0.8 and absf(tiers[2] / 200.0 - 1.0) < 0.4, "aseita: %s / 20000" % [tiers])
+	_check(absf(tiers[0] / 200.0 - 20.0) < 1.5 and absf(tiers[1] / 200.0 - 4.6) < 0.8 and absf(tiers[2] / 80.0 - 1.0) < 0.5, "aseita: %s / 20000" % [tiers])
+	_test_tiers(dice)
+	await _test_broken()
 	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
 	for id: String in Rules.section("loot")["kinds"]:
 		Campaign.state[id] = 0
@@ -7274,10 +7290,110 @@ func _test_treasure() -> void:
 	for id: String in Rules.section("loot")["kinds"]:
 		got += Campaign.number(id)
 	_check(b._bags.is_empty() and got == 5, "2 pääkallon aarteesta 5 tarviketta: %d" % got)
+	var most := {}
+	for skulls: int in [1, 3, 5]:
+		most[skulls] = 0
+		for i in 400:
+			b.enemies[0].arm(["revolver"], "", [], Voxels.guns())
+			Foes.prepare(b.enemies[0], "hard", skulls, dice, Voxels.guns(), true)
+			most[skulls] = maxi(most[skulls], Rules.tier(b.enemies[0].weapons[0]))
+	_check(most == {1: 1, 3: 1, 5: 2}, "vihollisten korkein taso: %s" % [most])
 	await _wait(0.4)
 	await _shot("132_aarre")
 	Lang.use("en", false)
 	_check(Lang.t(Rules.section("objectives")["treasure"]["text"]) == "Dig up the treasure and return", "teksti myös englanniksi")
+
+
+## Kohdat 139 ja 140: palkkiot, kokemus ja vihollisten rikkinäiset aseet.
+func _test_broken() -> void:
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var s := Campaign.state
+	_check([1, 2, 3, 4, 5].map(func(n: int) -> int: return Campaign.base_reward("kill", n)) == [80, 140, 230, 360, 550].map(func(n: int) -> int: return roundi(n * float(Rules.section("objectives")["kill"]["bonus"]) / 5.0) * 5)
+			and [1, 2, 3, 4, 5].map(Campaign.mission_xp) == [40, 80, 140, 220, 340], "palkkiot ja kokemus pääkalloittain")
+	s.erase("new_pay")
+	s["missions"][0]["reward"] = 11
+	Campaign._update_old_save()
+	_check(s["missions"][0]["reward"] == Campaign.base_reward(s["missions"][0]["objective"], int(s["missions"][0]["difficulty"])) and s["new_pay"], "vanhan tallennuksen tehtävä saa uuden palkkion")
+	var id := "rifle~1~damage=20!0"
+	_check(Rules.broken(id) and Rules.tier(id) == 1 and Rules.mods(id) == {"damage": 20} and Rules.base(id) == "rifle" and Rules.title(id) == "Kivääri I  2k (rikki)" and Rules.weapon(id)["name"] == "Kivääri I (rikki)", "rikkinäinen ase: %s" % Rules.title(id))
+	Campaign._keep_loot({"guns": [id, "shotgun!0"]})
+	s["perks"] = ["paja", "muutos", "mestari"]
+	_check(s["arms"]["two"] == "" and s["stash"] == [id, "shotgun!0"] and not Campaign.carry(id, "two") and not Campaign.can_upgrade(id) and not Campaign.saw(1) and not Campaign.reroll(["stash", 0], "damage") and Pals.guns_for() == [""], "rikkinäistä ei voi käyttää, parantaa eikä antaa toverille")
+	_check(Campaign.sell_price(id) == 90 and Campaign.repair_price(id) == 450 and Campaign.sell_price("rifle~1~damage=20") == 450, "rikkinäinen 90 $, korjaus 450 $")
+	s["money"] = 449
+	_check(not Campaign.repair(["stash", 0]), "korjaukseen pitää olla varaa")
+	s["perks"] = ["maine", "tinkija"]
+	var cart := Cart.new()
+	s["money"] = 360
+	_check(cart.add_job("fix", ["stash", 0]) and cart.left() == 0 and cart.pay() and s["money"] == 0 and s["stash"][0] == "rifle~1~damage=20!360", "korjaus kärryn kautta alennuksella: %s" % [s["stash"]])
+	s["perks"] = ["paja", "muutos", "mestari"]
+	id = s["stash"][0]
+	_check(Campaign.sell_price(id) == 450 and Rules.title(id) == "Kivääri I  2k" and Campaign.carry(id, "two") and Campaign.weapons() == ["revolver", id], "korjatusta saa 10 %% ja korjauksen hinnan, ja sen voi ottaa mukaan: %d" % Campaign.sell_price(id))
+	Campaign.save()
+	_check(Campaign.resume() and Campaign.state["arms"]["two"] == id and Campaign.state["stash"] == ["shotgun!0"], "tieto säilyy tallennuksessa")
+	s = Campaign.state
+	s["money"] = 1000
+	_check(Campaign.upgrade(["arms", "two"]) and Rules.tier(s["arms"]["two"]) == 2 and Rules.mark(s["arms"]["two"]) == "360", "parannus säilyttää korjauksen hinnan: %s" % s["arms"]["two"])
+	_check(Campaign.sell_weapon("shotgun!0") and s["money"] == 1000 - 675 + 25 and s["guns"]["guns"][-1] == "shotgun", "myyty ase on hyllyssä ehjä")
+	Lang.use("en", false)
+	_check(Lang.t("Kivääri I  2k (rikki)") == "Rifle I  2h (broken)", Lang.t("Kivääri I  2k (rikki)"))
+	Lang.use("fi", false)
+	# Taistelussa korjattu ase toimii kuten ehjä, ja tarinapomon ase jää ehjäksi
+	var b := await _mission("kill", 4)
+	_check(b.player.weapons.has(s["arms"]["two"]) and b.player.ammo[s["arms"]["two"]] == int(Rules.weapon(s["arms"]["two"])["capacity"]), "korjattu ase taistelussa")
+	var foe: Unit = b.enemies[0]
+	foe.arm(["revolver~1~hit=1"], "", [], Voxels.guns())
+	for boss: bool in [false, true]:
+		b._bags.clear()
+		b._boss = foe if boss else null
+		b._drop_loot(foe)
+		_check(b._bags[0]["loot"]["guns"] == ["revolver~1~hit=1" + ("" if boss else "!0")], "pudotettu ase: %s" % [b._bags[0]["loot"]])
+	b._boss = null
+	change_scene_to_file("res://town.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.has_method("_checkout"))
+	s["stash"] = ["rifle~1~damage=20!0", "shotgun!0", "elephant!300"]
+	s["money"] = 900
+	for page: String in ["smith", "arms"]:
+		current_scene.open(page)
+		await _wait(0.4)
+		await _shot("140_" + page)
+
+
+## Kohta 137: taso II vasta 4-5 pääkallosta, taso III vain harvoin nimetyllä bossilla.
+func _test_tiers(dice: RandomNumberGenerator) -> void:
+	var early := 0
+	for i in 6000:
+		early = maxi(early, Rules.tier(Campaign.roll_treasure(dice, 1 + i % 3).get("guns", ["revolver"])[0]))
+	_check(early == 1, "helpon aarteen korkein taso %d" % early)
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var s := Campaign.state
+	s["perks"] = ["maine", "tinkija", "kanta", "pimea"]
+	var shelf := func() -> Array:
+		var most := [0, 0, 9]
+		for i in 200:
+			Campaign.restock()
+			for id: String in s["guns"]["guns"] + s["guns"]["blades"]:
+				most[0] = maxi(most[0], Rules.tier(id))
+				most[1] += int(Rules.tier(id) == 2)
+			most[2] = mini(most[2], Rules.tier(s["guns"]["black"][0]))
+		return most
+	var before: Array = shelf.call()
+	_check(before[0] == 1 and before[2] == 1, "kaupassa aluksi enintään taso I: %s" % [before])
+	for skulls: int in [2, 3]:
+		s["mission"] = s["missions"][-1].duplicate(true)
+		s["mission"].merge({"difficulty": skulls, "objective": "kill", "series": ""}, true)
+		var result := {"outcome": "win", "kills": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "injuries": [], "healed": 0}
+		Campaign.finish(result)
+		_check(s["late"] == (skulls == 3), "%d pääkallon voitto: %s" % [skulls, s["late"]])
+	var after: Array = shelf.call()
+	_check(after[0] == 2 and after[2] == 2 and absf(after[1] / 12.0 - 2.0) < 1.4, "3 pääkallon voiton jälkeen taso II: %s / 1200" % [after])
+	for case: Array in [[5, false], [6, true]]:   # vanha tallennus
+		s.erase("late")
+		s["story"]["jack"]["done"] = case[0]
+		Campaign._update_old_save()
+		_check(s["late"] == case[1], "vanha tallennus, %d tarinatehtävää: %s" % [case[0], s["late"]])
+	_check([3, 4, 5].map(func(n: int) -> int: return Rules.tier(Foes.gun_for({"gun": "rifle~2~damage=20~hit=2"}, n))) == [1, 2, 2], "nimetyllä ei ole tason III asetta")
+	_check(Foes.gun_for({"gun": "rifle~2~damage=20~hit=2", "victims": ["Bob"]}, 1) == "rifle~2~damage=20~hit=2", "tappaja kantaa uhrin asetta")
 
 
 ## Kohta 133: tuli leviää puurakenteita pitkin.

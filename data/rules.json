@@ -35,17 +35,17 @@
   },
   "weapons": {
     "revolver": { "name": "Revolveri", "price": 100, "class": "one", "tags": ["pistol", "revolver"], "capacity": 6, "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
-    "pistol": { "name": "Pistooli", "price": 150, "class": "one", "tags": ["pistol", "pistooli"], "capacity": 11, "damage": [15, 30], "hit": 2, "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
-    "sawnoff": { "name": "Sahattu haulikko", "price": 120, "class": "one", "tags": ["pistol", "shotgun", "sawnoff"], "capacity": 2, "damage": [35, 55], "damage_both": [75, 105], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 90, "optimal_range": 3, "range": 3, "half_cover_absorb": 0.75 },
-    "shotgun": { "name": "Haulikko", "price": 150, "class": "two", "tags": ["shotgun", "haulikko"], "capacity": 2, "damage": [40, 60], "damage_both": [80, 110], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 35, "optimal_range": 4, "range": 4, "half_cover_absorb": 0.75 },
-    "rifle": { "name": "Kivääri", "price": 200, "class": "two", "tags": ["rifle", "kivaari"], "capacity": 4, "damage": [40, 55], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_min": 4, "optimal_range": 8, "penalty_per_tile": -1 },
-    "elephant": { "name": "Norsupyssy", "price": 300, "class": "two", "tags": ["rifle", "norsu"], "capacity": 1, "damage": [80, 120], "crit_chance": 0, "optimal_range": 8, "penalty_per_tile": -1, "actions": 2, "max_shots": 1, "prop_multiplier": 3, "metal_multiplier": 1 },
-    "bow": { "name": "Jousi", "price": 100, "class": "two", "tags": ["rifle", "bow"], "capacity": 6, "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 5, "penalty_per_tile": -1, "max_shots": 1, "silent": true },
+    "pistol": { "name": "Pistooli", "price": 250, "class": "one", "tags": ["pistol", "pistooli"], "capacity": 11, "damage": [15, 30], "hit": 2, "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
+    "sawnoff": { "name": "Sahattu haulikko", "price": 200, "class": "one", "tags": ["pistol", "shotgun", "sawnoff"], "capacity": 2, "damage": [35, 55], "damage_both": [75, 105], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 90, "optimal_range": 3, "range": 3, "half_cover_absorb": 0.75 },
+    "shotgun": { "name": "Haulikko", "price": 250, "class": "two", "tags": ["shotgun", "haulikko"], "capacity": 2, "damage": [40, 60], "damage_both": [80, 110], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 35, "optimal_range": 4, "range": 4, "half_cover_absorb": 0.75 },
+    "rifle": { "name": "Kivääri", "price": 450, "class": "two", "tags": ["rifle", "kivaari"], "capacity": 4, "damage": [40, 55], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_min": 4, "optimal_range": 8, "penalty_per_tile": -1 },
+    "elephant": { "name": "Norsupyssy", "price": 600, "class": "two", "tags": ["rifle", "norsu"], "capacity": 1, "damage": [80, 120], "crit_chance": 0, "optimal_range": 8, "penalty_per_tile": -1, "actions": 2, "max_shots": 1, "prop_multiplier": 3, "metal_multiplier": 1 },
+    "bow": { "name": "Jousi", "price": 150, "class": "two", "tags": ["rifle", "bow"], "capacity": 6, "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 5, "penalty_per_tile": -1, "max_shots": 1, "silent": true },
     "knife": { "name": "Puukko", "price": 40, "class": "melee", "tags": ["melee", "knife"], "damage": [20, 35], "crit_chance": 0.10, "throw_range": 4, "throw_crit": 0.40 },
     "fists": { "name": "Nyrkit", "class": "melee", "tags": ["melee"], "damage": [10, 15], "crit_chance": 0.10 },
-    "pick": { "name": "Hakku", "price": 80, "class": "melee", "tags": ["melee", "heavy", "pick"], "damage": [45, 60], "hit": -2, "crit_chance": 0.05, "prop_multiplier": 5, "metal_multiplier": 0 },
-    "axe": { "name": "Kirves", "price": 80, "class": "melee", "tags": ["melee", "heavy", "axe"], "damage": [40, 55], "crit_chance": 0.10 },
-    "machete": { "name": "Machete", "price": 60, "class": "melee", "tags": ["melee", "machete"], "double_hit": -7, "damage": [35, 45], "crit_chance": 0.10 },
+    "pick": { "name": "Hakku", "price": 110, "class": "melee", "tags": ["melee", "heavy", "pick"], "damage": [45, 60], "hit": -2, "crit_chance": 0.05, "prop_multiplier": 5, "metal_multiplier": 0 },
+    "axe": { "name": "Kirves", "price": 110, "class": "melee", "tags": ["melee", "heavy", "axe"], "damage": [40, 55], "crit_chance": 0.10 },
+    "machete": { "name": "Machete", "price": 80, "class": "melee", "tags": ["melee", "machete"], "double_hit": -7, "damage": [35, 45], "crit_chance": 0.10 },
     "slug": { "name": "Täyteisluoti", "class": "ammo", "tags": ["shotgun"], "damage": [60, 80], "headshot_multiplier": 3, "crit_chance": 0.05, "optimal_range": 8, "penalty_per_tile": -1 },
     "smoke": { "name": "Savupommi", "class": "throw", "tags": ["smoke"], "throw_range": 5, "blast_diameter": 5, "turns": 2 },
     "fire": { "name": "Polttopullo", "class": "throw", "tags": ["fire"], "throw_range": 5, "blast_diameter": 3, "damage": [15, 25], "turns": 2, "material_multiplier": 2 },
@@ -59,7 +59,7 @@
     "keg": { "name": "Ruutitynnyri", "blast_diameter": 5, "fire_chance": 0.2, "clear": 3, "damage": [60, 100], "behind_cover_multiplier": 0.5, "material_multiplier": 6 },
     "tnt": { "name": "TNT", "class": "throw", "tags": ["tnt"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "fuse_turns": [1, 4], "behind_cover_multiplier": 0.5, "material_multiplier": 10 }
   },
-  "tiers": { "names": ["", " I", " II", " III"], "price": [1, 2, 3, 3], "chance": [0.70, 0.25, 0.05], "reroll": 75, "upgrade_part": 0.5, "for_sale": 3 },
+  "tiers": { "names": ["", " I", " II", " III"], "price": [1, 2, 3, 3], "chance": [0.88, 0.10, 0.02], "early_chance": [0.90, 0.10, 0], "late_skulls": 4, "shop_skulls": 3, "early_max": 1, "broken_part": 0.1, "repair_part": 0.5, "reroll": 75, "upgrade_part": 0.5, "for_sale": 3 },
   "mods": {
     "damage": { "name": "Kova lataus", "melee": "Teroitettu", "roll": [10, 25], "unit": "% vauriota", "for": ["all"], "not": [] },
     "hit": { "name": "Tarkka", "roll": [1, 2], "unit": "osumiin", "for": ["all"], "not": ["shotgun"] },
@@ -185,18 +185,18 @@
     "end": "Viisi ratsastajaa katosi yöhön. Farmi on poissa, eikä kultakalakaan selvinnyt.\nAseenkantolupa on taskussasi. Loput on sinun käsissäsi."
   },
   "farm": {
-    "bed": { "name": "Sänky", "price": 400, "text": "Lepo omassa sängyssä on ilmainen." },
-    "forge": { "name": "Paja", "price": 800, "text": "Parannuksen arpominen uudelleen maksaa 50 $ eikä 75 $.", "reroll": 50 },
-    "stable": { "name": "Talli", "price": 800, "text": "Vihelletty hevonen saapuu yhdessä vuorossa.", "horse_turns": 1 },
-    "clinic": { "name": "Lääkärin huone", "price": 1200, "text": "Vamman hoito maksaa 100 $ eikä 150 $.", "doctor": 100 },
-    "house": { "name": "Talo", "price": 2000, "text": "Oma koti. Eläkkeellä kuistille tulee keinutuolit ja kukat." }
+    "bed": { "name": "Sänky", "price": 600, "text": "Lepo omassa sängyssä on ilmainen." },
+    "forge": { "name": "Paja", "price": 1200, "text": "Parannuksen arpominen uudelleen maksaa 50 $ eikä 75 $.", "reroll": 50 },
+    "stable": { "name": "Talli", "price": 1200, "text": "Vihelletty hevonen saapuu yhdessä vuorossa.", "horse_turns": 1 },
+    "clinic": { "name": "Lääkärin huone", "price": 1800, "text": "Vamman hoito maksaa 100 $ eikä 150 $.", "doctor": 100 },
+    "house": { "name": "Talo", "price": 4000, "text": "Oma koti. Eläkkeellä kuistille tulee keinutuolit ja kukat." }
   },
   "deeds": { "interest": 0.1, "interest_max": 100, "flowers": 3, "street": 8 },
   "road": { "after": 5, "skulls": 3, "tier": 1 },
   "train": { "tunnel_first": 5, "tunnel_turns": [2, 3], "tunnel_gap": [4, 5], "duck": 0.75, "horse_delay": 3, "uncouple_actions": 2 },
   "daily": { "perks": 14, "tier": 1, "skulls": 3 },
   "last_shot": { "seconds": 1.8, "speed": 0.25 },
-  "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01] }, "message_distance": 36, "burn_fuse": 2 },
+  "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01], "early_guns": [0.2, 0.05, 0] }, "message_distance": 36, "burn_fuse": 2 },
   "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "max": 40 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
@@ -255,8 +255,8 @@
     "petty": ["varasti karjaa", "huijasi korteissa", "varasti hevosen", "poltti ladon", "ryösti postivaunut", "pakeni vankilasta", "jätti saluunan laskun maksamatta", "möi väärää lääkettä"],
     "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
   "campaign": {
-    "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": 40, "kills_per_point": 12,
-    "reward_base": 60, "reward_per_difficulty": 40, "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
+    "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": [40, 80, 140, 220, 340], "kills_per_point": 12,
+    "rewards": [80, 140, 230, 360, 550], "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
     "practice_difficulty": 1, "exit_radius": 3.5, "group_gap": 7
   },
   "errands": {
@@ -296,11 +296,11 @@
     "plate": { "name": "Rintalevy", "perk": "levy", "max": 1, "parts": { "iron": 2 }, "text": "Ensimmäinen vartalo-osuma puolittuu eikä tee vammaa." }
   },
   "gear": {
-    "liivi": { "name": "Nahkaliivi", "price": 180, "effects": { "armor": 0.1 }, "text": "10 % vähemmän vauriota kaikesta." },
-    "saappaat": { "name": "Ratsastussaappaat", "price": 220, "effects": { "move": 0.5 }, "text": "+0,5 ruutua liikettä toimintoa kohti." },
-    "hansikkaat": { "name": "Duellistin hansikkaat", "rare": true, "price": 420, "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla." },
-    "terasliivi": { "name": "Teräsvuorattu liivi", "rare": true, "price": 480, "effects": { "armor": 0.1 }, "text": "10 % vähemmän vauriota. Toimii yhdessä nahkaliivin kanssa." },
-    "kolikko": { "name": "Onnenkolikko", "rare": true, "price": 380, "effects": { "crit": 0.05 }, "text": "+5 % kriittisen osuman todennäköisyyttä." }
+    "liivi": { "name": "Nahkaliivi", "price": 350, "effects": { "armor": 0.1 }, "text": "10 % vähemmän vauriota kaikesta." },
+    "saappaat": { "name": "Ratsastussaappaat", "price": 450, "effects": { "move": 0.5 }, "text": "+0,5 ruutua liikettä toimintoa kohti." },
+    "hansikkaat": { "name": "Duellistin hansikkaat", "rare": true, "price": 900, "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla." },
+    "terasliivi": { "name": "Teräsvuorattu liivi", "rare": true, "price": 1000, "effects": { "armor": 0.1 }, "text": "10 % vähemmän vauriota. Toimii yhdessä nahkaliivin kanssa." },
+    "kolikko": { "name": "Onnenkolikko", "rare": true, "price": 800, "effects": { "crit": 0.05 }, "text": "+5 % kriittisen osuman todennäköisyyttä." }
   },
   "perks": {
     "sitkea": { "tree": "survival", "needs": "", "at": [3, 0], "name": "Sitkeä", "effects": { "max_hp": 20 }, "text": "+20 max HP." },
@@ -325,7 +325,7 @@
     "maine": { "tree": "social", "needs": "", "at": [3, 0], "name": "Maine", "effects": { "reward": 0.1 }, "text": "Tehtävien palkkiot +10 %." },
     "tinkija": { "tree": "social", "needs": "maine", "at": [1, 1], "name": "Tinkijä", "effects": { "discount": 0.2 }, "text": "Kaikki kaupungin hinnat -20 %." },
     "kanta": { "tree": "social", "needs": "tinkija", "at": [1, 2], "name": "Kanta-asiakas", "effects": { "stock": 1 }, "text": "Kauppiaan varasto on kaksinkertainen." },
-    "pimea": { "tree": "social", "needs": "kanta", "at": [1, 3], "name": "Pimeä kauppa", "effects": { "black": 1 }, "text": "Kaupan takahuoneessa myydään harvinaisia varusteita ja aina yhtä tason II asetta." },
+    "pimea": { "tree": "social", "needs": "kanta", "at": [1, 3], "name": "Pimeä kauppa", "effects": { "black": 1 }, "text": "Kaupan takahuoneessa myydään harvinaisia varusteita ja aina yhtä tason I asetta. Ensimmäisen 3 pääkallon voiton jälkeen ase on tasoa II." },
     "palkkion": { "tree": "social", "needs": "tinkija", "at": [0, 2], "name": "Palkkionmetsästäjä", "effects": { "boss_reward": 0.5 }, "text": "Pomotehtävien palkkio +50 %." },
     "pahamaine": { "tree": "social", "needs": "maine", "at": [3, 1], "name": "Paha maine", "effects": { "scare": 0.1 }, "text": "Viholliset perääntyvät jo, kun HP:ta on 55 % (normaalisti 45 %)." },
     "kadetylos": { "tree": "social", "needs": "pahamaine", "at": [3, 2], "name": "Kädet ylös!", "effects": { "hands": 1 }, "text": "[Y] Enintään 6 ruudun päässä oleva vihollinen, jolla on alle 30 % HP:sta, antautuu. Lasketaan tapoksi ja tuo 15 $. 1 toiminto. Pomot eivät antaudu." },

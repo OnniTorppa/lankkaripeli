@@ -100,7 +100,7 @@ static func prepare(unit: Unit, setting: String, skulls: int, rng: RandomNumberG
 	var bombs := ["tnt", "fire", "nail"].any(func(id: String) -> bool: return unit.count(id) > 0)
 	perks = roll(rng, gun, false, _elite_perks(count_for(rng, setting, skulls), elite), perks, [], "", bombs)
 	perks = roll(rng, gun, true, _elite_perks(count_for(rng, setting, skulls), elite), perks, unit.data.get("likes", []), blade if unit.data.get("rush", false) else "")
-	var level := _gun_level(perks, skulls, rng)
+	var level := mini(_gun_level(perks, skulls, rng), Rules.most_tier(skulls))
 	if level > 0:
 		unit.arm([Rules.roll_weapon(rng, gun, level)], unit.melee_weapon, unit.knives, models)
 	give(unit, perks, rng, models)
@@ -255,6 +255,14 @@ static func new_named(rng: RandomNumberGenerator, skulls: int, setting: String, 
 
 
 ## Eliittikentässä perkit tuplataan vain taistelun ajaksi: karannut muistetaan omilla perkeillään.
+## Bossin ase tässä kentässä: helpoissa enintään taso I. Tappaja kantaa aina uhrinsa asetta.
+static func gun_for(foe: Dictionary, skulls: int) -> String:
+	var gun: String = foe["gun"]
+	if foe.has("victims"):
+		return gun
+	return Rules.lower(gun, Rules.most_tier(skulls))
+
+
 static func prepare_named(unit: Unit, foe: Dictionary, skulls: int, elite: bool, rng: RandomNumberGenerator, models: Dictionary) -> void:
 	var gun: String = foe["gun"]
 	var perks := perks_at(foe, skulls)

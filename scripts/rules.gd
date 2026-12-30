@@ -30,8 +30,8 @@ static func max_hp(base: int, effects: Dictionary, injuries: Array) -> int:
 
 ## Aseen luvut. Toinen samanlainen ase on tunnukseltaan esim. "revolver:2".
 static func weapon(id: String) -> Dictionary:
-	if not "~" in id:
-		return section("weapons")[id.get_slice(":", 0)]
+	if not "~" in id and not broken(id):
+		return section("weapons")[base(id)]
 	if not _tuned.has(id):
 		_tuned[id] = _tune(id)
 	return _tuned[id]
@@ -39,7 +39,28 @@ static func weapon(id: String) -> Dictionary:
 
 ## Aseen nimi ja kädet: 1k tai 2k, englanniksi 1h tai 2h (lang.gd). Lähitaisteluaseilla ei ole merkintää.
 static func title(id: String) -> String:
-	return weapon(id)["name"] + {"one": "  1k", "two": "  2k"}.get(weapon(id).get("class", ""), "")
+	return weapon(id)["name"].trim_suffix(BROKEN) + {"one": "  1k", "two": "  2k"}.get(weapon(id).get("class", ""), "") + (BROKEN if broken(id) else "")
+
+
+## Vihollisen pudottama ase on rikki: "rifle~1~hit=2!0". Korjatussa on nollan tilalla korjauksesta maksettu hinta (kohta 140).
+const BROKEN := " (rikki)"
+
+
+static func broken(id: String) -> bool:
+	return mark(id) == "0"
+
+
+static func mark(id: String) -> String:
+	return id.get_slice(":", 0).get_slice("!", 1) if "!" in id else ""
+
+
+static func with_mark(id: String, to: String) -> String:
+	return plain(id) + ("!" + to if to != "" else "")
+
+
+## Tunnus ilman toisen aseen numeroa ja korjausmerkintää.
+static func plain(id: String) -> String:
+	return id.get_slice(":", 0).get_slice("!", 0)
 
 
 ## Parannetun aseen luvut. Vaurio, vammat ja teräsluodit lisätään perkkien kanssa yhteen (unit.stats).
@@ -51,6 +72,8 @@ static func _tune(id: String) -> Dictionary:
 	for mod: String in m:
 		if section("mods")[mod].has("title"):
 			out["name"] = section("mods")[mod]["title"]
+	if broken(id):
+		out["name"] += BROKEN
 	if out.has("price"):
 		out["price"] = float(out["price"]) * float(rules["price"][tier(id)])
 	for pair: Array in [["capacity", "capacity"], ["cone", "cone_deg"], ["range", "optimal_range"], ["range", "range"], ["throw", "throw_range"]]:
@@ -72,13 +95,13 @@ static func _tune(id: String) -> Dictionary:
 
 
 static func tier(id: String) -> int:
-	return int(id.get_slice(":", 0).get_slice("~", 1)) if "~" in id else 0
+	return int(plain(id).get_slice("~", 1)) if "~" in id else 0
 
 
 ## Aseen parannukset: {"damage": 18, "hit": 1}.
 static func mods(id: String) -> Dictionary:
 	var out := {}
-	for part in id.get_slice(":", 0).split("~").slice(2):
+	for part in plain(id).split("~").slice(2):
 		out[part.get_slice("=", 0)] = int(part.get_slice("=", 1))
 	return out
 
@@ -119,6 +142,24 @@ static func add_mod(rng: RandomNumberGenerator, kind: String, with: Dictionary) 
 
 
 ## Uusi ase, jonka jokaisessa slotissa on arvottu parannus.
+## Korkein aseen taso näillä pääkalloilla: taso II vasta vaikeissa tehtävissä (kohta 137).
+static func most_tier(skulls: int) -> int:
+	var rules := section("tiers")
+	return 3 if skulls >= int(rules["late_skulls"]) else int(rules["early_max"])
+
+
+## Sama ase enintään annetulla tasolla. Pomojen erikoisominaisuus jää pois.
+static func lower(id: String, most: int) -> String:
+	if tier(id) <= most and not mods(id).keys().any(func(mod: String) -> bool: return section("mods")[mod].get("unique", false)):
+		return id
+	most = mini(most, tier(id))
+	var with := {}
+	for mod: String in mods(id):
+		if with.size() < most and not section("mods")[mod].get("unique", false):
+			with[mod] = mods(id)[mod]
+	return make_id(base(id), most, with)
+
+
 static func roll_weapon(rng: RandomNumberGenerator, kind: String, level: int) -> String:
 	var with := {}
 	for i in level:
@@ -139,7 +180,7 @@ static func mod_text(id: String) -> String:
 
 
 static func base(id: String) -> String:
-	return id.get_slice(":", 0).get_slice("~", 0)
+	return plain(id).get_slice("~", 0)
 
 
 static func has_tag(id: String, tag: String) -> bool:

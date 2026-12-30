@@ -240,7 +240,7 @@ static func _missions() -> Array:
 static func _experience() -> Array:
 	var c := Rules.section("campaign")
 	return [
-		Lang.f("Onnistunut tehtävä antaa %d kokemusta jokaista pääkalloa kohti. Uusi taso antaa yhden pisteen.", int(c["mission_xp"])),
+		Lang.f("Onnistunut tehtävä antaa pääkallojen mukaan %s kokemusta. Uusi taso antaa yhden pisteen.", " / ".join(c["mission_xp"].map(func(n: float) -> String: return str(int(n))))),
 		Lang.t("Pisteellä saat perkin puista Survival, Crafting ja Social."),
 		Lang.f("Tappopuun piste tulee joka %d. taposta.", int(c["kills_per_point"])),
 		Lang.t("Perkin voi ottaa, kun siihen johtava perkki on otettu. Joissakin perkeissä on monta tasoa."),
@@ -266,6 +266,8 @@ static func _crafting() -> Array:
 	var out := [
 		Lang.t("Tarvikkeita saa kaatuneilta vihollisilta ja kaupasta. Valmista esineitä tämän kirjan sivulla Valmistus, kun olet kaupungissa."),
 		Lang.t("Aseen taso I-III kertoo, montako parannusta aseessa on."),
+		Lang.f("Vihollisen pudottama ase on rikki. Sitä voi käyttää vasta, kun aseseppä on korjannut sen hintaan %d %% aseen hinnasta. Rikkinäisestä saat myydessä %d %% hinnasta ja korjatusta lisäksi korjauksen hinnan.", [_percent(Rules.section("tiers")["repair_part"]), _percent(Rules.section("tiers")["broken_part"])]),
+		Lang.f("Kaupoissa on tason II aseita vasta, kun olet voittanut vähintään %d pääkallon tehtävän. Tason III aseita on vain jengien pomoilla ja joskus hahmosi tappajalla.", int(Rules.section("tiers")["shop_skulls"])),
 		Lang.f("Aseseppä nostaa aseen tasolle I perkillä Asemuutokset ja tasolle II perkillä Mestariase. Yhden parannuksen voi arpoa uudelleen hintaan %d $.", Campaign.reroll_price()),
 		Lang.t("Mitä voi valmistaa ja minkä perkin se vaatii:"),
 	]

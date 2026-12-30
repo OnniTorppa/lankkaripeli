@@ -7,8 +7,8 @@ const Campaign := preload("res://scripts/campaign.gd")
 
 ## Rivit: {"kind", "id", "count"}. kind: "item" = tarvike, "gear" = varuste, "knife" = puukko,
 ## "guns", "blades" tai "black" = hyllyn ase. Hyllyn aseella on myös "index".
-## Asesepän työt: "up" = tason nosto, "reroll" = arvonta (myös "mod"), "saw" = sahaus, "sell" = myynti. Niillä on "where" (campaign.gd).
-const JOBS := {"up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_gear": "Myy: %s"}
+## Asesepän työt: "fix" = korjaus, "up" = tason nosto, "reroll" = arvonta (myös "mod"), "saw" = sahaus, "sell" = myynti. Niillä on "where" (campaign.gd).
+const JOBS := {"fix": "Korjaa: %s", "up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_gear": "Myy: %s"}
 const PLAIN := {"item": "shop", "sell_item": "shop", "gear": "gear", "sell_gear": "gear"}   # tarvikkeet ja varusteet: rules.jsonin kohta
 var lines: Array[Dictionary] = []
 
@@ -21,6 +21,7 @@ static func price_of(line: Dictionary) -> int:
 	match line["kind"]:
 		"up": return Campaign.upgrade_price(line["id"])
 		"reroll": return Campaign.reroll_price()
+		"fix": return Campaign.repair_price(line["id"])
 		"saw": return 0
 		"sell": return -Campaign.sell_price(line["id"])
 		"sell_item", "sell_gear": return -Campaign.resale(PLAIN[line["kind"]], line["id"])
@@ -118,7 +119,7 @@ func pay() -> bool:
 	if lines.any(func(line: Dictionary) -> bool: return line.has("where") and not _is_there(line)):
 		return false
 	# Ensin työt, sitten myynnit ja viimeisenä ostot, jotta aseiden paikat eivät siirry kesken.
-	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw"])
+	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw", "fix"])
 	var sales := lines.filter(func(line: Dictionary) -> bool: return line["kind"] == "sell")
 	sales.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["where"][1] > b["where"][1])
 	var shelf := lines.filter(func(line: Dictionary) -> bool: return not JOBS.has(line["kind"]))
@@ -131,6 +132,7 @@ func pay() -> bool:
 			match line["kind"]:
 				"up": done = Campaign.upgrade(line["where"])
 				"reroll": done = Campaign.reroll(line["where"], line["mod"])
+				"fix": done = Campaign.repair(line["where"])
 				"sell_item": done = Campaign.sell_item(line["id"])
 				"sell_gear": done = Campaign.sell_gear(line["id"])
 				"saw": done = Campaign.saw(line["where"][1])

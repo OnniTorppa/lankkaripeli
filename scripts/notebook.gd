@@ -300,6 +300,9 @@ func _arms() -> void:
 			if id in seen or Rules.weapon(id)["class"] != group[1]:
 				continue
 			seen.append(id)
+			if Rules.broken(id):   # aseseppä korjaa
+				box.add_child(_gun(id, []))
+				continue
 			var buttons: Array = [Ui.button(Lang.t("Ota mukaan"), _do.bind("arms", Campaign.carry.bind(id, group[1]), Lang.f("Mukana: %s", Rules.weapon(id)["name"])), true, 15)]
 			if group[1] == "one" and dual:
 				buttons.append(Ui.button(Lang.t("Toiseen käteen"), _do.bind("arms", Campaign.carry.bind(id, "one2"), Lang.f("Toisessa kädessä: %s", Rules.weapon(id)["name"])), true, 15))
@@ -378,7 +381,7 @@ func _info() -> void:
 
 ## Kappaleet sivuiksi sen mukaan, mitä sivulle mahtuu.
 func _sheets(lines: Array) -> Array:
-	var room := _area(1).size.y - 44.0 - 46.0 - 56.0   # reunat, otsikko ja sivunapit
+	var room := _area(1).size.y - 44.0 - 46.0 - 72.0   # reunat, otsikko, sivunapit ja vähän väljyyttä
 	var font := get_theme_default_font()
 	var out: Array = [[]]
 	var used := 0.0

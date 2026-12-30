@@ -103,7 +103,7 @@ func select(i: int) -> void:
 		if Campaign.elite_of(m):
 			_details.add_child(Ui.label(Lang.t("Eliittikenttä"), 19, Color("ff6a5a")))
 		_details.add_child(Ui.label(Campaign.enemy_text(m), 20, Color("ff9a70")))
-		_details.add_child(Ui.label(Lang.f("Kokemus: %d XP", (int(Rules.section("campaign")["mission_xp"]) * int(m["difficulty"]))), 20))
+		_details.add_child(Ui.label(Lang.f("Kokemus: %d XP", Campaign.mission_xp(int(m["difficulty"]))), 20))
 		_details.add_child(Ui.label(Lang.f("Palkkio: %d $", Campaign.reward_of(m)), 22, Ui.GOLD))
 		var dark := Campaign.is_night(float(m["hour"]))
 		_details.add_child(Ui.label(Lang.f("Aika: %s, klo %d%s", [time_of_day(int(m["hour"])), int(m["hour"]), Lang.f(". Näkyvyys %d ruutua", int(Rules.section("alert")["night_sight"])) if dark else ""]), 20))

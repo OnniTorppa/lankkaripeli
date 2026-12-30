@@ -81,7 +81,7 @@ static func heal(index: int, injury: String) -> bool:
 static func guns_for() -> Array:
 	var out: Array = [""]
 	for id: String in Campaign.state["stash"]:
-		if Rules.tier(id) == 0 and Rules.weapon(id).has("capacity") and not id in out:
+		if Rules.tier(id) == 0 and not Rules.broken(id) and Rules.weapon(id).has("capacity") and not id in out:
 			out.append(id)
 	return out
 

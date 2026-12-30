@@ -466,7 +466,7 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 
 ### 42. Nemesis: tappajasi jää henkiin
 **Kohta 79 korvaa tästä HP:n, perkit ja säännön yhdestä nemesiksestä.** Muut säännöt pätevät.
-- Vihollinen, joka tappoi hahmon, saa nimen ja kantaa hahmon parasta asetta (enintään tier II) seuraavassa seikkailussa.
+- Vihollinen, joka tappoi hahmon, saa nimen ja kantaa hahmon parasta asetta (enintään tier III, kohta 137) seuraavassa seikkailussa.
 - Hän ilmestyy samalla pääkallotasolla, jolla hahmo kuoli. Tehtävä merkitään karttaan, esim. "Bob Virtasen tappaja".
 - Hän käyttää pomon tekoälyä.
 - Jos hän karkaa kentältä, hänet voi kohdata uudestaan toisessa kentässä.
@@ -758,12 +758,12 @@ Perustelu: ilman toista hyökkäystä eliittikenttä olisi tavallista helpompi. 
 ### 79. Bossiketju: vihollinen kasvaa tappamalla sinut
 Käyttäjän päätös 27.12.2026. Ketju: **vihollinen -> bossi -> bossi+1 -> bossi+2 -> merkittävä bossi**.
 
-- Kun tavallinen vihollinen tappaa pelaajan hahmon, hänestä tulee nimetty bossi (kohta 76). Hän ottaa hahmon aseen ja käyttää sitä kuten nemesis (kohta 42).
+- Kun tavallinen vihollinen tappaa pelaajan hahmon, hänestä tulee nimetty bossi (kohta 76). Hän ottaa hahmon aseet ja käyttää niitä (kohta 141 korvaa aiemmat säännöt aseen vaihtumisesta).
 - Kun nimetty bossi tappaa hahmon, hän säilyttää nimensä, ulkonäkönsä ja perkkinsä ja saa yhden uuden perkin. Näillä perkeillä ei ole ylärajaa.
 - Kun hän on tappanut hahmon **kolmesti bossina**, hänestä tulee merkittävä bossi, ja kartalle avautuu hänen oma tehtävähaaransa. Se toimii kuten viiden tarinapomon haarat, mutta siinä on 5 tehtävää, ja viides on taistelu häntä vastaan.
 - **Myös ladattu kuolema kasvattaa tappajaa** (käyttäjän päätös): "Lataa tallennus" ei pyyhi tappoa pois. Tappaja poistuu siitä kentästä, tilalle tulee tavallinen vihollinen, ja tappaja ilmestyy kartalle omana tehtävänään.
   - Oletus: hän saa kopion hahmon aseesta. Ladatun tallennuksen hahmo pitää omansa, koska aseen menetys tekisi uudesta yrityksestä vaikeamman.
-  - Oletus: kopio on samaa tasoa, enintään tier II, ja sen saa hänen kuollessaan. Siksi bossi pudottaa ladatuista kuolemista enintään yhden aseen, ettei kuolemalla voi monistaa aseita.
+  - Oletus: kopio on samaa tasoa, enintään tier III, kohta 137, ja sen saa hänen kuollessaan. Siksi bossi pudottaa ladatuista kuolemista enintään yhden aseen, ettei kuolemalla voi monistaa aseita.
   - Oletus: tappo tallennetaan heti kuoleman hetkellä, joten pelin sulkeminen ei auta.
   - Oletus: jos tappaja on muistettu bossi omassa tehtävässään, hän pysyy siinä uutta perkkiä vahvempana. Tehtävä on vapaaehtoinen, joten pelaaja ei jää jumiin. Sama pätee merkittävän bossin viidenteen tehtävään.
   - Oletus: ei koske prologia, harjoitusta, päivän haastetta eikä hautausmaan muisteluja. Viisi tarinapomoa eivät kasva.
@@ -777,7 +777,7 @@ Käyttäjän päätös 27.12.2026. Ketju: **vihollinen -> bossi -> bossi+1 -> bo
   - Haaran pääkallot ovat 1, 2, 3, 4 ja 5. Neljäs tehtävä on leirin sijainnin varastaminen kuten muissakin haaroissa.
   - Haara ei ole pakollinen pelin voittamiseen. Kun hahmo kuolee, haaran eteneminen alkaa alusta.
   - Bossien määrällä ei ole ylärajaa, eikä kukaan unohdu (käyttäjän päätös). Uusiutuminen pysähtyy kolmeen (kohta 81), joten määrä kasvaa yli sen vain, kun joku tappaa pelaajan. Merkittäviä bosseja on yksi kerrallaan: muut kolme tappoa saaneet odottavat vuoroaan tasolla +2.
-  - Kun bossi kuolee, hän on lopullisesti poissa ja pudottaa kaikki uhriensa aseet, jotka hänellä on (enintään tier II).
+  - Kun bossi kuolee, hän on lopullisesti poissa ja pudottaa kaikki uhriensa aseet, jotka hänellä on (enintään tier III, kohta 137).
   - 1-2 pääkallon tehtävässä hän hyökkää kerran vuorossa kuten ennen (kohta 42).
 
 **Bossien ulkonäkö** (käyttäjän päätös): vihollisen oma ulkonäkö tallennetaan, ja hän saa siitä komeamman asun. Kasvot, iho, hiukset, parta, keho ja sukupuoli pysyvät aina samoina, joten pelaaja tunnistaa tappajansa.
@@ -1479,6 +1479,8 @@ Käyttäjän päätös 29.12.2026: uusi ulkoasu, tuli on maassa, polttaa kaikenl
 - Kipinöitä, tummaa savua ylhäällä (ei estä näkyvyyttä), lepattava valo ja mustunut maa, joka jää taistelun loppuun. Palava esine tummuu ennen kuin hajoaa.
 - Palavat ruudut erottuvat yhä selvästi.
 
+**Kohta 142 korvaa vaurion, lattiat ja sateen.**
+
 **Leviäminen** (luvut oletuksia)
 - Syttyvät: puu (lankku ja tukki), kangas, heinä, lehdet ja ruuti (`BURNS`). Kivi, metalli ja hiekka eivät pala.
 - Polttopullo sytyttää halkaisijan 3 kuten nyt. Paljas maa palaa 2 vuoroa kuten nyt, eikä tuli leviä sitä pitkin.
@@ -1486,7 +1488,7 @@ Käyttäjän päätös 29.12.2026: uusi ulkoasu, tuli on maassa, polttaa kaikenl
 - Kierroksen lopussa jokainen palava esine sytyttää yhden viereisen palavan esineen 40 %:n todennäköisyydellä, heinä, kangas ja lehdet 80 %. Myös ylös- ja alaspäin: seinästä kattoon ja välipohjaan. Ei vinottain eikä tyhjän ruudun yli.
 - Ruutitynnyri räjähtää heti syttyessään, kuten nyt vauriosta.
 - Palavassa ruudussa oleva hahmo saa 15-25 vauriota kuten nyt. Seinän palaminen ei vahingoita vieressä seisovaa.
-- Sade sammuttaa ja estää leviämisen.
+- Sade: kohta 142.
 - Simuloitu 9 x 6 -talo: 10 vuorossa hajonnut noin 20 %, 20 vuorossa noin 55 %. Enintään noin 10 ruutua palaa kerralla.
 - Enintään 40 palavaa ruutua kentällä, jotta peli ei hidastu.
 
@@ -1570,8 +1572,8 @@ Käyttäjän päätös 30.12.2026: pelaajan pitäisi ruveta saamaan tason II ase
 - **Asekauppa ja pimeä kauppa:** tason II aseita myydään vasta, kun hahmo on voittanut ensimmäisen vähintään 3 pääkallon tehtävän (käyttäjän päätös 30.12.2026). Pimeässä kaupassa on sitä ennen taso I, sen jälkeen aina II.
 - **Asekaupan harvinaisuus** (käyttäjän päätös 30.12.2026: tasot I ja II harvinaisemmiksi, luvut oletuksia): ennen 3 pääkallon voittoa taso 0 90 % ja taso I 10 %, sen jälkeen 88 / 10 / 2 % (ennen 70 / 25 / 5). Kuuden aseen hyllyssä on ainakin yksi taso I 47 %:n (ennen 82 %) ja taso II 11 %:n (ennen 26 %) todennäköisyydellä vuorokaudessa.
 - **Aarre (132):** 1-3 pääkallolla enintään taso I (5 %). 4-5 pääkallolla kuten nyt: 4 % taso I, 1 % taso II.
-- **Taso III** (oletus): nimetty bossi kantaa sellaista 3 %:n todennäköisyydellä 4 pääkallon ja 5 %:n 5 pääkallon tehtävässä. Nimetty bossi on 25-35 %:ssa tehtävistä, joten ase löytyy noin joka 60. viiden pääkallon tehtävässä. Ei erikoisominaisuutta, se on vain tarinapomoilla. Ase jää, kun bossin tappaa.
-- Tarinapomojen tason III aseet ennallaan. Tappaja kantaa yhä uhrinsa omaa asetta, enintään taso II, kaikilla pääkalloilla (oletus: pelaaja on jo ansainnut sen).
+- **Taso III vain tarinapomoilla ja nemesiksellä** (käyttäjän päätös 30.12.2026). Muut nimetyt bossit ja tavalliset viholliset: enintään taso II, ja sekin vasta 4-5 pääkallolla.
+- Tarinapomojen tason III aseet ennallaan. Nemesiksen aseen taso: kohta 141. Erikoisominaisuus ei siirry hänelle. Kaikilla pääkalloilla.
 - Tien kohtaamisen palkinto on jo taso I, ei muutosta.
 - Mestariase-perkillä saa nostaa aseen tasolle II milloin tahansa, kuten nyt (käyttäjän päätös 30.12.2026).
 
@@ -1606,6 +1608,49 @@ Käyttäjän päätös 30.12.2026.
 - Rikkinäinen ase näkyy varastossa, saalisluettelossa ja kaupassa sanalla "rikki". Korjaus kulkee ostoskärryn kautta.
 - Laskettu Normaalilla: aseiden myynti tuo noin 50 / 80 / 120 $ 3 / 4 / 5 pääkallon tehtävästä, kun vanhalla 50 %:n säännöllä se olisi noin 270 / 400 / 600 $.
 - Tarinapomojen ja hahmon tappajan aseet ovat ehjiä (käyttäjän päätös 30.12.2026). Oletus: niiden myynti on 50 % kuten nyt. Muiden nimettyjen bossien aseet ovat rikki.
+
+### 141. Nemesis pitää ensimmäisen uhrinsa aseet ja kehittää niitä
+Käyttäjän päätös 30.12.2026. Korvaa säännön, jossa nemesis vaihtaa joka tapolla viimeisimmän uhrin aseeseen ja hänen perkkinsä sovitetaan siihen uudestaan.
+
+**Ensimmäinen tappo**
+- Nemesis ottaa hahmon mukana olleet aseet. Hänen perkkinsä valitaan niiden mukaan.
+- Oletus: pääase on hahmon lempiase, jos se on ampuma-ase, muuten paras ampuma-ase. Lähitaisteluase on mukana iholla käytettäväksi. Asetasot säilyvät. Tarinapomon erikoisominaisuus ei siirry.
+
+**Seuraavat tapot**
+- Nemesiksen omat aseet eivät vaihdu. Uusi perkki tulee kuten ennen (kohta 79) ja sopii hänen omiin aseisiinsa. Vanhoja perkkejä ei enää vaihdeta.
+- Hän ottaa uhrin lempiaseen varastoonsa. Hän ei käytä sitä taistelussa.
+- Jos uhrilla oli korkeamman tason ase kuin nemesiksen pääase, pääase nousee samalle tasolle (enintään III). Jokaiselle uudelle tasolle arvotaan uusi parannus, vanhat säilyvät.
+- Oletus: verrataan uhrin mukana olleiden aseiden korkeinta tasoa. Taso ei koskaan laske.
+
+**Kun nemesis kuolee**
+- Pelaaja saa ensimmäisen uhrin aseet ja kaikki varaston lempiaseet ehjinä.
+- Nemesiksen aseeseen lisäämät tasot ja parannukset katoavat: ase palaa siihen tasoon ja niihin parannuksiin, jotka sillä oli, kun hän otti sen.
+- Kartan ja etsintäkuulutuksen tiedoissa näkyy hänen nykyinen aseensa ja varastonsa.
+
+**Oletuksia**
+- Koskee kaikkia bossiketjun tappajia. Nimetty bossi, jolla on jo oma ase, ottaa ensimmäisen tapponsa jälkeen uhrin aseet kuten tavallinen vihollinen, ja siitä alkaen ne pysyvät.
+- Ladattu kuolema: vain yksi kopio kuten ennen, jotta aseita ei voi monistaa. Tason nousu koskee myös ladattua kuolemaa.
+- Jo olemassa olevat nemesikset pitävät nykyisen aseensa pääaseena.
+
+### 142. Tuli tuhoaa hitaammin, palaa lautalattioilla ja sammuu sateessa vähitellen
+Käyttäjän päätös 30.12.2026 videon perusteella (mallikuvat/talopalo.mp4): leviämisen tahti on hyvä, mutta tuli tuhoaa ympäristöä liian nopeasti. Sateessa palon pitää sammua nopeasti niin, että talosta palaa noin 20 %. Tulen pitää levitä myös puisia lattioita pitkin.
+
+- **Leviämisen tahti ennallaan:** 40 % / 80 % kierroksessa.
+- **Vaurio rakenteille puoleen** (oletus): 30-50 -> 15-25 kierroksessa (`material_multiplier` 2 -> 1). Vaurio hahmoille ennallaan 15-25.
+- **Lautalattia syttyy** (oletukset): myös pohjakerroksen lattia (`Ground.Kind.PLANK`) syttyy 40 %:n todennäköisyydellä, palaa 4 kierrosta ja levittää tulta viereisiin. Sen jälkeen se on hiiltynyt eikä syty uudestaan. Lattia ei häviä, joten siinä voi kävellä. Yläkerran lattiat palavat ja sortuvat kuten nyt.
+- **Sade** (luvut oletuksia): tuli ei enää sammu heti. Palo etenee 8 kierrosta normaalisti. Sitten se ei enää leviä, ja jokainen palava ruutu sammuu 25 %:n todennäköisyydellä kierroksessa. Sään teksti "tuli sammuu heti" muuttuu, esim. "tuli sammuu vähitellen".
+- Paljas maa palaa 2 kierrosta kuten nyt, myös sateessa. Oletus: ruutitynnyrin räjähdys sytyttää tulia (kohta 134) nyt myös sateessa, ja ne sammuvat saman säännön mukaan.
+
+Laskettu version 40 kopiolla samoissa taloissa kuin videossa:
+
+| Tuhoutunut talosta | Kierros 5 | 10 | 15 | 20 | 30 | 40 |
+|---|---|---|---|---|---|---|
+| Video (vanhat säännöt) | 6 % | 29 % | 40 % | 47 % | 49 % | - |
+| Uudet, kuiva sää (3 paloa) | 0-1 % | 6-18 % | 28-33 % | 40-42 % | 64-73 % | 80-92 % |
+
+- Sateessa 10 paloa kahdessa talossa: tuhoa 9-28 %, keskimäärin 18 %, sammui kierroksilla 15-18.
+- Pullo tekee seinään aukon hitaammin, mutta kuivalla säällä pitkä palo vie lopulta lähes koko talon, koska lattiat levittävät tulta.
+- Lattioiden takia raja 40 palavaa ruutua tulee usein täyteen. Tarkistettava, ettei vuoron vaihto hidastu (testaaja mittasi 40 ruudulla 0,5-2 s).
 
 ## Harkinnassa
 

@@ -769,7 +769,7 @@ func _train(index: int, tree: String, picked := "", fresh := false) -> void:
 	box.add_child(Ui.row([Ui.button(Lang.t("Vahvista koulutus"), _do.bind("pals", Pals.train.bind(index, _draft), Lang.t("Koulutus on valmis")), _draft.size() == pal["perks"].size()), Ui.button(Lang.t("Peru"), open.bind("pals"))]))
 
 
-## Harvinaiset varusteet ja yksi tason II ase.
+## Harvinaiset varusteet ja yksi parannettu ase.
 func _black_market() -> void:
 	var box := _shop_window("black", Lang.t("Pimeä kauppa"), 1040)
 	for id: String in Rules.section("gear"):
@@ -896,9 +896,11 @@ func _smith_row(list: Control, where: Array) -> void:
 	var money := cart.left()
 	var why := Lang.t("Kärryssä") if cart.busy(where) else ""
 	var buttons: Array = []
+	if Rules.broken(id):
+		buttons.append(Ui.deal(Campaign.repair_price(id), money, Lang.t("Korjaa"), _add_job.bind("fix", where), why, 15))
 	if Campaign.can_upgrade(id):
 		buttons.append(Ui.deal(Campaign.upgrade_price(id), money, Lang.t("Nosta tasoa"), _add_job.bind("up", where), why, 15))
-	if where[0] == "stash" and Rules.base(id) == "shotgun" and Campaign.effects().has("smith"):
+	if where[0] == "stash" and Rules.base(id) == "shotgun" and not Rules.broken(id) and Campaign.effects().has("smith"):
 		buttons.append(Ui.button(Lang.t("Sahaa"), _add_job.bind("saw", where), why == "", 15))
 	if where[0] == "stash" or (where[0] == "knives" and Rules.tier(id) > 0):
 		buttons.append(Ui.button(Lang.f("Myy %d $", Campaign.sell_price(id)) if why == "" else why, _add_job.bind("sell", where), why == "", 15))
@@ -906,7 +908,7 @@ func _smith_row(list: Control, where: Array) -> void:
 		buttons.append(Ui.label("mukana", 16, PerkTree.LEARNED))
 	list.add_child(_gun_row(id, buttons))
 	var mods := Rules.mods(id)
-	if not mods.is_empty():
+	if not mods.is_empty() and not Rules.broken(id):
 		var row: Array = [Ui.label(Lang.t("Arvo uudelleen:"), 15, Ui.FADED.lightened(0.25), 140), Ui.label(Lang.f("%d $", Campaign.reroll_price()), 15, Ui.GOLD if money >= Campaign.reroll_price() else Ui.SHORT, 60)]
 		for mod: String in mods:
 			row.append(Ui.button(Rules.section("mods")[mod]["name"], _add_job.bind("reroll", where, mod), why == "" and money >= Campaign.reroll_price(), 14))

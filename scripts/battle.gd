@@ -399,6 +399,7 @@ func _prepare_units(difficulty: int) -> void:
 				if _rival.is_empty():
 					_rival = Foes.new_named(luck, difficulty, setting, enemy.person.get("woman", false))
 				_rival["person"] = enemy.person
+				_rival["gun"] = Foes.gun_for(_rival, difficulty)
 				Foes.prepare_nemesis(enemy, _rival, difficulty, luck, Voxels.guns())
 				continue
 			if enemy == _named:
@@ -406,6 +407,7 @@ func _prepare_units(difficulty: int) -> void:
 				if _named_foe.is_empty():
 					_named_foe = Foes.new_named(luck, difficulty, setting, enemy.person.get("woman", false))
 				_named_foe["person"] = enemy.person
+				_named_foe["gun"] = Foes.gun_for(_named_foe, difficulty)
 				Foes.prepare_named(enemy, _named_foe, difficulty, _elite, luck, Voxels.guns())
 				continue
 			Foes.prepare(enemy, setting, difficulty, luck, Voxels.guns(), _elite)
@@ -4695,7 +4697,8 @@ func _drop_loot(unit: Unit) -> void:
 	if (unit == _named and _named_foe.has("victims")) or (unit == _boss and _rival.has("victims")):
 		guns = []   # muistetun bossin aseet tulevat voiton palkkiona
 	if not guns.is_empty():
-		found["guns"] = [guns[0].get_slice(":", 0)]
+		var whole: bool = Rules.base(guns[0]) == "knife" or (unit == _boss and _rival.is_empty())   # tarinapomon ase on ehjä
+		found["guns"] = [Rules.with_mark(guns[0], "" if whole else "0")]
 	if found.is_empty():
 		return
 	var node := Voxels.build(Voxels.loot_bag(), Voxels.PERSON_SIZE * 1.3, Vector3(-0.5, 0, -0.5))

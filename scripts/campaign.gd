@@ -30,7 +30,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0,
-		"wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
+		"late": false, "new_pay": true, "wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
 	}
 	fill_bosses()
 	sign_license(person)
@@ -77,6 +77,14 @@ static func _update_old_save() -> void:
 	for extra: Array in [["farm", []], ["road", []], ["deeds", {}], ["known", []], ["reputation", 0], ["tries", 0], ["successes", 0]]:
 		if not state.has(extra[0]):
 			state[extra[0]] = extra[1]
+	if not state.has("new_pay"):   # kohta 139: tarjolla olevat tehtävät saavat uudet palkkiot
+		state["new_pay"] = true
+		for mission: Dictionary in state["missions"] + [state["mission"], state["mission"].get("road", {})]:
+			if int(mission.get("reward", 0)) > 0 and Rules.section("objectives").has(mission.get("objective", "")):
+				mission["reward"] = base_reward(mission["objective"], int(mission["difficulty"]))
+	if not state.has("late"):   # vanha tallennus: tarinan eteneminen kertoo, onko vaikea tehtävä jo voitettu
+		var first: int = Rules.section("story")["skulls"].find_custom(func(n: float) -> bool: return n >= float(Rules.section("tiers")["shop_skulls"]))
+		state["late"] = state.get("story", {}).values().any(func(step: Dictionary) -> bool: return step.get("won", false) or int(step["done"]) > first)
 	if not state.has("setting"):
 		state["setting"] = "normal"
 	if not state.has("arms"):
@@ -346,7 +354,7 @@ static func restock() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var kinds: Array = _for_sale()["guns"]
-		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds[rng.randi_range(0, kinds.size() - 1)], 2)]
+		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds[rng.randi_range(0, kinds.size() - 1)], 2 if state.get("late", false) else int(Rules.section("tiers")["early_max"]))]
 	state["stock"] = {}
 	for id: String in Rules.section("shop"):
 		if Rules.section("shop")[id].has("stock"):
@@ -414,7 +422,7 @@ static func roll_guns() -> void:
 		state["guns"][part] = []
 		for i in int(Rules.section("tiers")["for_sale"]):
 			var roll := rng.randf()
-			var chance: Array = Rules.section("tiers")["chance"]
+			var chance: Array = Rules.section("tiers")["chance" if state.get("late", false) else "early_chance"]
 			var level := 0 if roll < chance[0] else (1 if roll < chance[0] + chance[1] else 2)
 			state["guns"][part].append(Rules.roll_weapon(rng, kinds[part][rng.randi_range(0, kinds[part].size() - 1)], level))
 
@@ -444,17 +452,32 @@ static func gun_at(where: Array) -> String:
 
 
 static func _set_gun(where: Array, id: String) -> void:
-	state[where[0]][where[1]] = {"tier": Rules.tier(id), "mods": Rules.mods(id)} if where[0] == "knives" else id
+	state[where[0]][where[1]] = {"tier": Rules.tier(id), "mods": Rules.mods(id)} if where[0] == "knives" else Rules.with_mark(id, Rules.mark(gun_at(where)))
 
 
 ## Arpoo yhden slotin uudelleen: sekä parannus että sen arvo vaihtuvat.
 static func reroll(where: Array, mod: String) -> bool:
 	var id := gun_at(where)
 	var with := Rules.mods(id)
-	if not with.has(mod) or not pay(reroll_price()):
+	if not with.has(mod) or Rules.broken(id) or not pay(reroll_price()):
 		return false
 	with.erase(mod)
 	_set_gun(where, Rules.make_id(Rules.base(id), Rules.tier(id), Rules.add_mod(_dice(), Rules.base(id), with)))
+	save()
+	return true
+
+
+static func repair_price(id: String) -> int:
+	return cost(float(Rules.weapon(id)["price"]) * float(Rules.section("tiers")["repair_part"]))
+
+
+## Korjattu ase muistaa korjauksen hinnan, koska myydessä sen saa takaisin.
+static func repair(where: Array) -> bool:
+	var id := gun_at(where)
+	var price := repair_price(id)
+	if not Rules.broken(id) or not pay(price):
+		return false
+	state[where[0]][where[1]] = Rules.with_mark(id, str(price))
 	save()
 	return true
 
@@ -465,7 +488,7 @@ static func upgrade_price(id: String) -> int:
 
 
 static func can_upgrade(id: String) -> bool:
-	return id != "" and Rules.tier(id) < mini(2, int(effects().get("smith", 0)))
+	return id != "" and not Rules.broken(id) and Rules.tier(id) < mini(2, int(effects().get("smith", 0)))
 
 
 static func upgrade(where: Array) -> bool:
@@ -479,7 +502,7 @@ static func upgrade(where: Array) -> bool:
 
 ## Haulikosta tulee sahattu haulikko. Sopimaton parannus vaihtuu arvottuun.
 static func saw(index: int) -> bool:
-	if effects().get("smith", 0) < 1 or index >= state["stash"].size() or Rules.base(state["stash"][index]) != "shotgun":
+	if effects().get("smith", 0) < 1 or index >= state["stash"].size() or Rules.base(state["stash"][index]) != "shotgun" or Rules.broken(state["stash"][index]):
 		return false
 	var id: String = state["stash"][index]
 	var with := Rules.mods(id)
@@ -488,7 +511,7 @@ static func saw(index: int) -> bool:
 			with.erase(mod)
 	while with.size() < Rules.tier(id):
 		with = Rules.add_mod(_dice(), "sawnoff", with)
-	state["stash"][index] = Rules.make_id("sawnoff", Rules.tier(id), with)
+	_set_gun(["stash", index], Rules.make_id("sawnoff", Rules.tier(id), with))
 	save()
 	return true
 
@@ -517,6 +540,9 @@ static func owned(id: String) -> int:
 ## Saatu ase tyhjälle paikalle, muuten varastoon. Lähitaistelupaikka on täysi, jos on puukkoja.
 static func _take_gun(id: String) -> void:
 	var kind: String = Rules.weapon(id)["class"]
+	if Rules.broken(id):
+		state["stash"].append(id)
+		return
 	for slot: String in [kind] + (["one2"] if kind == "one" and effects().has("dual") else []):
 		if state["arms"][slot] == "" and (kind != "melee" or state["knives"].is_empty()):
 			state["arms"][slot] = id
@@ -537,6 +563,8 @@ static func buy_weapon(id: String) -> bool:
 
 
 static func sell_price(id: String) -> int:
+	if Rules.mark(id) != "":   # rikki tai korjattu: pieni osa hinnasta ja korjaus takaisin
+		return floori(float(Rules.weapon(id)["price"]) * float(Rules.section("tiers")["broken_part"]) + 0.001) + int(Rules.mark(id))
 	return floori(float(Rules.weapon(id)["price"]) * float(Rules.section("melee")["sell_part"]))
 
 
@@ -578,7 +606,7 @@ static func sell_weapon(id: String) -> bool:
 
 ## Myyty ase jää hyllyyn samana yksilönä, kunnes hylly vaihtuu.
 static func _to_shelf(id: String) -> void:
-	state["guns"]["blades" if Rules.has_tag(id, "melee") else "guns"].append(id)
+	state["guns"]["blades" if Rules.has_tag(id, "melee") else "guns"].append(Rules.plain(id))   # hyllyssä kaikki on ehjää
 
 
 ## Tavallista puukkoa ei voi myydä.
@@ -595,7 +623,7 @@ static func sell_knife(index: int) -> bool:
 
 ## Ottaa aseen varastosta mukaan. slot: "one", "one2", "two" tai "melee". Vanha ase menee varastoon.
 static func carry(id: String, slot: String) -> bool:
-	if not id in state["stash"] or Rules.weapon(id)["class"] != slot.trim_suffix("2") or (slot == "one2" and not effects().has("dual")):
+	if not id in state["stash"] or Rules.broken(id) or Rules.weapon(id)["class"] != slot.trim_suffix("2") or (slot == "one2" and not effects().has("dual")):
 		return false
 	var before: String = state["arms"][slot]
 	state["stash"].erase(id)
@@ -868,15 +896,23 @@ static func _roll_objective(rng: RandomNumberGenerator) -> String:
 	return options[rng.randi_range(0, options.size() - 1)]
 
 
+## Palkkio ennen perkkejä ja lisiä.
+static func base_reward(objective: String, skulls: int) -> int:
+	return roundi(float(Rules.section("campaign")["rewards"][clampi(skulls, 1, 5) - 1]) * float(Rules.section("objectives")[objective]["bonus"]) / 5.0) * 5
+
+
+static func mission_xp(skulls: int) -> int:
+	return int(Rules.section("campaign")["mission_xp"][clampi(skulls, 1, 5) - 1])
+
+
 static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: int, places: Array, at: Array) -> Dictionary:
-	var rules := Rules.section("campaign")
 	var goal: Dictionary = Rules.section("objectives")[objective]
 	var kinds: Array = goal.get("kinds", Maps.KINDS)
 	var biomes: Array = Biomes.ALL.keys()
 	return {
 		"kind": kinds[rng.randi_range(0, kinds.size() - 1)], "biome": biomes[rng.randi_range(0, biomes.size() - 1)], "objective": objective,
 		"difficulty": skulls, "seed": rng.randi_range(1, 99999), "hour": rng.randi_range(6, 22), "series": "", "boss": "",
-		"reward": roundi((float(rules["reward_base"]) + float(rules["reward_per_difficulty"]) * skulls) * float(goal["bonus"]) / 5.0) * 5,
+		"reward": base_reward(objective, skulls),
 		"place": places.pop_at(rng.randi_range(0, places.size() - 1)),
 		"x": float(at[0]) + rng.randf_range(-0.02, 0.02), "y": float(at[1]) + rng.randf_range(-0.02, 0.02),
 	}
@@ -1056,7 +1092,7 @@ static func finish(result: Dictionary) -> Dictionary:
 	var difficulty := int(mission["difficulty"])
 	var xp := (int(result["kills"]) + int(result.get("team_kills", 0))) * int(rules["kill_xp"])
 	if result["outcome"] == "win" and mission.has("road"):
-		xp += int(rules["mission_xp"]) * difficulty
+		xp += mission_xp(difficulty)
 		var guns: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
 		var luck := _dice()
 		var prize := Rules.roll_weapon(luck, guns[luck.randi_range(0, guns.size() - 1)], int(Rules.section("road")["tier"]))
@@ -1071,8 +1107,9 @@ static func finish(result: Dictionary) -> Dictionary:
 		if result.get("challenge", false):
 			out["challenge"] = roundi(int(out["money"]) * float(Rules.section("challenge")["bonus"]))
 			out["money"] += out["challenge"]
-		xp += int(rules["mission_xp"]) * difficulty
+		xp += mission_xp(difficulty)
 		state["wins"] = number("wins") + 1
+		state["late"] = state.get("late", false) or difficulty >= int(Rules.section("tiers")["shop_skulls"])   # kauppoihin tulee tason II aseita
 		if mission["objective"] == "treasure":
 			var found := _keep_loot(roll_treasure(_dice(), difficulty))
 			for id: String in found:
@@ -1145,8 +1182,9 @@ static func roll_treasure(dice: RandomNumberGenerator, skulls: int) -> Dictionar
 		var id := roll_kind(dice)
 		out[id] = out.get(id, 0) + 1
 	var luck := dice.randf()
-	for tier in rules["guns"].size():
-		luck -= float(rules["guns"][tier])
+	var chances: Array = rules["guns" if Rules.most_tier(skulls) > 1 else "early_guns"]
+	for tier in chances.size():
+		luck -= float(chances[tier])
 		if luck < 0.0:
 			var guns: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
 			out["guns"] = [Rules.roll_weapon(dice, guns[dice.randi_range(0, guns.size() - 1)], tier)]
@@ -1457,18 +1495,11 @@ static func _read_rivals() -> Array:
 		out.append(foe)
 	return out
 
-## Hahmon paras mukana oleva ampuma-ase, enintään taso II. Pomojen aseista jää kaksi tavallista parannusta.
+## Hahmon paras mukana oleva ampuma-ase, ehjänä. Pomon aseen erikoisominaisuus jää pois.
 static func best_gun() -> String:
 	var guns: Array = [state["arms"]["one"], state["arms"]["one2"], state["arms"]["two"]].filter(func(id: String) -> bool: return id != "")
 	guns.sort_custom(func(a: String, b: String) -> bool: return float(Rules.weapon(a)["price"]) > float(Rules.weapon(b)["price"]))
-	var id: String = guns[0]
-	if Rules.tier(id) <= 2:
-		return id
-	var with := {}
-	for mod: String in Rules.mods(id):
-		if with.size() < 2 and not Rules.section("mods")[mod].get("unique", false):
-			with[mod] = Rules.mods(id)[mod]
-	return Rules.make_id(Rules.base(id), 2, with)
+	return Rules.lower(Rules.plain(guns[0]), 3)
 
 
 static func graves() -> Array:
