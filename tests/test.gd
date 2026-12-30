@@ -7818,6 +7818,34 @@ func _test_aflame() -> void:
 	_put(b, "=", p.cell + Vector3i(0, 0, 1))
 	b._set_alight(p, foe)
 	_check(p.burning == 2, "katon alla syttyy sateellakin")
+	await b._move_unit(p, [p.cell + Vector3i(0, -1, 0)] as Array[Vector3i], 0)
+	b._refresh_player_view()
+	_check(p.burning == 0 and not b._hud._buttons["douse"].visible, "sade sammuttaa heti, kun katon alta tulee ulos")
+	# Loki kertoo saman vaurion, jonka hahmo ottaa: panssari, rintalevy ja palovamma
+	p.injuries = ["palo"]
+	p.refresh_stats()
+	p.max_hp = 1000
+	for armor: float in [0.0, 0.3]:
+		for plate in 2:
+			for place: String in ["torso", "head"]:
+				p.effects["armor"] = armor
+				p.plate = plate
+				p.hp = 900
+				b._blame(null, "")
+				var told: int = b._lost(p, 40, b._culprit, place)
+				b._hurt(p, 40, false, place)
+				_check(900 - p.hp == told and told > 0, "loki täsmää: panssari %.1f, levy %d, %s: %d" % [armor, plate, place, told])
+	p.effects.erase("armor")
+	p.plate = 0
+	p.injuries = ["palo"]
+	p.hp = 500
+	p.wound = 1
+	await b._bleed()
+	_check(p.hp == 494, "palovamma lisää avohaavan vuotoa: %d" % (500 - p.hp))
+	p.injuries.clear()
+	p.refresh_stats()
+	p.max_hp = 1000
+	p.hp = 1000
 	b._weather = {}
 	b._put_off(p)
 	# Ympäristö syttyy 10 % ruutua kohti

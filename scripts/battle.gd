@@ -2581,7 +2581,7 @@ func _stampede(herd: Dictionary, gap: Vector3i, owner: Unit) -> void:
 			continue
 		_step_aside(unit, lane)
 		var amount := Combat.roll(rng, rules["herd_damage"])
-		_hud.add_log(Lang.f("%s jäi karjan jalkoihin, %d vauriota", [unit.display_name, _dealt(amount, owner)]))
+		_hud.add_log(Lang.f("%s jäi karjan jalkoihin, %d vauriota", [unit.display_name, _lost(unit, amount, owner)]))
 		_blame(owner if is_instance_valid(owner) else null, "herd")
 		_hurt(unit, amount)
 
@@ -2647,7 +2647,7 @@ func try_push() -> bool:
 			if not _step_aside(hit, track):
 				break
 			var amount := Combat.roll(rng, Rules.section("nature")["cart_damage"])
-			_hud.add_log(Lang.f("%s jäi vaunun alle, %d vauriota", [hit.display_name, amount]))
+			_hud.add_log(Lang.f("%s jäi vaunun alle, %d vauriota", [hit.display_name, _lost(hit, amount, player)]))
 			_blame(player, "cart")
 			_hurt(hit, amount)
 		cart.cell = next
@@ -4228,6 +4228,7 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 		if unit.side == 0:
 			_track(unit, path)
 		await _walk(unit, path)
+		_rinse(unit)
 		return
 	# Joku vartioi: jokaisen askeleen jälkeen katsotaan, ampuuko hän.
 	var burned := false
@@ -4239,6 +4240,7 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 		if unit.side == 0:
 			_track(unit, step)
 		await _walk(unit, step)
+		_rinse(unit)
 		if not burned and fires.has(next):
 			burned = true
 			_blame(null, "fire")
@@ -4352,7 +4354,7 @@ func _land(shooter: Unit, target: Unit, id: String, info: Dictionary, stats: Dic
 	var crit := rng.randf() < float(info["crit"])
 	if crit:
 		damage *= int(Rules.section("combat")["crit_multiplier"])
-	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRITTI") if crit else "", _dealt(damage, shooter)]))
+	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRITTI") if crit else "", _lost(target, damage, shooter, "head" if headshot else "torso")]))
 	_blame(shooter, id)
 	target.slowed = maxi(target.slowed, tuned.get("hook", 0))
 	_hurt(target, damage, crit, "head" if headshot else "torso", float(stats["injury"]))
@@ -4466,7 +4468,7 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 		var damage := Combat.roll(rng, limits) * (int(Rules.section("combat")["crit_multiplier"]) if crit else 1)
 		var passed := roundi(damage * shares[i])
 		_effects.tracer(shooter.muzzle(), target.position + Vector3(0, target.aim_height(), 0))
-		_hud.add_log(Lang.f("%s: haulikko%s, %d vauriota%s", [shooter.display_name, Lang.t(" KRITTI") if crit else "", _dealt(passed, shooter),
+		_hud.add_log(Lang.f("%s: haulikko%s, %d vauriota%s", [shooter.display_name, Lang.t(" KRITTI") if crit else "", _lost(target, passed, shooter, "torso"),
 				"" if shares[i] == 1.0 else Lang.f(", suoja pysäytti %d", (damage - passed))]))
 		if passed > 0:
 			_blame(shooter, id)
@@ -4661,7 +4663,7 @@ func _bleed() -> void:
 	for unit: Unit in grid.units.values():
 		if unit.hp > 0 and unit.wound > 0 and state != State.OVER:
 			unit.wound -= 1
-			var amount := mini(int(Rules.section("injury")["wound_hp"]), unit.hp - 1)   # avohaava ei tapa
+			var amount := mini(roundi(int(Rules.section("injury")["wound_hp"]) * (1.0 + unit.stat("frail"))), unit.hp - 1)   # avohaava ei tapa
 			if amount > 0:
 				unit.take_damage(amount)
 				if _seen(unit):
@@ -4817,20 +4819,36 @@ func _dealt(amount: int, by: Variant) -> int:
 	return maxi(1, roundi(amount * float(Unit.foe_rules.get("damage", 1.0))))
 
 
+## Vaurio vaikeustason, panssarin, rintalevyn ja palovamman jälkeen.
+func _softened(unit: Unit, amount: int, by: Variant, place := "any") -> int:
+	amount = roundi(_dealt(amount, by) * (1.0 - minf(unit.stat("armor"), 0.8)))
+	if unit == player and _group() == "prologue":
+		amount = clampi(amount, 0, maxi(0, unit.hp - 1))   # prologissa ei voi kuolla
+	if place == "torso" and unit.plate > 0 and amount > 0:
+		amount = maxi(1, roundi(amount * float(Rules.section("abilities")["plate_part"])))
+	return roundi(amount * (1.0 + unit.stat("frail")))
+
+
+## Viimeinen hengähdys pelastaa tältä osumalta.
+func _clings(unit: Unit, amount: int) -> bool:
+	return unit.hp > 0 and amount >= unit.hp and unit.stat("last_breath") > 0.0 and not unit.last_breath_used
+
+
+## Lokiin: vaurio, jonka hahmo oikeasti ottaa.
+func _lost(unit: Unit, amount: int, by: Variant, place := "any") -> int:
+	var final := _softened(unit, amount, by, place)
+	return unit.hp - 1 if _clings(unit, final) else final
+
+
 ## place: "head", "torso" tai "any", vaikuttaa siihen mikä vamma voi tulla.
 ## injury_bonus: lisä vamman todennäköisyyteen.
 func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus := 0.0) -> void:
-	amount = _dealt(amount, _attacker if is_instance_valid(_attacker) else _culprit)
-	amount = roundi(amount * (1.0 - minf(unit.stat("armor"), 0.8)))
-	if unit == player and _group() == "prologue":
-		amount = clampi(amount, 0, maxi(0, unit.hp - 1))   # prologissa ei voi kuolla
 	var plated := place == "torso" and unit.plate > 0 and amount > 0
+	amount = _softened(unit, amount, _attacker if is_instance_valid(_attacker) else _culprit, place)
 	if plated:
 		unit.plate -= 1
-		amount = maxi(1, roundi(amount * float(Rules.section("abilities")["plate_part"])))
 		_effects.text(unit.position + Vector3(0, 0.9, 0), Lang.t("Rintalevy!") if unit.plate > 0 else Lang.t("Rintalevy hajosi"), Color("c8d0d8"))
-	amount = roundi(amount * (1.0 + unit.stat("frail")))
-	var saved := unit.hp > 0 and amount >= unit.hp and unit.stat("last_breath") > 0.0 and not unit.last_breath_used
+	var saved := _clings(unit, amount)
 	if saved:
 		unit.last_breath_used = true
 		amount = unit.hp - 1
@@ -5072,7 +5090,7 @@ func _settle() -> void:
 	for unit in victims:
 		if unit.hp > 0:
 			var amount := Combat.roll(rng, Rules.section("combat")["debris_damage"])
-			_hud.add_log(Lang.f("%s jäi romahduksen alle, %d vauriota", [unit.display_name, _dealt(amount, _culprit)]))
+			_hud.add_log(Lang.f("%s jäi romahduksen alle, %d vauriota", [unit.display_name, _lost(unit, amount, _culprit)]))
 			_blame(null, "debris")
 			_hurt(unit, amount)
 	for unit: Unit in grid.units.values():
@@ -5158,7 +5176,7 @@ func _sits_out(unit: Unit) -> bool:
 ## Vaurio kerrotaan pudottujen kerrosten määrällä.
 func _fall_damage(unit: Unit, levels: int, what: String) -> void:
 	var amount := Combat.roll(rng, Rules.section("combat")["fall_damage"]) * levels
-	_hud.add_log(Lang.f("%s %s %d krs, %d vauriota", [unit.display_name, what, levels, _dealt(amount, _culprit)]))
+	_hud.add_log(Lang.f("%s %s %d krs, %d vauriota", [unit.display_name, what, levels, _lost(unit, amount, _culprit)]))
 	_blame(null, "fall")
 	_hurt(unit, amount)
 
@@ -5389,6 +5407,13 @@ func _put_off(unit: Unit) -> void:
 
 
 ## Sade kastelee taivasalla olevan ruudun.
+## Sade sammuttaa heti, kun palava hahmo tulee taivasalle.
+func _rinse(unit: Unit) -> void:
+	if unit.burning > 0 and _rained_on(unit.cell):
+		_put_off(unit)
+		_say(unit, Lang.t("sammui sateessa"), Lang.t("Sammui"), Color("9fd0ff"))
+
+
 func _rained_on(c: Vector3i) -> bool:
 	return _weather.has("wet") and not _roofed(c)
 
@@ -5873,7 +5898,7 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 		_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), center, 8.0)
 	_begin_batch()
 	for hit: Array in hits:
-		_hud.add_log(Lang.f("%s: räjähdys, %d vauriota", [hit[0].display_name, _dealt(hit[1], lighter)]))
+		_hud.add_log(Lang.f("%s: räjähdys, %d vauriota", [hit[0].display_name, _lost(hit[0], hit[1], lighter)]))
 		if not is_instance_valid(hit[0]) or hit[0].hp <= 0:
 			continue
 		_blame(owner, id)
