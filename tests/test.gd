@@ -106,6 +106,7 @@ func _run() -> void:
 		"return": await _test_return()
 		"surprise": await _test_surprise()
 		"sneak": await _test_sneak()
+		"eyes": await _test_eyes()
 		"errands": await _test_errands()
 		"treasure": await _test_treasure()
 		"fire": await _test_fire()
@@ -2204,6 +2205,8 @@ func _bot_action(b: Node) -> void:
 func _bot_safety(b: Node, c: Vector3i) -> int:
 	var total := 0
 	for enemy: Unit in b.enemies:
+		if not b._seen(enemy):
+			continue   # piilossa olevan paikkaa ei tiedä
 		var cover := Combat.cover_for(b.grid, c, enemy.cell)
 		total += 0 if cover == null else cover.level
 	return total
@@ -4435,6 +4438,7 @@ func _test_guards() -> void:
 	_check(not guards.is_empty() and guards.all(func(e: Unit) -> bool: return e.route.size() >= 4 and e.route.size() <= 10 and e.route[0] == e.cell), "vartijoita %d / %d, reitit %s" % [guards.size(), b.enemies.size(), guards.map(func(e: Unit) -> int: return e.route.size())])
 	var guard: Unit = guards[0]
 	b._rig.focus(guard.position, true)
+	guard.revealed = true   # seinä voi olla välissä
 	EnemyAI.view = 60
 	await _wait(0.2)
 	_mouse = root.get_final_transform() * b._rig.camera.unproject_position(guard.position + Vector3(0, 1.0, 0))
@@ -7322,6 +7326,85 @@ func _test_sneak() -> void:
 	current_scene._panel.show_tree("kill")
 	await _wait(0.8)
 	await _shot("129_tappopuu")
+
+
+## Kohta 149: seinä katkaisee näkölinjan myös pelaajalta.
+func _test_eyes() -> void:
+	Engine.time_scale = 8.0
+	var b := await _open_battle("ranch", "kill", 74, {"difficulty": 2, "weapons": ["revolver", "shotgun"]})
+	var p: Unit = b.player
+	var foe: Unit = b.enemies[0]
+	b._errands = false
+	EnemyAI.view = 12
+	EnemyAI.lit = {}
+	for c: Vector3i in b.grid.props.keys():
+		if is_instance_valid(b.grid.props[c].node):
+			b.grid.props[c].node.queue_free()
+	b.grid.props.clear()
+	b.grid.blocked.clear()
+	for y in range(4, 17):
+		var post := Vector3i(10, y, 0)
+		b.grid.props[post] = Prop.new("W", post)
+		b.add_child(b.grid.props[post].build_node())
+	b.grid.changed()
+	for e: Unit in b.enemies:
+		e.alert = false
+		e.last_breath_used = true
+		e.errand = {}
+		if e != foe:
+			_place(b, e, b.grid.nearest_free(Vector3i(b.grid.size.x - 2, b.grid.size.y - 2, 0)))
+	var ready := func(at: Vector3i, there: Vector3i) -> void:
+		_place(b, p, at)
+		_place(b, foe, there)
+		p.actions = 2
+		b.state = b.State.PLAYER
+		b._rig.focus(Unit.cell_to_world(Vector3i(10, 10, 0)), true)
+		b._refresh_player_view()
+		b._update_fog()
+	ready.call(Vector3i(8, 10, 0), Vector3i(12, 10, 0))
+	_check(b._in_range(foe.cell) and not b._in_sight(foe.cell) and not b._seen(foe) and not foe.visible, "seinän takana oleva ei näy, vaikka hän on 4 ruudun päässä")
+	_check(not b._notices(foe, p.cell, p), "eikä hän näe pelaajaa")
+	_check(b.grid.routes_to(p.cell).keys().all(func(c: Vector3i) -> bool: return b._glimpsed(c) == b._in_sight(c)), "piirtäminen näkee samat ruudut kuin säännöt")
+	var said: Array = b._hud.history.duplicate()
+	b._say(foe, "testaa", "Hei")
+	_check(said == b._hud.history, "loki vaikenee piilossa olevasta")
+	b.weapon = "revolver"
+	_check(not b._aim_info(foe.cell)["ok"], "seinän läpi ei voi tähdätä")
+	b.weapon = ""
+	await _wait(0.5)
+	await _shot("149_seinan_takana")
+	foe.revealed = true
+	b._update_fog()
+	_check(b._seen(foe) and foe.visible, "laukaus paljastaa ampujan seinän takaa")
+	foe.revealed = false
+	b.grid.props[Vector3i(10, 10, 0)].node.queue_free()
+	b.grid.props.erase(Vector3i(10, 10, 0))
+	b.grid.changed()
+	b._update_fog()
+	_check(b._seen(foe) and foe.visible, "aukosta näkee")
+	await _wait(0.5)
+	await _shot("149_aukosta")
+	# Kulman takaa kurkistaminen toimii kumpaankin suuntaan
+	ready.call(Vector3i(9, 4, 0), Vector3i(12, 3, 0))
+	_check(b._seen(foe) and Combat.can_see(b.grid, foe.cell, p.cell), "kulman takaa voi kurkistaa")
+	# Liike pysähtyy, kun uusi vihollinen tulee näkyviin
+	var step := func(alert: bool, met: bool) -> int:
+		ready.call(Vector3i(6, 8, 0), Vector3i(14, 10, 0))
+		foe.looks = Vector3i(1, 0, 0)
+		foe.alert = alert
+		if not met:
+			b._met.erase(foe)
+		b._refresh_player_view()
+		var hidden: bool = not b._seen(foe)
+		var goal := Vector3i(6, 11, 0)
+		var went: bool = b._reach["cost"].has(goal) and await b.try_move(goal)
+		_check(hidden and went, "lähtö seinän takaa onnistuu")
+		await _until(func() -> bool: return b.state == b.State.PLAYER)
+		return p.cell.y
+	var calm: int = await step.call(false, true)
+	var fresh: int = await step.call(true, false)
+	var known: int = await step.call(true, true)
+	_check(calm < 11 and fresh < 11 and known == 11, "uusi vihollinen pysäyttää liikkeen, taistelussa jo nähty ei: %s" % [[calm, fresh, known]])
 
 
 ## Kohta 131: tietämättömät viholliset kulkevat asioillaan.

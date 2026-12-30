@@ -1727,6 +1727,61 @@ Käyttäjän päätös 30.12.2026.
 - Koskee kaikkia hahmoja (oletus). Paranee lääkärillä ja leikkaussarjalla kuten muut vammat.
 - Muistikirja, opas ja englanti ("Burn injury") mukaan.
 
+### 148. Lehmille tekoäly ja HP
+Käyttäjän pyyntö 31.12.2026. Nyt lehmät ovat paikallaan seisovia esteitä (`grid.blocked`), joihin ei voi osua ja jotka katoavat karkaamisen jälkeen.
+
+- **Oma HP:** 120 (oletus). Revolverilla noin 4 osumaa, kiväärillä 3. Lehmää voi ampua, lyödä ja räjäyttää, ja hiiren kohdalla näkyvät nimi ja HP. Kuollut lehmä jää maahan eikä estä kulkua (oletus).
+- **Rauhassa** (oletus): jokainen lehmä siirtyy 25 %:n todennäköisyydellä yhden ruudun kierroksessa aitauksen sisällä.
+- **Lehmään osutaan:** koko lauma lähtee karkuun poispäin ampujasta. Aitauksessa se murtaa aidan siltä puolelta ja käyttää nykyistä ryntäystä: 14 ruutua, 25-45 vauriota tielle jääville (oletus). Kunnian ja syyn saa ampuja.
+- **Ammutaan lähellä:** laukaus enintään 6 ruudun tai räjähdys enintään 12 ruudun päässä säikäyttää (oletus). Lehmä juoksee enintään 6 ruutua poispäin äänestä, 2 kierrosta viimeisestä säikähdyksestä. Pelkkä säikähdys ei murra aitaa, joten aitauksessa ne siirtyvät kauimmaiseen laitaan (oletus).
+- Lehmät pakenevat myös tulta. Näkemiseen tarvitaan näkölinja, mutta ääni kuuluu seinän läpi (oletus).
+- Karanneet lehmät jäävät kentälle ja käyttäytyvät samoin, eivät enää katoa (oletus).
+- Lehmä vie yhden ruudun ja estää kulun, mutta ei anna suojaa eikä katkaise näkölinjaa (oletus). Lehmä ei koskaan ole vihollinen: ei estä voittoa, ei kuluta kenenkään vuoroa eikä anna rahaa, kokemusta tai tappoja. Tekoäly ei ammu lehmiä (oletus).
+- Kaikki lehmät liikkuvat yhtä aikaa, yhteensä enintään noin 1 sekunti kierroksessa.
+- Tasapaino: aidan (30 HP) rikkominen päästää lauman irti jo nyt, ja revolverin osuma rikkoo sen noin 69 %:n todennäköisyydellä. Lehmään ampuminen ei siis ole uusi ylivoimainen keino, mutta suunnan voi valita paremmin.
+- Opas ja englanti mukaan lyhyesti. Olemassa oleva karja-aidan ryntäys säilyy.
+
+### 149. Näkölinja katkeaa seiniin myös pelaajalla
+Käyttäjän pyyntö 31.12.2026: "line of sight joka katkeaa seinistä, joka vaikuttaa havaitsemiseen".
+
+- Nykytila: viholliset tarvitsevat jo näkölinjan (`_notices` kutsuu `Combat.can_see`). **Pelaajan puoli ei tarvitse:** `_in_sight`, `_glimpsed` ja `_update_fog` katsovat vain etäisyyttä, joten vihollinen näkyy seinän läpi, jos hän on alle 12 ruudun päässä.
+- **Uusi sääntö:** pelaaja näkee hahmon vain, kun hän tai toveri on näköetäisyydellä ja `can_see` on tosi. Sama sääntö kuin vihollisilla: seinä ja täysi suoja katkaisevat, ikkuna, ovi ja puolisuoja eivät, ja kulman takaa voi kurkistaa.
+- Koskee vihollisia, ruumiita, vankia ja lehmiä. Rakennukset ja maasto näkyvät kuten nyt (oletus).
+- Kun vihollinen menee seinän taakse, hän katoaa näkyvistä. Laukaus paljastaa ampujan kuten nyt (`revealed`).
+- Ääni kulkee seinien läpi kuten nyt, myös hälytyksen leviäminen (oletus).
+- Näkyvyys päivittyy joka askeleella. Jos pelaaja huomaa liikkeen aikana uuden vihollisen, liike pysähtyy (oletus), jottei hän kävele väijytykseen sokkona.
+- Lokin, vihjeiden, kohdekorostusten, kameran ja äänten pitää noudattaa samaa sääntöä, jotta ne eivät paljasta piilossa olevaa.
+- **Tehtävänuoli (AVOIN KYSYMYS käyttäjälle, väliaikainen oletus):** nuoli osoittaa yhä lähimmän vihollisen, pomon tai etsintäkuulutetun suunnan, jottei viimeistä vihollista tarvitse etsiä sokkona. Matka ruutuina näkyy vain, kun kohde on näkyvissä.
+- Nopeus: `can_see` on välimuistissa, mutta `_update_fog` ajetaan joka kuvassa. Laske näkyvyys uudelleen vain, kun joku vaihtaa ruutua tai kenttä muuttuu.
+- Heikkous: peli vaikeutuu varsinkin taloissa ja kaivoksessa, koska huoneen sisältö selviää vasta ovelta tai ikkunasta. Mitataan boteilla ennen ja jälkeen. Botti ei saa käyttää piilossa olevien paikkoja.
+
+### 150. Pellot: leikattu ja korkea vilja
+Käyttäjän pyyntö 31.12.2026. Käyttää kohdan 149 näkölinjaa.
+
+- **Leikattu pelto:** matala sänki ja muutama viljalyhde. Sänki on vain ulkonäköä. Lyhde on puolisuoja, materiaali `heina` (oletus).
+- **Korkea vilja rajoittaa näkemistä** (oletus): näkölinja saa kulkea enintään 2 viljaruudun läpi, kohteen oma ruutu mukaan lukien. Pellon reunalla seisova siis näkyy, mutta syvemmällä oleva ei. Viereiseen ruutuun näkee aina.
+  - Sama sääntö pelaajalle, vihollisille, tovereille ja lehmille. Ampuminen vaatii näkölinjan, joten viljan läpi ei voi ampua, jos ei näe.
+  - Katolta ja muualta ylempää näkee viljan yli.
+  - Vilja ei anna suojaa osumilta eikä hidasta liikettä.
+- **Kahina:** viljassa liikkuminen kuuluu 3 ruudun päähän. Hiipiessä se ei kuulu (oletus).
+- **Tuli:** vilja leviää kuten heinä (`burning.spread` 0.8), ja palanut ruutu muuttuu mustaksi sängeksi. Räjähdys kaataa viljan alueeltaan. Kummankin jälkeen ruutu ei enää rajoita näkemistä.
+- **Missä** (oletus): Karjatilalla aina 1-2 peltoa, Aavekaupungissa 40 %. Koko 6x6 - 10x8. Kumpikin tyyppi 50 %, mutta Karjatilalla vähintään yksi korkea. Korkeaa viljaa enintään 90 ruutua kentässä, koska tulen raja on 120 ruutua. Pelto ei saa tukkia reittejä, tehtäväkohteita eikä aloituspaikkaa.
+- Vihollinen voi vartioida tai partioida viljassa, mutta tekoäly ei piiloudu sinne tahallaan (oletus). Hälytetty etsii viljasta viimeksi tiedettyä paikkaa kuten nyt.
+- Pelaajan ja tovereiden kohdalla vilja himmenee, jotta omat hahmot näkyvät. Piirto MultiMeshillä.
+- Heikkous: pellon keskellä on lähes näkymätön. Vastapainona tuli, räjähteet, kahina ja katot. Mitataan, nouseeko hiipimisen onnistuminen yli tavoitteen 25-35 %.
+- Opas ja englanti mukaan lyhyesti.
+
+### 151. Hiipiessä näkyvät vihollisten havaintoalueet
+Käyttäjän pyyntö 31.12.2026.
+
+- Kun hiipiminen [V] on päällä, maassa näkyvät ruudut, joissa viholliset huomaisivat pelaajan. Pois päältä kytkettynä alueet katoavat. Hiipiminen vaatii yhä perkin Hiipijä.
+- Alue lasketaan samalla funktiolla kuin oikea havaitseminen (`_notices`): etäisyys, seinät, vilja, savu, selän taakse 4 ruutua, yö ja valo, sää sekä pelaajan hiipimisbonus kädessä olevalla aseella. Näyttö ei saa koskaan olla eri mieltä säännön kanssa.
+- Mukana myös vihollisen viereiset ruudut, koska vuoron päättäminen viereen paljastaa (oletus).
+- Vain viholliset, jotka pelaaja näkee. Piilossa oleva ei näy, eikä alue saa paljastaa häntä. Alue ei siis lupaa, että muu maasto on turvallista.
+- Kaikkien alueet yhtenä värinä, joka erottuu overwatch-alueesta. Hiiri vihollisen päällä korostaa vain hänen alueensa (oletus).
+- Alue kertoo tilanteen nyt: viholliset voivat kääntyä ja liikkua omalla vuorollaan.
+- Lasketaan uudelleen vain, kun hiipiminen kytketään, ase vaihtuu, vihollinen tulee näkyviin tai kenttä muuttuu.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

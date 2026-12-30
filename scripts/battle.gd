@@ -147,6 +147,7 @@ var _reach: Dictionary = {"cost": {}, "from": {}}
 var _roofs := 0       # 0 = piilota vain hahmojen päältä, 1 = näytä kaikki, 2 = piilota kaikki
 var _ladder_nodes: Dictionary = {}  # alapää -> malli
 var _roof_state: Array = []
+var _met: Dictionary = {}   # viholliset, jotka pelaajan puoli on jo nähnyt
 var _watchers: Array = []   # ks. _look_out
 var _exit_overlay := TileOverlay.new(0.96, 0.012)
 var _goal_label := Label3D.new()
@@ -989,12 +990,18 @@ func _foes(unit: Unit) -> Array[Unit]:
 	return out
 
 
-## Näkeekö pelaajan puoli hahmon. Sumun takana olevat ovat piilossa, paitsi jos laukaus paljasti paikan.
+## Näkeekö pelaajan puoli hahmon. Sumun ja seinien takana olevat ovat piilossa, paitsi jos laukaus paljasti paikan.
 func _seen(unit: Unit) -> bool:
 	return unit.side == 0 or unit.revealed or _in_sight(unit.cell)
 
 
+## Sama sääntö kuin vihollisilla (kohta 149): etäisyys riittää ja mikään ei katkaise näkölinjaa.
 func _in_sight(c: Vector3i) -> bool:
+	return _spies(player, c) or friends.any(func(f: Unit) -> bool: return not f.captive and _spies(f, c))
+
+
+## Riittääkö etäisyys. Esteitä ei katsota.
+func _in_range(c: Vector3i) -> bool:
 	return EnemyAI.sees(player, player.cell, c) or friends.any(func(f: Unit) -> bool: return not f.captive and EnemyAI.sees(f, f.cell, c))
 
 
@@ -1011,7 +1018,7 @@ func _look_out() -> Array:
 func _glimpsed(c: Vector3i) -> bool:
 	var glow := EnemyAI.lit_view if EnemyAI.lit.has(c) else 0
 	for one: Array in _watchers:
-		if Combat.distance(one[0], c) <= maxi(one[1], glow):
+		if Combat.distance(one[0], c) <= maxi(one[1], glow) and Combat.can_see(grid, one[0], c):
 			return true
 	return false
 
@@ -1021,7 +1028,7 @@ func _update_fog() -> void:
 	_watchers = _look_out()
 	for one: Array in _watchers:
 		if one[2].hp > 0 or one[2] == player:
-			eyes.append([one[2].position, one[1]])
+			eyes.append([one[2].position, one[1], one[0]])
 	var lights: Array = []
 	if _night or _tunnel > 0:
 		for lamp in _scenery.lamps:
@@ -1033,7 +1040,9 @@ func _update_fog() -> void:
 	if _rainfall != null:
 		_rainfall.position = _rig.position + Vector3(0, 9.0 if _rainfall.direction == Vector3.DOWN else 2.5, 0)
 	for enemy in enemies:
-		enemy.visible = enemy.revealed or _glimpsed(enemy.cell) or eyes.any(func(eye: Array) -> bool: return Vector2(enemy.position.x - eye[0].x, enemy.position.z - eye[0].z).length() < eye[1] + 0.5)
+		enemy.visible = enemy.revealed or _glimpsed(enemy.cell) or eyes.any(func(eye: Array) -> bool: return Vector2(enemy.position.x - eye[0].x, enemy.position.z - eye[0].z).length() < eye[1] + 0.5 and Combat.can_see(grid, eye[2], enemy.cell))
+		if enemy.visible:
+			_met[enemy] = true
 	for body in _corpses:
 		if not body["node"].visible and _glimpsed(body["cell"]):
 			body["node"].show()
@@ -2323,19 +2332,25 @@ func _note(what: String, target: Variant = null) -> void:
 	deeds.append([turn_number, player.cell, weapon, mode, what, target])
 
 
+## Näkyykö ruudusta vihollinen, jota pelaajan puoli ei nyt näe. Taistelussa pysäyttää vain ennen näkemätön.
+func _meets(c: Vector3i) -> bool:
+	return enemies.any(func(e: Unit) -> bool:
+		return e.hp > 0 and not _seen(e) and (_is_quiet() or not _met.has(e)) and EnemyAI.sees(player, c, e.cell) and Combat.can_see(grid, c, e.cell))
+
+
 ## Pelaajan liike. Palauttaa false, jos ruutuun ei pääse.
 func try_move(target: Vector3i) -> bool:
 	if state != State.PLAYER or target == player.cell or not _reach["cost"].has(target):
 		return false
 	_note("liike", target)
 	var path := Grid.path_to(_reach, target)
-	if _is_quiet():
-		# Liike pysähtyy siihen ruutuun, jossa joku huomaa pelaajan.
-		for i in path.size() - 1:
-			if enemies.any(func(e: Unit) -> bool: return _notices(e, path[i], player)):
-				target = path[i]
-				path = path.slice(0, i + 1)
-				break
+	# Liike pysähtyy siihen ruutuun, jossa joku huomaa pelaajan tai pelaaja huomaa uuden vihollisen.
+	var quiet := _is_quiet()
+	for i in path.size() - 1:
+		if (quiet and enemies.any(func(e: Unit) -> bool: return _notices(e, path[i], player))) or (grid.is_free(path[i]) and _meets(path[i])):
+			target = path[i]
+			path = path.slice(0, i + 1)
+			break
 	var cost := _move_price(target)
 	_begin_busy()
 	var level := player.cell.z
@@ -3443,7 +3458,7 @@ func _charge_bonus() -> float:
 
 func _bonus_at(c: Vector3i) -> float:
 	var bonus := _dash_bonus() if _sheltered(c) else 0.0
-	if _charge_bonus() > bonus and enemies.any(func(e: Unit) -> bool: return Combat.can_strike(grid, c, e.cell)):
+	if _charge_bonus() > bonus and enemies.any(func(e: Unit) -> bool: return _seen(e) and Combat.can_strike(grid, c, e.cell)):
 		bonus = _charge_bonus()
 	return bonus
 
@@ -4116,7 +4131,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 		out["hint"] = Lang.t("Isku yltää vain viereiseen ruutuun")
 	elif thrown and Combat.distance(player.cell, c) > _throw_range(player, player.full_id(id)):
 		out["hint"] = Lang.f("Puukon heitto kantaa %d ruutua", _throw_range(player, player.full_id(id)))
-	elif unit == null and not _in_sight(c):
+	elif unit == null and not _in_range(c):
 		out["hint"] = _why_unseen(c)
 	elif not Combat.can_see(grid, player.cell, c) and not (prop != null and prop.kind == "-" and Combat.can_see(grid, player.cell, c + Grid.BELOW)):
 		out["hint"] = _why_unseen(c)
@@ -6108,6 +6123,12 @@ func _refresh_player_view() -> void:
 		for c: Vector3i in _reach["cost"]:
 			if c != player.cell:
 				tiles[c] = ONE_ACTION if _move_price(c) == 1 else TWO_ACTIONS
+		# Aukko alueessa paljastaisi piilossa olevan.
+		for enemy in enemies:
+			if not _seen(enemy):
+				var beside := Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return enemy.cell + d).filter(func(c: Vector3i) -> bool: return tiles.has(c))
+				if beside.size() > 1:
+					tiles[enemy.cell] = tiles[beside[0]]
 	_range_overlay.show_tiles(tiles)
 	var danger := {}
 	for enemy in enemies:

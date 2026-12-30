@@ -179,6 +179,7 @@ static func _alert() -> Array:
 	var a := Rules.section("alert")
 	return [
 		Lang.f("Vihollinen huomaa sinut edestä %d ruudun päästä, takaa %d ruudun päästä ja yöllä %d ruudun päästä. Hälytetty tai etsivä vihollinen näkee joka suuntaan.", [int(a["sight"]), int(a["back_sight"]), int(a["night_sight"])]),
+		Lang.t("Seinät ja täydet suojat katkaisevat näkölinjan sinulta ja vihollisilta. Ikkunasta ja oviaukosta näkee läpi, ja kulman takaa voi kurkistaa. Liike pysähtyy, kun huomaat uuden vihollisen."),
 		Lang.f("Laukaus kuuluu %d ruutua, räjähdys %d ja lyönti %d.", [int(a["gunshot"]), int(a["explosion"]), int(Rules.section("melee")["noise"])]),
 		Lang.f("Hälytys leviää %d ruudun päässä oleviin. Ruumis huomataan %d ruudun päästä, mutta voit raahata sen piiloon [U].", [int(a["spread"]), int(a["corpse_sight"])]),
 		Lang.f("Kun kukaan ei ole huomannut sinua, saat %+d osumiin ja liikut pidemmälle.", int(a["surprise"])),
