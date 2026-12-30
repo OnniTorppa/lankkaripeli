@@ -1531,6 +1531,7 @@
   "Vihollisen pudottama ase on rikki. Sitä voi käyttää vasta, kun aseseppä on korjannut sen hintaan %d %% aseen hinnasta. Rikkinäisestä saat myydessä %d %% hinnasta ja korjatusta lisäksi korjauksen hinnan.": "A weapon dropped by an enemy is broken. You can use it only after the gunsmith has repaired it for %d %% of the weapon's price. A broken weapon sells for %d %% of the price, and for a repaired one you also get the repair cost back.",
   "Tappaja ottaa hahmosi aseet ja pitää ne. Jokaisesta uudesta taposta hän saa perkin ja vie uhrin lempiaseen varastoonsa. Jos uhrilla oli korkeamman tason ase, tappajan ase nousee samalle tasolle.": "The killer takes your character's weapons and keeps them. With every new kill they gain a perk and put the victim's favourite weapon in storage. If the victim had a higher tier weapon, the killer's weapon rises to the same tier.",
   "Kun tapat hänet, saat kaikki uhrien aseet ehjinä. Tappajan tekemät parannukset katoavat.": "When you kill them, you get all the victims' weapons intact. The killer's own upgrades are lost.",
+  "%s ja %d muuta": "%s and %d more",
   "Varastossa: %s": "In storage: %s",
   "Kantaa: %s": "Carries: %s",
   "Korjaa": "Repair",

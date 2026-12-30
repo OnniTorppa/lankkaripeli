@@ -25,7 +25,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 	var rules := Rules.section("campaign")
 	var player := Rules.unit("player")
 	state = {
-		"ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
+		"uid": "%d-%d" % [int(Time.get_unix_time_from_system()), randi()], "ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
@@ -1361,7 +1361,7 @@ static func _find_mission(fits: Callable) -> int:
 static func _poster(foe: Dictionary, dead := false) -> Dictionary:
 	var name: String = foe["name"]
 	var parts := name.rsplit(" ", true, 1)
-	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": crimes(foe) if dead or not foe.has("victims") else crimes(foe).slice(0, int(Rules.section("nemesis")["crimes"]) - 1) + [Lang.f("Kantaa: %s", names_of([foe["gun"]]))], "deeds": foe.get("deeds", []), "dead": dead,
+	return {"name": name, "listed": "%s, %s" % [parts[1], parts[0]] if parts.size() == 2 else name, "unit": "nemesis", "person": foe.get("person", Looks.known(name)), "bounty": bounty(foe), "crimes": _notes(foe, dead), "deeds": foe.get("deeds", []), "dead": dead,
 		"mission": _find_mission(func(m: Dictionary) -> bool: return m.get("rival", "") == name or (m["objective"] == "nemesis" and m["boss"] == name))}
 
 
@@ -1398,8 +1398,30 @@ static func stored_guns(foe: Dictionary) -> Array:
 	return out
 
 
-static func names_of(guns: Array) -> String:
-	return Lang.join(", ", guns.map(func(id: String) -> String: return Rules.weapon(id)["name"]))
+## most: näin monta nimeä enintään, loput lasketaan yhteen.
+static func names_of(guns: Array, most := 99) -> String:
+	return shorten(guns.map(func(id: String) -> String: return Rules.weapon(id)["name"]), most)
+
+
+static func shorten(names: Array, most: int) -> String:
+	if names.size() <= most + 1:
+		return Lang.join(", ", names)
+	return Lang.f("%s ja %d muuta", [Lang.join(", ", names.slice(0, most)), names.size() - most])
+
+
+## Kuulutuksen rivit: rikokset ja elossa olevan tappajan aseet.
+static func _notes(foe: Dictionary, dead: bool) -> Array:
+	if dead or not foe.has("victims"):
+		return crimes(foe)
+	var arms := [Lang.f("Kantaa: %s", names_of([foe["gun"]] + ([foe["melee"]] if foe.get("melee", "") != "" else [])))]
+	if not stored_guns(foe).is_empty():
+		arms.append(Lang.f("Varastossa: %s", names_of(stored_guns(foe), 1)))
+	return crimes(foe).slice(0, int(Rules.section("nemesis")["crimes"]) - arms.size()) + arms
+
+
+## Tunnistaa hahmon samaksi latauksen jälkeen. Vanhan tallennuksen hahmolla se on tyhjä.
+static func who_id() -> String:
+	return state.get("uid", "")
 
 
 ## Mitä tappaja saa hahmolta: "gun" = pääase, "melee", "all" = kaikki mukana olleet pääase ensin, "favourite" = lempiase,

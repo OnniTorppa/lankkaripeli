@@ -148,7 +148,8 @@ static func new_nemesis(who: Unit, loot: Dictionary, skulls: int, setting: Strin
 	if who.unit_id in ["nemesis", "named"] and not old.is_empty():
 		out = old.duplicate(true)
 		if old.has("victims"):
-			took = [loot["favourite"]]
+			if not _same_first(old, victim):   # ladattu ensimmäinen uhri kuoli uudestaan: hautauksessa kaikki aseet (vika 48)
+				took = [loot["favourite"]]
 			out["gun"] = improve(rng, old["gun"], int(loot["tier"]))
 		else:   # nimetty vaihtaa ensimmäisen uhrinsa aseisiin
 			out.merge({"gun": gun, "melee": loot["melee"]}, true)
@@ -171,11 +172,19 @@ static func new_nemesis(who: Unit, loot: Dictionary, skulls: int, setting: Strin
 	if not deed.is_empty():
 		var petty: Array = Rules.section("nemesis")["petty"]
 		out["deeds"] = old.get("deeds", []) + [{"name": victim, "petty": petty[rng.randi_range(0, petty.size() - 1)]}.merged(deed)]
+	if not old.has("victims"):
+		out["first"] = Campaign.who_id()
 	out["took"] = took.duplicate()
 	out["stamp"] = Campaign.next_stamp()
 	Looks.dress(out["person"], rng, 3 if out.get("major", false) else mini(out["kills"], 2), Campaign.flairs())
 	out["person"]["skulls"] = out["victims"].size()
 	return out
+
+
+static func _same_first(old: Dictionary, victim: String) -> bool:
+	if old.has("first"):
+		return old["first"] == Campaign.who_id()
+	return old["guns"].is_empty() and old["victims"][0] == victim
 
 
 ## Nostaa aseen tasolle to. Jokainen uusi taso tuo arvotun parannuksen, vanhat säilyvät.
@@ -193,6 +202,7 @@ static func as_copy(foe: Dictionary) -> Dictionary:
 	out["guns"] = out["guns"].slice(0, out["guns"].size() - took.size())
 	if out.get("copy", "") == "" and not took.is_empty():
 		out["copy"] = took[0]
+		out["copy_of"] = Campaign.who_id()
 	out.erase("took")
 	return out
 
@@ -200,7 +210,7 @@ static func as_copy(foe: Dictionary) -> Dictionary:
 ## Haudatun hahmon tappaja: oikea ase korvaa aiemman kopion.
 static func as_real(foe: Dictionary) -> Dictionary:
 	var out := foe.duplicate(true)
-	if out.get("copy", "") in out.get("took", []):
+	if out.get("copy", "") in out.get("took", []) or out.get("copy_of", "-") == Campaign.who_id():
 		out["copy"] = ""
 	out.erase("took")
 	return out

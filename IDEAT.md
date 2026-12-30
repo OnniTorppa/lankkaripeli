@@ -1630,6 +1630,7 @@ Käyttäjän päätös 30.12.2026. Korvaa säännön, jossa nemesis vaihtaa joka
 **Oletuksia**
 - Koskee kaikkia bossiketjun tappajia. Nimetty bossi, jolla on jo oma ase, ottaa ensimmäisen tapponsa jälkeen uhrin aseet kuten tavallinen vihollinen, ja siitä alkaen ne pysyvät.
 - Ladattu kuolema: vain yksi kopio kuten ennen, jotta aseita ei voi monistaa. Tason nousu koskee myös ladattua kuolemaa.
+- Tarkennus (vika 48): jos sama hahmo kuolee lataamisen jälkeen samalle tappajalle ja haudataan, tappaja saa kaikki hahmon mukana olleet aseet kuten ensimmäisestä taposta. Kopio korvautuu aidoilla aseilla, eikä pääase vaihdu.
 - Jo olemassa olevat nemesikset pitävät nykyisen aseensa pääaseena.
 
 ### 142. Tuli tuhoaa hitaammin, palaa lautalattioilla ja sammuu sateessa vähitellen
@@ -1638,7 +1639,7 @@ Käyttäjän päätös 30.12.2026 videon perusteella (mallikuvat/talopalo.mp4): 
 - **Leviämisen tahti ennallaan:** 40 % / 80 % kierroksessa.
 - **Vaurio rakenteille puoleen** (oletus): 30-50 -> 15-25 kierroksessa (`material_multiplier` 2 -> 1). Vaurio hahmoille ennallaan 15-25.
 - **Lautalattia syttyy** (oletukset): myös pohjakerroksen lattia (`Ground.Kind.PLANK`) syttyy 40 %:n todennäköisyydellä, palaa 4 kierrosta ja levittää tulta viereisiin. Sen jälkeen se on hiiltynyt eikä syty uudestaan. Lattia ei häviä, joten siinä voi kävellä. Yläkerran lattiat palavat ja sortuvat kuten nyt.
-- **Sade** (luvut oletuksia): tuli ei enää sammu heti. Palo etenee 8 kierrosta normaalisti. Sitten se ei enää leviä, ja jokainen palava ruutu sammuu 25 %:n todennäköisyydellä kierroksessa. Sään teksti "tuli sammuu heti" muuttuu, esim. "tuli sammuu vähitellen".
+- **Sade** (luvut oletuksia): tuli ei enää sammu heti. Palo etenee 8 kierrosta normaalisti (versiossa 42 toteutettu 10 kierrosta, mitattu tuho keskimäärin 23 %). Sitten se ei enää leviä, ja jokainen palava ruutu sammuu 25 %:n todennäköisyydellä kierroksessa. Sään teksti "tuli sammuu heti" muuttuu, esim. "tuli sammuu vähitellen".
 - Paljas maa palaa 2 kierrosta kuten nyt, myös sateessa. Oletus: ruutitynnyrin räjähdys sytyttää tulia (kohta 134) nyt myös sateessa, ja ne sammuvat saman säännön mukaan.
 
 Laskettu version 40 kopiolla samoissa taloissa kuin videossa:
