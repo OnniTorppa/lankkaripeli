@@ -129,10 +129,13 @@ static func _sow(map: Dictionary, kind: String, dice_seed: int) -> void:
 		if is_tall:
 			continue
 		var left := dice.randi_range(int(rules["sheaves"][0]), int(rules["sheaves"][1]))
-		for i in 60:
-			var c: Vector2i = cells[dice.randi_range(0, cells.size() - 1)]
+		# Tyhjä kehä jokaisen ympärillä riittää: lyhteen voi aina kiertää.
+		while left > 0 and not cells.is_empty():
+			var c: Vector2i = cells.pop_at(dice.randi_range(0, cells.size() - 1))
 			var at := Vector3i(c.x, c.y, 0)
-			if left > 0 and not at in people and range(25).all(func(k: int) -> bool: return not grid.props.has(at + Vector3i(k % 5 - 2, k / 5 - 2, 0))):
+			if not at in people and range(9).all(func(k: int) -> bool:
+				var beside := at + Vector3i(k % 3 - 1, k / 3 - 1, 0)
+				return not grid.props.has(beside) and not grid.blocked.has(beside)):
 				grid.props[at] = Prop.new("y", at)
 				map["layers"][0][c.y][c.x] = "y"
 				left -= 1

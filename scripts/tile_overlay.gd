@@ -1,5 +1,7 @@
 extends MultiMeshInstance3D
 
+signal changed
+
 ## Piirtää reunoistaan hehkuvia ruutuja maan päälle (liikealue, reitti, kohde).
 
 const Prop := preload("res://scripts/prop.gd")
@@ -40,6 +42,7 @@ func _init(tile_size: float, height: float) -> void:
 ## tiles: Vector3i -> Color
 func show_tiles(tiles: Dictionary) -> void:
 	_tiles = tiles
+	changed.emit()
 	refresh()
 
 

@@ -10,11 +10,12 @@ render_mode cull_disabled;
 uniform vec4 near[10];
 uniform float sway;
 varying vec3 world;
+varying vec4 tile;
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX.x += sin(TIME * 1.3 + at.x * 0.9 + at.z * 0.6) * 0.035 * sway * VERTEX.y;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+	tile = INSTANCE_CUSTOM;
 }
 void fragment() {
 	float left = 1.0;
@@ -28,7 +29,8 @@ void fragment() {
 	if (world.y > 0.3 && grain > 0.12 + 0.88 * left) {
 		discard;
 	}
-	ALBEDO = COLOR.rgb;
+	// Vain tähkien latvat saavat ruudun värin, korret pysyvät viljan värisinä.
+	ALBEDO = mix(COLOR.rgb, pow(tile.rgb, vec3(2.2)), tile.a * smoothstep(0.95, 1.35, world.y));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -38,6 +40,7 @@ var _cells: Dictionary = {}   # Vector2i -> "tall", "cut" tai "burnt"
 var _tall: MultiMesh
 var _low: MultiMesh
 var _material: ShaderMaterial
+var _tint: Dictionary = {}    # Vector2i -> väri: korkea vilja peittäisi muuten liikealueen ja havaintoalueet
 var _plain := DisplayServer.get_name() == "headless"
 
 
@@ -49,6 +52,15 @@ func setup(cells: Dictionary) -> void:
 	_material = get_child(0).material_override
 	_low = _add(_stalks(20, 0.1, 0.2, false), 0.0)
 	_draw()
+
+
+## Vilja saa sen ruudun värin, joka jäisi sen alle.
+func tint(tiles: Dictionary) -> void:
+	if tiles == _tint:
+		return
+	_tint = tiles
+	if _tall != null:
+		_draw()
 
 
 ## Ruudun vilja kaatui tai paloi.
@@ -77,6 +89,8 @@ func _draw() -> void:
 			var c: Vector2i = list[i]
 			var turn := Basis(Vector3.UP, (absi(hash(c)) % 4) * PI / 2.0 if tall else 0.0)
 			mesh.set_instance_transform(i, Transform3D(turn, Vector3(c.x + 0.5, 0.0, c.y + 0.5)))
+			var over: Color = _tint.get(c, Color.TRANSPARENT) if tall else Color.TRANSPARENT
+			mesh.set_instance_custom_data(i, Color(over, 0.65 * over.a))
 			mesh.set_instance_color(i, Color(0.2, 0.17, 0.16) if _cells[c] == "burnt" else Color.WHITE.darkened((absi(hash(c)) / 7 % 5) * 0.03))
 
 
@@ -90,6 +104,7 @@ func _add(mesh: ArrayMesh, sway: float) -> MultiMesh:
 	node.multimesh = MultiMesh.new()
 	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	node.multimesh.use_colors = true
+	node.multimesh.use_custom_data = true
 	node.multimesh.mesh = mesh
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

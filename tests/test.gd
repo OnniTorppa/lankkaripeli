@@ -7385,6 +7385,28 @@ func _test_eyes() -> void:
 	b.weapon = ""
 	await _wait(0.5)
 	await _shot("149_seinan_takana")
+	# Hiiren vihje on sama kuin tyhjässä ruudussa
+	var cow: Prop = b.Cow.new(Vector3i(12, 8, 0), {"pen": Rect2i(), "cows": []})
+	cow.node = MeshInstance3D.new()
+	b.add_child(cow.node)
+	b._cows.append(cow)
+	b.grid.blocked[cow.cell] = cow.display_name
+	b.grid.changed()
+	for at: Vector3i in [Vector3i(9, 5, 0), Vector3i(3, 10, 0)]:
+		_place(b, p, at)
+		b._refresh_player_view()
+		for c: Vector3i in [foe.cell, cow.cell]:
+			b._hover = c
+			b._refresh_hover()
+			var told: String = b._hud._hint.text
+			var near: bool = b._reach["cost"].has(c + Vector3i(1, 0, 0)) and b._reach["cost"].has(c - Vector3i(1, 0, 0))
+			_check(not b._in_sight(c) and told.begins_with("Matka") == near and (near or told == "Liian kaukana"), "piilossa olevan ruutu näyttää tyhjältä: %s" % told)
+	b._hover = b.NO_CELL
+	b._cows.erase(cow)
+	cow.node.queue_free()
+	b.grid.blocked.erase(cow.cell)
+	b.grid.changed()
+	_place(b, p, Vector3i(8, 10, 0))
 	foe.revealed = true
 	b._update_fog()
 	_check(b._seen(foe) and foe.visible, "laukaus paljastaa ampujan seinän takaa")
@@ -7525,6 +7547,21 @@ func _test_cows() -> void:
 	aim = b._aim_info(cow.cell)
 	_check(aim["ok"] and Lang.t("Lehmä") in aim["hint"] and await b.try_attack(cow.cell) and cow.hp < 120.0, "haulikko osuu lehmään: %s" % aim["hint"])
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	# Puukon heitto
+	b = await fresh.call()
+	p = b.player
+	cow = b._cows[0]
+	_place(b, p, b.grid.nearest_free(cow.cell))
+	p.actions = 2
+	p.shots_left = 2
+	p.knives = [{"id": "knife"}] if p.knives.is_empty() else p.knives
+	var blades: int = p.knives.size()
+	b._refresh_player_view()
+	b.weapon = "knife"
+	b.mode = "throw"
+	aim = b._aim_info(cow.cell)
+	_check(aim["ok"] and await b.try_attack(cow.cell) and cow.hp < 120.0 and p.knives.size() == blades - 1 and b._dropped.size() >= 1, "puukon voi heittää lehmään: %s, %d HP" % [aim["hint"], cow.hp])
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
 	b = await fresh.call()
 	cow = b._cows[0]
 	was = cow.cell
@@ -7562,6 +7599,7 @@ func _test_fields() -> void:
 	var none := 0
 	var most := 0
 	var sheaves := 0
+	var few := 0
 	var fair := true
 	for i in range(1, 41):
 		var map := Maps.create("ranch", i, {"difficulty": 1 + i % 5})
@@ -7571,13 +7609,27 @@ func _test_fields() -> void:
 		tall += int(high > 0)
 		none += int(map["crops"].is_empty())
 		most = maxi(most, high)
-		sheaves += grid.props.values().filter(func(q: Object) -> bool: return q.kind == "y").size()
+		var here: int = grid.props.values().filter(func(q: Object) -> bool: return q.kind == "y").size()
+		sheaves += here
+		few += int("cut" in map["crops"].values() and here < 3)
 		var cost := grid.routes_to(map["start"])
 		fair = fair and spawns.all(func(s: Array) -> bool: return cost.has(s[1])) and map["crops"].keys().all(func(c: Vector2i) -> bool: return Combat.distance(Vector3i(c.x, c.y, 0), map["start"]) >= 4 and not map["roads"].has(c))
 	var town := range(1, 61).filter(func(i: int) -> bool: return not Maps.create("ghost_town", i)["crops"].is_empty()).size()
-	_check(fair and tall >= 38 and none == 0 and most <= 90 and sheaves > 20, "karjatilat: korkeaa viljaa %d / 40, ilman peltoa %d, enintään %d ruutua, lyhteitä %d" % [tall, none, most, sheaves])
+	_check(fair and tall >= 38 and none == 0 and most <= 90 and few == 0, "karjatilat: korkeaa viljaa %d / 40, ilman peltoa %d, enintään %d ruutua, lyhteitä %d, alle kolmen lyhteen peltoja %d" % [tall, none, most, sheaves, few])
 	_check(town >= 12 and town <= 36, "aavekaupungeissa pelto %d / 60" % town)
 	_check(Maps.create("mine", 3)["crops"].is_empty(), "kaivoksella ei ole peltoa")
+	# Leikattu pelto kuvaan
+	for i in range(1, 41):
+		var made := Maps.create("ranch", i)
+		if "cut" in made["crops"].values():
+			var cut := await _open_battle("ranch", "kill", i)
+			var all: Array = cut._map["crops"].keys().filter(func(c: Vector2i) -> bool: return cut._map["crops"][c] == "cut")
+			var mid: Vector2i = all[all.size() / 2] if not all.is_empty() else Vector2i.ZERO
+			EnemyAI.view = 60
+			cut._rig.focus(Unit.cell_to_world(Vector3i(mid.x, mid.y, 0)), true)
+			await _wait(0.8)
+			await _shot("150_sanki")
+			break
 	# Taistelussa
 	var b := await _open_battle("ranch", "kill", 74, {"difficulty": 2, "weapons": ["revolver", "bow"], "melee": "axe", "perks": ["taito", "taito", "taito", "hiipija", "hiipija"]})
 	var p: Unit = b.player
@@ -7597,6 +7649,7 @@ func _test_fields() -> void:
 	b._refresh_player_view()
 	await _wait(0.6)
 	await _shot("150_viljassa")
+	_check(not b._crops._tint.is_empty() and b._crops._tint.keys().all(func(c: Vector2i) -> bool: return b.grid.crop.has(Vector3i(c.x, c.y, 0))), "liikealue värjää viljan: %d ruutua" % b._crops._tint.size())
 	# Kahina
 	_place(b, foe, b.grid.nearest_free(p.cell + Vector3i(3, 0, 0)))
 	foe.looks = Vector3i(1, 0, 0)

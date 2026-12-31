@@ -147,6 +147,7 @@ var _cursor_overlay := TileOverlay.new(0.98, 0.028)
 var _arc := ThrowArc.new()
 var _cover_labels: Array[Label3D] = []
 var _reach: Dictionary = {"cost": {}, "from": {}}
+var _veiled: Dictionary = {}   # piilossa olevan ruutu -> lähin viereinen, johon pääsee: ruutu näyttää tyhjältä
 var _roofs := 0       # 0 = piilota vain hahmojen päältä, 1 = näytä kaikki, 2 = piilota kaikki
 var _ladder_nodes: Dictionary = {}  # alapää -> malli
 var _roof_state: Array = []
@@ -157,6 +158,7 @@ var _sense_overlay := TileOverlay.new(0.98, 0.011)   # hiipiessä: missä viholl
 var _senses: Dictionary = {}     # vihollinen -> ruudut
 var _sense_of: Unit              # vain tämän alue näkyy, null = kaikkien
 var _crops := Crops.new()
+var _tint_old := false
 var _goal_label := Label3D.new()
 var _start := NO_CELL            # lähtöpaikka, josta tehtävästä poistutaan
 var _safe := NO_CELL
@@ -320,6 +322,8 @@ func _ready() -> void:
 	_set_sight()
 	_add_herds()
 	_crops.setup(map.get("crops", {}))
+	for overlay: TileOverlay in [_range_overlay, _sense_overlay, _danger_overlay, _path_overlay, _cursor_overlay]:
+		overlay.changed.connect(func() -> void: _tint_old = true)
 	_fog.setup(grid.size)
 	for overlay: TileOverlay in [_danger_overlay, _sense_overlay, _exit_overlay, _range_overlay, _path_overlay]:
 		overlay.shown = _is_shown
@@ -2373,6 +2377,19 @@ func _rustle(path: Array[Vector3i]) -> void:
 			_noise(c, int(Rules.section("nature")["crop"]["rustle"]), player)
 
 
+## Ruutujen värit viljaan. Myöhempi alue peittää aiemman kuten maassakin.
+func _tint_crops() -> void:
+	_tint_old = false
+	if grid.crop.is_empty():
+		return
+	var tiles := {}
+	for overlay: TileOverlay in [_range_overlay, _sense_overlay, _danger_overlay, _path_overlay, _cursor_overlay]:
+		for c: Vector3i in overlay._tiles:
+			if grid.crop.has(c):
+				tiles[Vector2i(c.x, c.y)] = overlay._tiles[c]
+	_crops.tint(tiles)
+
+
 ## Vilja paloi tai kaatui eikä enää rajoita näkemistä.
 func _fell_crop(c: Vector3i, how: String) -> void:
 	if grid.crop.erase(c):
@@ -4155,6 +4172,9 @@ func _keep_aim(used: String, how: String) -> void:
 func _melee_attack(id: String, how: String, c: Vector3i, targets: Array, extra: int) -> void:
 	match how:
 		"throw", "rain":
+			if targets.is_empty():
+				await _throw_at_cow(_cow_at(c), 2 if how == "rain" else 1)
+				return
 			for i in 2 if how == "rain" else 1:
 				if targets[0].hp > 0 and player.hp > 0:
 					await _throw_knife(player, targets[0])
@@ -4355,7 +4375,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 		return out
 	if unit == null and prop == null:
 		out["hint"] = Lang.t("Valitse vihollinen tai suoja") if _in_sight(c) and Combat.can_see(grid, player.cell, c) else _why_unseen(c)
-	elif unit == null and (thrown or mode == "kick"):
+	elif unit == null and (mode == "kick" or (thrown and not prop is Cow)):
 		out["hint"] = Lang.t("Valitse vihollinen")
 	elif melee and not thrown and not Combat.can_strike(grid, player.cell, c):
 		out["hint"] = Lang.t("Isku yltää vain viereiseen ruutuun")
@@ -4979,6 +4999,29 @@ func _throw_knife(thrower: Unit, target: Unit) -> void:
 		_hud.add_log(result["line"] + Lang.t("puukko meni ohi"))
 	_forget_unaware()
 	_settle()
+	await _pause(0.5)
+
+
+## Puukko osuu lehmään aina, kuten muutkin aseet.
+func _throw_at_cow(cow: Cow, times: int) -> void:
+	var at := cow.cell
+	_begin_batch()
+	for i in times:
+		player.face(at)
+		await player.draw("knife")
+		_mark_unaware(player)
+		var limits := _limits("knife", player.stats(player.full_id("knife")))
+		var from := player.muzzle()
+		var knife: Dictionary = player.knives.pop_front()
+		player.release_knife()
+		player.exposed = true
+		_noise(player.cell, int(Rules.section("melee")["noise"]), player)
+		await _fly(Voxels.knife(), from, Unit.cell_to_world(at) + Vector3(0, 0.7, 0), 0.25)
+		_drop_knife(at, knife, true)
+		_blame(player, "knife")
+		_damage_prop(cow, Combat.roll(rng, limits), player.cell)
+	_forget_unaware()
+	_end_batch()
 	await _pause(0.5)
 
 
@@ -6386,17 +6429,21 @@ func _refresh_player_view() -> void:
 	})
 
 	var tiles := {}
+	_veiled.clear()
 	_find_reach()
 	if weapon == "":
 		for c: Vector3i in _reach["cost"]:
 			if c != player.cell:
 				tiles[c] = ONE_ACTION if _move_price(c) == 1 else TWO_ACTIONS
 		# Aukko alueessa paljastaisi piilossa olevan.
-		for enemy in enemies:
-			if not _seen(enemy):
-				var beside := Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return enemy.cell + d).filter(func(c: Vector3i) -> bool: return tiles.has(c))
-				if beside.size() > 1:
-					tiles[enemy.cell] = tiles[beside[0]]
+		var hidden: Array = enemies.filter(func(e: Unit) -> bool: return not _seen(e)).map(func(e: Unit) -> Vector3i: return e.cell)
+		hidden += _cows.filter(func(cow: Cow) -> bool: return not _in_sight(cow.cell)).map(func(cow: Cow) -> Vector3i: return cow.cell)
+		for at: Vector3i in hidden:
+			var beside := Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return at + d).filter(func(c: Vector3i) -> bool: return _reach["cost"].has(c) and c != player.cell)
+			if beside.size() > 1:
+				beside.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return _reach["cost"][a] < _reach["cost"][b])
+				tiles[at] = tiles[beside[0]]
+				_veiled[at] = beside[0]
 	_range_overlay.show_tiles(tiles)
 	var danger := {}
 	for enemy in enemies:
@@ -6428,6 +6475,8 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _tint_old:
+		_tint_crops()
 	_set_fast(state == State.ENEMY and Input.is_physical_key_pressed(KEY_SPACE))
 	# Joka ruudunpäivityksellä, koska kamera voi liikkua hiiren pysyessä paikallaan.
 	_update_fog()
@@ -6817,6 +6866,10 @@ func _refresh_hover() -> void:
 				var limits: Array = Rules.section("combat")["fall_damage"]
 				cursor[_hover] = TARGET
 				hint += Lang.f("\nHyppy %d kerrosta alas: %d-%d vauriota!", [levels, limits[0] * levels, limits[1] * levels])
+		elif _veiled.has(_hover):
+			cursor[_hover] = Color(1, 1, 1, 0.4)
+			var price := _move_price(_veiled[_hover])
+			hint = Lang.f("Matka %s ruutua, %d %s", [String.num(_reach["cost"][_veiled[_hover]] + 1.0, 1), price, "toiminto" if price == 1 else "toimintoa"])
 		else:
 			cursor[_hover] = Color(0.9, 0.15, 0.1, 0.4)
 			if grid.units.has(_hover) and _seen(grid.units[_hover]) and (not grid.units[_hover].captive or _in_sight(_hover)):

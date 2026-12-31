@@ -1782,6 +1782,18 @@ Käyttäjän pyyntö 31.12.2026.
 - Alue kertoo tilanteen nyt: viholliset voivat kääntyä ja liikkua omalla vuorollaan.
 - Lasketaan uudelleen vain, kun hiipiminen kytketään, ase vaihtuu, vihollinen tulee näkyviin tai kenttä muuttuu.
 
+### Yön 31.12.2026 avoimet kysymykset ja oletukset
+Käyttäjä ei vastaa yöllä ja haluaa kysymykset yöajon lopuksi. Mikään näistä ei ole vielä käyttäjän päätös.
+
+- **Kysymys 1:** saako tehtävänuoli näyttää piilossa olevan vihollisen suunnan? Nyt suunta näkyy, matka ei (`alert.arrow_distance`).
+- **Kysymys 2:** saako savu piilottaa viholliset myös pelaajalta? Nyt piilottaa, sama sääntö molemmille.
+- Kehityksen oletukset versiossa 49:
+  - Taistelussa liike pysähtyy vain ennen näkemättömään viholliseen.
+  - Laukaus lehmään osuu aina. Irrallaan oleva lauma juoksee enintään 6 ruutua eikä tallo ketään.
+  - Viljan 2 ruudun rajaan lasketaan myös katsojan oma ruutu.
+  - Vain pelaajan kävely kahisee viljassa.
+  - Loki kertoo vihollisen kuolemasta, vaikka hän olisi piilossa.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)
