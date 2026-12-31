@@ -1,20 +1,30 @@
 # Länkkäripeli
 
-Vuoropohjainen taktiikkapeli Windowsille. Oma peliprojekti, aloitettu joulukuussa 2026.
+Vuoropohjainen taktiikkapeli villissä lännessä. Ohjaat yksinäistä pyssymiestä,
+otat kaupungista tehtäviä ja taistelet kentillä, joilla suojat ja rakennukset
+voi ampua tai räjäyttää hajalle.
 
-**Tekniikka:** Godot 4.8, GDScript
+Peli on kehityksessä, mutta pelattavissa.
 
-## Oma roolini
+## Kokeile peliä
 
-- **Suunnittelu:** suunnittelin pelin säännöt, taistelujärjestelmän, hahmonkehityksen ja talouden sekä niiden tasapainotuksen.
-- **Kehityksen johtaminen:** johdin tekoälyavusteista kehitystä (Claude Code). Määrittelin ominaisuudet, priorisoin työt, testasin versioita ja annoin korjauspyynnöt.
+Lataa uusin zip-paketti [Releases-sivulta](https://github.com/OnniTorppa/lankkaripeli/releases/latest)
+ja pura se (Windows).
 
-Koodin tuotti pääosin tekoäly.
+## Ominaisuudet
 
-## Tulos
+- Tuhoutuva ja romahtava vokseliympäristö
+- Satunnaisesti luodut kentät
+- Hahmonkehitys, vammat, varusteet ja kauppa
+- Suomen- ja englanninkielinen käyttöliittymä
 
-Pelattava peli, jossa on
+## Tekijä ja työtapa
 
-- tuhoutuva ympäristö
-- satunnaisesti luodut kentät
-- automaattiset testit.
+Suunnittelin pelin säännöt, taistelun, hahmonkehityksen ja talouden sekä
+tasapainotin ne. Kehitys on tekoälyavusteista (Claude Code): päätin
+ominaisuuksista ja työjärjestyksestä, testasin versioita ja annoin
+korjauspyynnöt. Koodin kirjoitti pääosin tekoäly.
+
+## Tekniikka
+
+Godot 4.8 ja GDScript. Pelin sääntöjä ja kenttiä tarkistetaan automaattisilla testeillä.
