@@ -27,7 +27,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 	state = {
 		"uid": "%d-%d" % [int(Time.get_unix_time_from_system()), randi()], "ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
-		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {},
+		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {}, "refill": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0,
 		"late": false, "new_pay": true, "wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
@@ -130,6 +130,11 @@ static func _update_old_save() -> void:
 			return needs == "" or needs in known)
 	state["points"] = number("points") + state["perks"].size() - known.size()
 	state["perks"] = known
+	if not state.has("refill"):
+		state["refill"] = {}
+	for id: String in Rules.section("shop"):
+		if not state["stock"].has(id):   # tavara tuli myyntiin tallennuksen jälkeen
+			state["stock"][id] = full_stock(id)
 	state["hp"] = mini(number("hp"), max_hp())
 
 
@@ -327,15 +332,25 @@ static func buy_item(id: String) -> bool:
 	if number(id) >= max_of(id) or in_stock(id) == 0 or not pay(cost(item["price"])):
 		return false
 	state[id] = number(id) + 1
-	if item.has("stock"):
-		state["stock"][id] = in_stock(id) - 1
+	if in_stock(id) == full_stock(id):   # ensimmäinen ostos aloittaa täydennyksen, seuraavat eivät siirrä sitä
+		state["refill"][id] = number("day") + int(item["restock_days"])
+	state["stock"][id] = in_stock(id) - 1
 	save()
 	return true
 
 
-## Kauppiaan varasto täydentyy vain voitetun tehtävän jälkeen. -1 = ei rajaa.
 static func in_stock(id: String) -> int:
-	return int(state["stock"].get(id, 0)) if Rules.section("shop")[id].has("stock") else -1
+	return int(state["stock"].get(id, 0))
+
+
+## Täysi varasto. Kanta-asiakkaalle kaksinkertainen.
+static func full_stock(id: String) -> int:
+	return int(Rules.section("shop")[id]["stock"]) * (1 + int(effects().get("stock", 0)))
+
+
+## Monenko päivän päästä vajaa varasto on taas täysi, 0 = nyt täysi.
+static func refill_in(id: String) -> int:
+	return 0 if in_stock(id) >= full_stock(id) else maxi(1, int(state["refill"].get(id, 0)) - number("day"))
 
 
 ## Montako tarviketta mahtuu mukaan.
@@ -347,7 +362,7 @@ static func max_of(id: String) -> int:
 	return int(rules["max"]) + pockets
 
 
-## Asekaupan hylly, tarvikkeet ja pimeä kauppa. Vaihtuvat joka vuorokausi.
+## Asekaupan hylly ja pimeä kauppa vaihtuvat joka vuorokausi. Tarvike täydentyy, kun sen päivä tulee.
 static func restock() -> void:
 	roll_guns()
 	if effects().has("black"):
@@ -355,10 +370,12 @@ static func restock() -> void:
 		rng.randomize()
 		var kinds: Array = _for_sale()["guns"]
 		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds[rng.randi_range(0, kinds.size() - 1)], 2 if state.get("late", false) else int(Rules.section("tiers")["early_max"]))]
-	state["stock"] = {}
+	var due: Dictionary = state.get_or_add("refill", {})
+	var stock: Dictionary = state.get_or_add("stock", {})
 	for id: String in Rules.section("shop"):
-		if Rules.section("shop")[id].has("stock"):
-			state["stock"][id] = int(Rules.section("shop")[id]["stock"]) * (1 + int(effects().get("stock", 0)))
+		if number("day") >= int(due.get(id, 0)):
+			due.erase(id)
+			stock[id] = maxi(in_stock(id), full_stock(id))
 
 
 # --- Valmistus ---
@@ -569,7 +586,10 @@ static func sell_price(id: String) -> int:
 
 
 ## Kaupan maksama hinta tarvikkeesta ("shop") tai varusteesta ("gear"). Alennukset eivät vaikuta.
+## "sell" = oma hinta tavaralle, jonka voi valmistaa: puolet ostohinnasta olisi enemmän kuin aineet maksavat.
 static func resale(section: String, id: String) -> int:
+	if Rules.section(section)[id].has("sell"):
+		return int(Rules.section(section)[id]["sell"])
 	return floori(float(Rules.section(section)[id]["price"]) * float(Rules.section("melee")["sell_part"]))
 
 
@@ -578,8 +598,9 @@ static func sell_item(id: String) -> bool:
 	if number(id) <= 0 or not Rules.section("shop").has(id):
 		return false
 	state[id] = number(id) - 1
-	if in_stock(id) >= 0:
-		state["stock"][id] = in_stock(id) + 1
+	state["stock"][id] = in_stock(id) + 1
+	if in_stock(id) >= full_stock(id):
+		state["refill"].erase(id)
 	state["money"] = number("money") + resale("shop", id)
 	save()
 	return true

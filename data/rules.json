@@ -278,12 +278,15 @@
     "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2, "drag_pace": 0.5
   },
   "shop": {
-    "tnt": { "name": "TNT", "price": 40, "max": 5, "text": "Rikkoo suojat, tuet ja kassakaapit." },
-    "bandages": { "name": "Side", "price": 25, "max": 3, "stock": 2, "heal": 35, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },
-    "cloth": { "name": "Kangas", "price": 6, "max": 10, "stock": 4, "text": "Siteiden valmistukseen." },
-    "powder": { "name": "Ruuti", "price": 10, "max": 10, "stock": 4, "text": "Räjähteiden ja luotien valmistukseen." },
-    "iron": { "name": "Rauta", "price": 15, "max": 10, "stock": 2, "text": "Leikkaussarjan, levyn ja luotien valmistukseen." },
-    "alcohol": { "name": "Alkoholi", "price": 20, "max": 5, "stock": 1, "text": "Leikkaussarjan ja polttopullon valmistukseen." }
+    "tnt": { "name": "TNT", "price": 40, "max": 5, "stock": 3, "restock_days": 2, "text": "Rikkoo suojat, tuet ja kassakaapit." },
+    "smoke": { "name": "Savupommi", "price": 30, "sell": 8, "max": 2, "stock": 1, "restock_days": 3, "text": "Halkaisija 5. Estää näkemisen 2 vuoroa." },
+    "fire": { "name": "Polttopullo", "price": 45, "sell": 13, "max": 2, "stock": 1, "restock_days": 4, "text": "Halkaisija 3, 15-25 vauriota vuorossa. Tuli leviää puurakenteita pitkin." },
+    "cloth": { "name": "Kangas", "price": 6, "max": 10, "stock": 4, "restock_days": 1, "text": "Siteiden valmistukseen." },
+    "powder": { "name": "Ruuti", "price": 10, "max": 10, "stock": 4, "restock_days": 1, "text": "Räjähteiden ja luotien valmistukseen." },
+    "iron": { "name": "Rauta", "price": 15, "max": 10, "stock": 2, "restock_days": 1, "text": "Leikkaussarjan, levyn ja luotien valmistukseen." },
+    "alcohol": { "name": "Alkoholi", "price": 20, "max": 5, "stock": 1, "restock_days": 2, "text": "Leikkaussarjan ja polttopullon valmistukseen." },
+    "bandages": { "name": "Side", "place": "doctor", "price": 25, "max": 3, "stock": 2, "restock_days": 1, "heal": 35, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },
+    "kits": { "name": "Leikkaussarja", "place": "doctor", "price": 200, "sell": 35, "max": 1, "stock": 1, "restock_days": 6, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." }
   },
   "recipes": {
     "bandages": { "name": "Side", "perk": "siteet", "max": 3, "parts": { "cloth": 2 }, "cheap": { "cloth": 1 }, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },

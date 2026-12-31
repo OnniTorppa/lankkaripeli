@@ -258,16 +258,18 @@ static func _experience() -> Array:
 
 
 static func _town() -> Array:
+	var days: Array = Rules.section("shop").values().map(func(item: Dictionary) -> int: return int(item["restock_days"]))
 	return [
 		Lang.t("Tallit: kartta, josta lähdet tehtäviin."),
 		Lang.f("Saluuna: huone yöksi (%d $) ja toverien palkkaus. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
-		Lang.t("Kauppa: siteet, TNT, tarvikkeet ja varusteet."),
+		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),
 		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),
-		Lang.t("Lääkäri: parantaa vammat."),
+		Lang.t("Lääkäri: parantaa vammat ja myy siteitä ja leikkaussarjoja."),
 		Lang.t("Etsintäkuulutukset: vapaana olevat bossit ja heidän palkkionsa."),
 		Lang.t("Farmi: tie kaupungin itäpäästä. Rakennettu huone auttaa koko seikkailun ajan."),
 		Lang.t("Hautausmaa: kaatuneet hahmosi."),
-		Lang.f("Kauppojen hyllyt vaihtuvat joka vuorokausi. Myydessä saat %d %% hinnasta.", _percent(Rules.section("melee")["sell_part"])),
+		Lang.f("Asehyllyt vaihtuvat joka vuorokausi. Loppunut tarvike täydentyy %d-%d päivässä.", [days.min(), days.max()]),
+		Lang.f("Myydessä saat %d %% hinnasta. Savupommista, polttopullosta ja leikkaussarjasta saat vähemmän.", _percent(Rules.section("melee")["sell_part"])),
 	]
 
 

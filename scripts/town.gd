@@ -62,6 +62,7 @@ var _sounds: Sounds
 var _carts: Dictionary = {}      # kaupan tunnus -> kärry, tyhjenee kun ikkuna suljetaan
 var _pages := {}             # kärry -> sivu, jolta se avattiin (asekauppa tai aseseppä)
 var _cart_of := ""           # kauppa, jonka kärry on auki
+var _doctor_at := 0       # lääkärin listan vieritys säilyy, kun rivi menee kärryyn
 var _going := ""             # paikka, johon kävellään klikkauksesta
 var _draft: Array = []      # koulutettavan toverin uudet perkit
 var _icon := Notebook.Icon.new()
@@ -422,6 +423,7 @@ func _face_door(id: String) -> void:
 # --- Paikkojen näkymät ---
 
 func close() -> void:
+	_doctor_at = 0
 	_carts.clear()
 	_shut()
 
@@ -588,7 +590,7 @@ func _cart_window(shop: String) -> void:
 	for i in cart.lines.size():
 		var line: Dictionary = cart.lines[i]
 		var armed: bool = Rules.section("weapons").has(Rules.base(line["id"])) and not Cart.PLAIN.has(line["kind"])
-		var job: bool = Cart.JOBS.has(line["kind"]) and line["kind"] != "sell_item"
+		var job: bool = Cart.JOBS.has(line["kind"]) and line["kind"] != "sell_item" and line["count"] == 1
 		var price := Cart.price_of(line)
 		var name_label := Ui.label((Lang.t("Osta: ") if shop == "guns" and not job else "") + Cart.text_of(line), 19)
 		var words := VBoxContainer.new()
@@ -642,11 +644,14 @@ func _uncart(shop: String, at: int) -> void:
 func _checkout(shop: String) -> void:
 	var bought: Array = []
 	var sold: Array = []
+	var cured: Array = []
 	var worked := false
 	for line: Dictionary in _cart(shop).lines:
 		var words := Lang.t(Cart.name_of(line)) + (" x %d" % line["count"] if line["count"] > 1 else "")
 		if line["kind"].begins_with("sell"):
 			sold.append(words)
+		elif line["kind"] in Cart.CARE:
+			cured.append(words)
 		elif Cart.JOBS.has(line["kind"]):
 			worked = true
 		else:
@@ -656,7 +661,7 @@ func _checkout(shop: String) -> void:
 	var now: Dictionary = Campaign.state["arms"]
 	var taken: Array = now.keys().filter(func(slot: String) -> bool: return before[slot] == "" and now[slot] != "").map(func(slot: String) -> String: return Rules.weapon(now[slot])["name"])
 	var said: Array[String] = []
-	for part: Array in [[Lang.t("Ostit"), bought], [Lang.t("Myit"), sold], [Lang.t("Otit käyttöön"), taken]]:
+	for part: Array in [[Lang.t("Ostit"), bought], [Lang.t("Myit"), sold], [Lang.t("Parani"), cured], [Lang.t("Otit käyttöön"), taken]]:
 		if not part[1].is_empty():
 			said.append(Lang.f("%s: %s", [part[0], Lang.join(", ", part[1])]))
 	if worked:
@@ -787,14 +792,20 @@ func _gear_row(box: Control, id: String, place: String) -> void:
 	box.add_child(Ui.offer(item["name"], item["text"], Ui.row([_sell_button(place, "sell_gear", id), _add_button(place, "gear", id)], 10), Pictures.of(id)))
 
 
-func _store() -> void:
-	var box := _shop_window("store", Lang.t("Kauppa"), 860)
+## Kaupan tai lääkärin tarvikkeet: määrä mukana, varasto ja sen täydennys.
+func _goods(box: Control, shop: String) -> void:
 	for id: String in Rules.section("shop"):
 		var item: Dictionary = Rules.section("shop")[id]
-		var stock := Campaign.in_stock(id)
-		box.add_child(Ui.offer(Lang.f("%s   %d / %d", [item["name"], Campaign.number(id), Campaign.max_of(id)]), Lang.t(item["text"]) + ("" if stock < 0 else Lang.f(" Varastossa %d.", stock)),
-				Ui.row([_sell_button("store", "sell_item", id), _add_button("store", "item", id)], 10), Pictures.of(id)))
-	box.add_child(Ui.label(Lang.t("Varasto vaihtuu joka vuorokausi."), 16, Ui.FADED.lightened(0.25)))
+		if item.get("place", "store") != shop:
+			continue
+		var wait := Campaign.refill_in(id)
+		box.add_child(Ui.offer(Lang.f("%s   %d / %d", [item["name"], Campaign.number(id), Campaign.max_of(id)]), Lang.t(item["text"]) + Lang.f(" Varastossa %d.", Campaign.in_stock(id)) + (Lang.f(" Lisää %d päivän päästä.", wait) if wait > 0 else ""),
+				Ui.row([_sell_button(shop, "sell_item", id), _add_button(shop, "item", id)], 10), Pictures.of(id)))
+
+
+func _store() -> void:
+	var box := _shop_window("store", Lang.t("Kauppa"), 860)
+	_goods(box, "store")
 	for id: String in Rules.section("gear"):
 		if not Rules.section("gear")[id].get("rare", false):
 			_gear_row(box, id, "store")
@@ -802,32 +813,54 @@ func _store() -> void:
 		box.add_child(Ui.button(Lang.t("Takahuone"), open.bind("black")))
 
 
+## Lääkärin kauppa: tarvikkeet ja vammat samaan kärryyn. Vamma paranee, kun kärry maksetaan.
 func _doctor() -> void:
-	var box := _begin(Lang.t("Lääkäri"), 760)
-	var price := Campaign.doctor_price()
-	box.add_child(_money())
-	if Campaign.state["injuries"].is_empty():
+	_cart("doctor").tidy()
+	var window := _shop_window("doctor", Lang.t("Lääkäri"), 900)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 7)
+	_goods(box, "doctor")
+	var hurt: Array = Campaign.state["injuries"]
+	if hurt.is_empty():
 		box.add_child(Ui.label(Lang.t("Olet terve."), 20))
-	for id: String in Campaign.state["injuries"]:
-		var injury: Dictionary = Rules.section("injuries")[id]
-		box.add_child(Ui.offer(injury["name"], Rules.injury_text(id, Campaign.state["injuries"]), Ui.deal(price, Campaign.number("money"), Lang.t("Paranna"),
-				_do.bind("doctor", Campaign.heal_injury.bind(id), Lang.f("Parani: %s", injury["name"])))))
-		if Campaign.number("kits") > 0:
-			box.add_child(Ui.offer("", Lang.t("Tai hoida se itse"), Ui.button(Lang.t("Leikkaussarja"),
-					_do.bind("doctor", Campaign.use_kit.bind(id), Lang.f("Parani: %s", injury["name"])))))
+	for i in hurt.size():
+		_wound_row(box, hurt, i, "wound", -1)
 	var pals: Array = Campaign.state["pals"]
 	if not pals.is_empty():
 		box.add_child(Ui.label(Lang.t("Toverit"), 20, Ui.GOLD))
 	for i in pals.size():
 		var pal: Dictionary = pals[i]
-		var who := Campaign.name_of(pal)
-		var hurt := int(pal["hp"]) < Pals.max_hp(pal)
-		box.add_child(Ui.offer(who, Lang.f("HP %d / %d", [int(pal["hp"]), Pals.max_hp(pal)]), Ui.deal(Pals.treat_price(), Campaign.number("money"), Lang.t("Hoida"),
-				_do.bind("doctor", Pals.treat.bind(i), Lang.f("%s on taas kunnossa", who)), "" if hurt else Lang.t("Terve"))))
-		for id: String in pal["injuries"]:
-			var injury: Dictionary = Rules.section("injuries")[id]
-			box.add_child(Ui.offer(Lang.f("%s: %s", [who, injury["name"].to_lower()]), Rules.injury_text(id, pal["injuries"]), Ui.deal(price, Campaign.number("money"), Lang.t("Paranna"),
-					_do.bind("doctor", Pals.heal.bind(i, id), Lang.f("Parani: %s", injury["name"])))))
+		box.add_child(Ui.offer(Campaign.name_of(pal), Lang.f("HP %d / %d", [int(pal["hp"]), Pals.max_hp(pal)]), _add_button("doctor", "care", "care", i)))
+		for k in pal["injuries"].size():
+			_wound_row(box, pal["injuries"], k, "pal_wound", i)
+	if box.get_child_count() <= 9:
+		window.add_child(box)
+		return
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = 560
+	scroll.add_child(box)
+	window.add_child(scroll)
+	scroll.get_v_scroll_bar().value_changed.connect(func(at: float) -> void: _doctor_at = int(at))
+	var back := _doctor_at
+	await get_tree().process_frame
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = back
+
+
+## Vamma kuin tavara. Sama vamma kahdesti on kaksi riviä, ja kumpikin menee kärryyn kerran.
+func _wound_row(box: Control, all: Array, at: int, kind: String, pal: int) -> void:
+	var id: String = all[at]
+	var injury: Dictionary = Rules.section("injuries")[id]
+	var add := _add_button("doctor", kind, id, pal)
+	if _cart("doctor").count(kind, id, pal) > all.slice(0, at).count(id):
+		add = Ui.deal(Campaign.doctor_price(), _cart("doctor").left(), "", func() -> void: pass, Lang.t("Kärryssä"))
+	var buttons: Array = [add]
+	if kind == "wound" and Campaign.number("kits") > 0:
+		buttons.push_front(Ui.button(Lang.t("Hoida itse"), _do.bind("doctor", Campaign.use_kit.bind(id), Lang.f("Parani: %s", injury["name"])), true, 16))
+	var title: String = injury["name"] if pal < 0 else Lang.f("%s: %s", [Campaign.name_of(Campaign.state["pals"][pal]), injury["name"].to_lower()])
+	box.add_child(Ui.offer(title, Rules.injury_text(id, all), Ui.row(buttons, 10), Pictures.of(id)))
 
 
 static func weapon_text(id: String) -> String:

@@ -4,16 +4,23 @@ extends RefCounted
 const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const Pals := preload("res://scripts/pals.gd")
 
 ## Rivit: {"kind", "id", "count"}. kind: "item" = tarvike, "gear" = varuste, "knife" = puukko,
 ## "guns", "blades" tai "black" = hyllyn ase. Hyllyn aseella on myös "index".
 ## Asesepän työt: "fix" = korjaus, "up" = tason nosto, "reroll" = arvonta (myös "mod"), "saw" = sahaus, "sell" = myynti. Niillä on "where" (campaign.gd).
-const JOBS := {"fix": "Korjaa: %s", "up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_gear": "Myy: %s"}
+## Lääkärin työt: "wound" = pelaajan vamma, "pal_wound" = toverin vamma, "care" = toverin HP:t. Toverin paikka on "index".
+const JOBS := {"fix": "Korjaa: %s", "up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_gear": "Myy: %s", "wound": "Paranna: %s", "pal_wound": "Paranna: %s", "care": "Hoida: %s"}
+const CARE := ["wound", "pal_wound", "care"]
 const PLAIN := {"item": "shop", "sell_item": "shop", "gear": "gear", "sell_gear": "gear"}   # tarvikkeet ja varusteet: rules.jsonin kohta
 var lines: Array[Dictionary] = []
 
 
 static func name_of(line: Dictionary) -> String:
+	match line["kind"]:
+		"wound": return Rules.section("injuries")[line["id"]]["name"]
+		"pal_wound": return "%s (%s)" % [Lang.t(Rules.section("injuries")[line["id"]]["name"]), Campaign.name_of(Campaign.state["pals"][line["index"]])]
+		"care": return Campaign.name_of(Campaign.state["pals"][line["index"]])
 	return Rules.section(PLAIN[line["kind"]])[line["id"]]["name"] if PLAIN.has(line["kind"]) else Rules.weapon(line["id"])["name"]
 
 
@@ -23,6 +30,8 @@ static func price_of(line: Dictionary) -> int:
 		"reroll": return Campaign.reroll_price()
 		"fix": return Campaign.repair_price(line["id"])
 		"saw": return 0
+		"wound", "pal_wound": return Campaign.doctor_price()
+		"care": return Pals.treat_price()
 		"sell": return -Campaign.sell_price(line["id"])
 		"sell_item", "sell_gear": return -Campaign.resale(PLAIN[line["kind"]], line["id"])
 		"item": return Campaign.cost(Rules.section("shop")[line["id"]]["price"])
@@ -34,7 +43,7 @@ static func price_of(line: Dictionary) -> int:
 static func text_of(line: Dictionary) -> String:
 	if line["kind"] == "reroll":
 		return Lang.f(JOBS["reroll"], Rules.section("mods")[line["mod"]]["name"]) + Lang.f(" (%s)", Rules.title(line["id"]))
-	return Lang.f(JOBS.get(line["kind"], "%s"), name_of(line) if PLAIN.has(line["kind"]) else Rules.title(line["id"]))
+	return Lang.f(JOBS.get(line["kind"], "%s"), name_of(line) if PLAIN.has(line["kind"]) or line["kind"] in CARE else Rules.title(line["id"]))
 
 
 ## Onko ase jo jollain rivillä. Sama ase voi olla kärryssä vain kerran.
@@ -77,8 +86,15 @@ func why_not(kind: String, id: String, index := -1) -> String:
 		"item":
 			if Campaign.number(id) + had >= Campaign.max_of(id):
 				return Lang.t("Täynnä")
-			if Campaign.in_stock(id) >= 0 and Campaign.in_stock(id) <= had:
+			if Campaign.in_stock(id) <= had:
 				return Lang.t("Loppu")
+		"wound", "pal_wound":
+			if had >= _hurt(kind, index).count(id):
+				return Lang.t("Kärryssä")
+		"care":
+			var pal: Dictionary = Campaign.state["pals"][index]
+			if had > 0 or int(pal["hp"]) >= Pals.max_hp(pal):
+				return Lang.t("Kärryssä") if had > 0 else Lang.t("Terve")
 		"gear":
 			if id in Campaign.state["gear"]:
 				return Lang.t("Sinulla on")
@@ -103,6 +119,22 @@ func add(kind: String, id: String, index := -1) -> bool:
 	return true
 
 
+static func _hurt(kind: String, index: int) -> Array:
+	return Campaign.state["injuries"] if kind == "wound" else Campaign.state["pals"][index]["injuries"]
+
+
+## Oma leikkaussarja vei vamman tai myytävän sarjan: poistaa rivit, joille ei ole enää kohdetta. Muuten maksu ei onnistuisi.
+func tidy() -> void:
+	for i in range(lines.size() - 1, -1, -1):
+		var line := lines[i]
+		if line["kind"] in ["wound", "pal_wound"]:
+			line["count"] = mini(line["count"], _hurt(line["kind"], line["index"]).count(line["id"]))
+		elif line["kind"] == "sell_item":
+			line["count"] = mini(line["count"], Campaign.number(line["id"]))
+		if line["count"] <= 0:
+			lines.remove_at(i)
+
+
 func remove(at: int) -> void:
 	lines[at]["count"] -= 1
 	if lines[at]["count"] <= 0:
@@ -119,7 +151,7 @@ func pay() -> bool:
 	if lines.any(func(line: Dictionary) -> bool: return line.has("where") and not _is_there(line)):
 		return false
 	# Ensin työt, sitten myynnit ja viimeisenä ostot, jotta aseiden paikat eivät siirry kesken.
-	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw", "fix"])
+	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw", "fix"] + CARE)
 	var sales := lines.filter(func(line: Dictionary) -> bool: return line["kind"] == "sell")
 	sales.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["where"][1] > b["where"][1])
 	var shelf := lines.filter(func(line: Dictionary) -> bool: return not JOBS.has(line["kind"]))
@@ -133,6 +165,9 @@ func pay() -> bool:
 				"up": done = Campaign.upgrade(line["where"])
 				"reroll": done = Campaign.reroll(line["where"], line["mod"])
 				"fix": done = Campaign.repair(line["where"])
+				"wound": done = Campaign.heal_injury(line["id"])
+				"pal_wound": done = Pals.heal(line["index"], line["id"])
+				"care": done = Pals.treat(line["index"])
 				"sell_item": done = Campaign.sell_item(line["id"])
 				"sell_gear": done = Campaign.sell_gear(line["id"])
 				"saw": done = Campaign.saw(line["where"][1])

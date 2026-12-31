@@ -69,6 +69,7 @@ func _run() -> void:
 		_seen_words()
 	match part:
 		"lang": await _test_lang()
+		"clinic": await _test_clinic()
 		"grid":
 			_test_grid()
 			_test_levels()
@@ -160,6 +161,120 @@ func _seen_words() -> void:
 				old[text] = true
 				if split.search_all(text).any(func(hit: RegExMatch) -> bool: return known.has(hit.get_string().to_lower())):
 					_finnish[text] = true
+
+
+## Kohta 153: lääkärin kauppa ja kärry, uudet tavarat, varastojen täydennys ja vanha tallennus.
+func _test_clinic() -> void:
+	Engine.time_scale = 4.0
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.start(false, {"last": "Lehto"})
+	var s := Campaign.state
+	var shop := Rules.section("shop")
+	_check(shop.keys().all(func(id: String) -> bool: return Campaign.in_stock(id) == int(shop[id]["stock"])) and not ["plate", "ap", "slug", "nail"].any(func(id: String) -> bool: return shop.has(id)), "varastot alkavat täysinä, valmistettavia ei myydä")
+	s["money"] = 5000
+	_check(Campaign.buy_item("smoke") and not Campaign.buy_item("smoke") and Campaign.buy_item("fire") and s["smoke"] == 1 and s["fire"] == 1 and s["money"] == 4925, "savupommi ja polttopullo ilman perkkiä")
+	_check(Campaign.refill_in("smoke") == 3 and Campaign.refill_in("fire") == 4 and Campaign.refill_in("tnt") == 0, "täydennys alkaa ostosta")
+	# Uusi osto ei siirrä päivää
+	Campaign.buy_item("tnt")
+	Campaign._next_day()
+	Campaign.buy_item("tnt")
+	_check(Campaign.in_stock("tnt") == 1 and Campaign.refill_in("tnt") == 1 and Campaign.in_stock("smoke") == 0, "toinen osto ei siirrä täydennystä")
+	Campaign.save()
+	_check(Campaign.resume() and Campaign.in_stock("tnt") == 1 and Campaign.refill_in("smoke") == 2, "lataus ei täytä varastoa")
+	s = Campaign.state
+	Campaign._next_day()
+	_check(Campaign.in_stock("tnt") == 3 and Campaign.in_stock("smoke") == 0, "TNT täydentyi kahdessa päivässä")
+	Campaign._next_day()
+	_check(Campaign.in_stock("smoke") == 1 and Campaign.in_stock("fire") == 0, "savupommi täydentyi kolmessa")
+	Campaign._next_day()
+	_check(Campaign.in_stock("fire") == 1 and s["refill"].is_empty(), "polttopullo täydentyi neljässä")
+	# Myynti takaisin
+	_check(Campaign.resale("shop", "kits") == 35 and Campaign.resale("shop", "smoke") == 8 and Campaign.resale("shop", "fire") == 13 and Campaign.resale("shop", "bandages") == 12, "valmistettavista ei saa puolta hintaa")
+	Campaign.buy_item("fire")
+	Campaign.sell_item("fire")
+	_check(Campaign.in_stock("fire") == 1 and Campaign.refill_in("fire") == 0, "takaisin myyty täyttää varaston")
+	# Kanta-asiakas kaksinkertaistaa määrän
+	var perks: Array = s["perks"]
+	s["perks"] = ["maine", "kanta"]
+	_check(Campaign.full_stock("kits") == 2 * int(shop["kits"]["stock"]) and Campaign.refill_in("kits") == 1, "kanta-asiakas: kaksinkertainen varasto seuraavana päivänä")
+	s["perks"] = perks
+	# Vanha tallennus ilman uusia tavaroita
+	Campaign.save()
+	var old: Dictionary = JSON.parse_string(JSON.stringify(s))
+	old.erase("refill")
+	old["stock"] = {"bandages": 0, "cloth": 1, "powder": 4, "iron": 2, "alcohol": 1}
+	_write_save(old)
+	_check(Campaign.resume() and Campaign.in_stock("kits") == 1 and Campaign.in_stock("tnt") == 3 and Campaign.in_stock("smoke") == 1 and Campaign.in_stock("bandages") == 0 and Campaign.refill_in("bandages") == 1, "vanha tallennus saa uudet tavarat")
+	Campaign._next_day()
+	_check(Campaign.in_stock("bandages") == 2 and Campaign.in_stock("cloth") == 4, "vanhan tallennuksen vajaat täyttyvät yöllä")
+
+	# Lääkärin kärry
+	s = Campaign.state
+	s["money"] = 3000
+	s["bandages"] = 0
+	s["kits"] = 0
+	s["injuries"] = ["kasi", "kasi", "leuka", "vatsa"]
+	var pal := Pals.roll(Campaign._dice())
+	pal["hp"] = 20
+	pal["injuries"] = ["silma"]
+	s["pals"] = [pal]
+	s["town_seen"] = true
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.get("_places") != null and current_scene._player != null)
+	await _wait(0.5)
+	var town: Node = current_scene
+	town.open("doctor")
+	var cart: Object = town._cart("doctor")
+	var price := Campaign.doctor_price()
+	_check(cart.add("wound", "kasi") and cart.add("wound", "kasi") and not cart.add("wound", "kasi") and cart.add("wound", "leuka") and not cart.add("wound", "leuka"), "jokainen vamma kärryyn kerran")
+	_check(cart.add("item", "kits") and cart.why_not("item", "kits") != "" and cart.add("item", "bandages") and cart.add("pal_wound", "silma", 0) and not cart.add("pal_wound", "silma", 0) and cart.add("care", "care", 0) and not cart.add("care", "care", 0), "tavarat ja toveri samaan kärryyn")
+	var sum: int = price * 4 + Pals.treat_price() + Campaign.cost(200) + Campaign.cost(25)
+	_check(cart.total() == sum and s["money"] == 3000 and s["injuries"].size() == 4, "mikään ei muutu ennen maksua: %d $" % sum)
+	town.open("doctor")
+	await _wait(0.4)
+	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "lääkärin ikkuna mahtuu")
+	await _shot("153_laakari")
+	town.open("cart:doctor")
+	await _wait(0.4)
+	await _shot("153_karry")
+	town._checkout("doctor")
+	_check(s["money"] == 3000 - sum and s["injuries"] == ["vatsa"] and s["kits"] == 1 and s["bandages"] == 1 and pal_ok(s["pals"][0]) and cart.lines.is_empty(), "maksu parantaa ja ostaa kerralla, rahaa %d" % s["money"])
+	# Oma leikkaussarja vie vamman kärrystä
+	cart.add("wound", "vatsa")
+	cart.add("sell_item", "kits")
+	cart.add("item", "bandages")
+	town._do("doctor", Campaign.use_kit.bind("vatsa"), "")
+	_check(s["injuries"].is_empty() and cart.lines.size() == 1 and cart.pay() and s["bandages"] == 2, "itse hoidettu vamma ja käytetty sarja poistuvat kärrystä")
+	town.open("doctor")
+	await _wait(0.4)
+	_check(town._panel.find_children("*", "Label", true, false).any(func(x: Label) -> bool: return x.text == "Olet terve.") and Campaign.refill_in("kits") == 6, "terveelle näkyy Olet terve, sarja täydentyy 6 päivässä")
+	await _shot("153_terve")
+	town.open("store")
+	await _wait(0.4)
+	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "kaupan ikkuna mahtuu")
+	await _shot("153_kauppa")
+	town.close()
+	# Kaikki vammat: kuvat ja vieritys
+	s["injuries"] = Rules.section("injuries").keys()
+	s["kits"] = 1
+	town.open("doctor")
+	await _wait(0.6)
+	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "lääkärin ikkuna mahtuu, vammoja %d" % s["injuries"].size())
+	await _shot("153_vammat")
+	for scroll: ScrollContainer in town._panel.find_children("*", "ScrollContainer", true, false):
+		scroll.scroll_vertical = 480
+	await _wait(0.3)
+	await _shot("153_vammat2")
+	town._cart("doctor").add("wound", "palo")
+	town.open("doctor")
+	await _wait(0.4)
+	_check(town._panel.find_children("*", "ScrollContainer", true, false)[0].scroll_vertical == 480 or DisplayServer.get_name() == "headless", "lista pysyy paikallaan ostoksen jälkeen")
+	town.close()
+
+
+static func pal_ok(pal: Dictionary) -> bool:
+	return pal["injuries"].is_empty() and int(pal["hp"]) >= Pals.max_hp(pal) - 1
 
 
 ## Kohta 113: jokaisella tekstillä on käännös ja samat muuttuvat osat. Kaataa testin vain, kun englannin voi valita.
@@ -1036,6 +1151,7 @@ func _test_cart(town: Node) -> void:
 	s["money"] = 1000
 	s["bandages"] = 0
 	s["stock"]["bandages"] = 2
+	s["stock"]["tnt"] = 9
 	s["tnt"] = 0
 	town.open("store")
 	var cart: Object = town._cart("store")
@@ -6052,10 +6168,23 @@ func _test_prologue() -> void:
 	await _shot("131_prologi_rosvo")
 	b._hurt(b.player, 500)
 	_check(b.player.hp == 1 and b.state != b.State.OVER, "prologissa ei voi kuolla")
-	for i in 40:
+	for i in 80:
 		await _until(func() -> bool: return b.state == b.State.PLAYER)
 		if b._step != 2:
 			break
+		if i >= 4 and b.player.actions == 2 and Combat.distance(b.player.cell, b.enemies[0].cell) > 2:   # suojassa olevaan osuu kaukaa vain 5 %, joten mennään lähemmäs
+			b.weapon = ""
+			b._refresh_player_view()
+			var closer: Vector3i = b.player.cell
+			var ways: Dictionary = b.grid.routes_to(b.enemies[0].cell)
+			for c: Vector3i in b._reach["cost"]:
+				if ways.has(c) and b.grid.is_free(c) and ways[c] < ways.get(closer, INF):
+					closer = c
+			if closer != b.player.cell:
+				await b.try_move(closer)
+				await _until(func() -> bool: return b.state == b.State.PLAYER)
+				if b._step != 2:
+					break
 		b.weapon = "revolver"
 		var foe: Unit = b.enemies[0]
 		if b.player.actions <= 0 or not b._aim_info(foe.cell)["ok"]:

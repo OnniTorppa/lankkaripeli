@@ -168,7 +168,39 @@ static func item(id: String) -> Dictionary:
 			_disc(v, Vector3i(2, 7, 0), 5, 1, brass.lightened(0.25))
 			for at: Vector2i in [Vector2i(0, 3), Vector2i(0, 2), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -2), Vector2i(0, -3), Vector2i(1, 1), Vector2i(2, 1), Vector2i(-1, 1), Vector2i(-2, 1), Vector2i(1, -2), Vector2i(-1, -2)]:
 				v[Vector3i(3, 7 + at.y, at.x)] = Color("9a6a1c")
+		_:
+			if Rules.section("injuries").has(id):
+				_wound(v, id)
 	return v
+
+
+## Vamman kuva: päävammoissa pää, muissa koko hahmo. Vammakohta on punainen.
+static func _wound(v: Dictionary, id: String) -> void:
+	var skin := Color("e0c49a")
+	var red := Color("c8281e")
+	if Rules.section("injuries")[id]["place"] == "head":
+		Voxels.box(v, Vector3i(0, 0, 3), Vector3i(8, 3, 4), skin.darkened(0.25))
+		Voxels.box(v, Vector3i(0, 3, 0), Vector3i(10, 11, 10), skin)
+		Voxels.box(v, Vector3i(0, 12, 0), Vector3i(10, 3, 10), Color("5a3a22"))
+		for z: int in [2, 7]:
+			Voxels.box(v, Vector3i(9, 8, z), Vector3i(1, 2, 1), Color("2a2018"))
+		match id:
+			"kallo": Voxels.box(v, Vector3i(4, 11, 3), Vector3i(6, 4, 4), red)
+			"aivo": Voxels.box(v, Vector3i(0, 12, 0), Vector3i(10, 3, 10), red)
+			"silma": Voxels.box(v, Vector3i(9, 7, 6), Vector3i(1, 4, 3), red)
+			"korva": Voxels.box(v, Vector3i(3, 6, 10), Vector3i(3, 5, 1), red)
+			"leuka": Voxels.box(v, Vector3i(2, 3, 0), Vector3i(8, 3, 10), red)
+		return
+	for part: Array in [[Vector3i(0, 0, 3), Vector3i(3, 7, 3)], [Vector3i(0, 0, 7), Vector3i(3, 7, 3)], [Vector3i(0, 7, 3), Vector3i(3, 8, 7)], [Vector3i(0, 7, 0), Vector3i(3, 8, 2)], [Vector3i(0, 7, 11), Vector3i(3, 8, 2)], [Vector3i(0, 15, 4), Vector3i(4, 5, 5)]]:
+		Voxels.box(v, part[0], part[1], skin)
+	var spots: Dictionary = {"kasi": [[0, 9, 11, 3, 4, 2]], "kammen": [[0, 7, 11, 3, 2, 2]], "olka": [[0, 13, 11, 3, 2, 2]], "jalka": [[0, 1, 7, 3, 5, 3]], "vatsa": [[0, 8, 4, 3, 3, 5]], "rinta": [[0, 12, 3, 3, 3, 7]],
+			"kylki": [[0, 8, 8, 3, 5, 2]], "keuhko": [[0, 11, 3, 3, 3, 3], [0, 11, 7, 3, 3, 3]], "haava": [[2, 13, 3, 1, 1, 2], [2, 12, 4, 1, 1, 2], [2, 11, 5, 1, 1, 2], [2, 10, 6, 1, 1, 2], [2, 9, 7, 1, 1, 2]]}
+	if id == "palo":
+		for at: Vector3i in v.keys():
+			if (at.x * 5 + at.y * 3 + at.z * 7) % 4 == 0:
+				v[at] = Color("e8641e")
+	for spot: Array in spots.get(id, []):
+		Voxels.box(v, Vector3i(spot[0], spot[1], spot[2]), Vector3i(spot[3], spot[4], spot[5]), red)
 
 
 ## Kiekko, joka katsoo oikealle.
