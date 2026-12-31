@@ -1819,12 +1819,34 @@ Käyttäjä: "ok poistetaan 3 pistetään leikkausarja ja pandaget lääkärille
 - Toverien hoito ja vammat toimivat samalla kärryllä (oletus).
 - Terveelle pelaajalle näkyy yhä "Olet terve", mutta tavarat ovat silti ostettavissa.
 
+**Määrät ja täydennys (käyttäjä 31.12.2026: "määrät myös harvinaisempia esineet voisi restokata harvemmin esim 1-6 päivää tee se niin")**
+
+| Tavara | Varastossa | Täydentyy (päivää) |
+|---|---|---|
+| Kangas | 4 | 1 |
+| Ruuti | 4 | 1 |
+| Rauta | 2 | 1 |
+| Side | 2 | 1 |
+| Alkoholi | 1 | 2 |
+| TNT | 3 (ennen ei rajaa) | 2 |
+| Savupommi | 1 | 3 |
+| Polttopullo | 1 | 4 |
+| Leikkaussarja | 1 | 6 |
+
+- Taulukon luvut ovat oletuksia, `rules.json`-tiedostoon kohtaan `shop` (`stock` ja uusi `restock_days`). Yksi päivä on käytännössä yksi tehtävä, koska tehtävien välissä nukutaan kerran.
+- Aika alkaa ensimmäisestä ostosta, joka vie varaston alle täyden määrän. Uusi osto ei siirrä päivää. Kun päivä tulee, varasto palaa täyteen määrään.
+- Kampanja alkaa täysillä varastoilla. Täydennyspäivä tallentuu, eikä lataus täytä varastoa.
+- Näkyy tavaran rivillä: "Varastossa 1." ja vajaana lisäksi "Lisää 3 päivän päästä."
+- Kanta-asiakas kaksinkertaistaa määrän, ei aikaa.
+- Kaupan teksti "Varasto vaihtuu joka vuorokausi." ei enää pidä paikkaansa tarvikkeille: poista se tai rajaa se aseisiin.
+- Asekaupan hylly ja pimeän kaupan ase vaihtuvat yhä joka vuorokausi.
+
 **Myynti takaisin (oletus)**
 - Puolet ostohinnasta tekisi leikkaussarjasta rahantekokoneen: aineet maksavat 75 $, myynti toisi 100 $. Siksi valmistettavista uusista tavaroista saa myydessä noin puolet aineiden hinnasta: savupommi 8 $, polttopullo 13 $, leikkaussarja 35 $.
 - Side ja leikkaussarja myydään lääkärille, muut kauppaan.
 
 **Huomioitavaa**
-- Varasto täydentyy kuten muillakin tarvikkeilla. Vanhassa tallennuksessa uusien tavaroiden varasto pitää täyttää latauksessa, jottei niissä lue heti "Loppu".
+- Vanhassa tallennuksessa uusien tavaroiden varasto pitää täyttää latauksessa, jottei niissä lue heti "Loppu".
 - Enimmäismäärät pysyvät (savupommi 2, polttopullo 2, leikkaussarja 1, side 3, taskut lisäävät).
 - Päivitä opas ja muistikirja, jos niissä sanotaan, mistä siteen saa.
 
