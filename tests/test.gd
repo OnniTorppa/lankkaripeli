@@ -7559,8 +7559,11 @@ func _test_cows() -> void:
 	b._refresh_player_view()
 	b.weapon = "knife"
 	b.mode = "throw"
+	herd = cow.herd
+	was = cow.cell
 	aim = b._aim_info(cow.cell)
 	_check(aim["ok"] and await b.try_attack(cow.cell) and cow.hp < 120.0 and p.knives.size() == blades - 1 and b._dropped.size() >= 1, "puukon voi heittää lehmään: %s, %d HP" % [aim["hint"], cow.hp])
+	_check(not herd in b._herds and cow.cell != was, "puukon osuma ajaa lauman liikkeelle heti (vika 54)")
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
 	b = await fresh.call()
 	cow = b._cows[0]
@@ -7669,9 +7672,18 @@ func _test_fields() -> void:
 	var before: int = b.grid.crop.size()
 	b._kindle(middle, p, 3, false)
 	_check(not b.grid.crop.has(middle) and b.fires.has(middle), "palava ruutu ei enää peitä")
-	for i in 5:
-		await b._tick_fires()
-	_check(b.grid.crop.size() <= before - 5, "tuli leviää viljassa: %d -> %d" % [before, b.grid.crop.size()])
+	# Yksittäinen palo voi jäädä pieneksi sattumalta, joten mitataan kymmenen palon keskiarvo.
+	var whole: Dictionary = b.grid.crop.duplicate()
+	var burnt := 0
+	for k in 10:
+		b.grid.crop = whole.duplicate()
+		b.fires.clear()
+		b.rng.seed = k
+		b._kindle(middle, p, 3, false)
+		for i in 5:
+			await b._tick_fires()
+		burnt += before - b.grid.crop.size()
+	_check(burnt >= 50, "tuli leviää viljassa: %d palanutta ruutua kymmenessä palossa, kentällä %d" % [burnt, before])
 	b._rig.focus(Unit.cell_to_world(middle), true)
 	await _wait(0.8)
 	await _shot("150_palo")

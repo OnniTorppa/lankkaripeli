@@ -1751,7 +1751,7 @@ Käyttäjän pyyntö 31.12.2026: "line of sight joka katkeaa seinistä, joka vai
 - Ääni kulkee seinien läpi kuten nyt, myös hälytyksen leviäminen (oletus).
 - Näkyvyys päivittyy joka askeleella. Jos pelaaja huomaa liikkeen aikana uuden vihollisen, liike pysähtyy (oletus), jottei hän kävele väijytykseen sokkona.
 - Lokin, vihjeiden, kohdekorostusten, kameran ja äänten pitää noudattaa samaa sääntöä, jotta ne eivät paljasta piilossa olevaa.
-- **Tehtävänuoli (AVOIN KYSYMYS käyttäjälle, väliaikainen oletus):** nuoli osoittaa yhä lähimmän vihollisen, pomon tai etsintäkuulutetun suunnan, jottei viimeistä vihollista tarvitse etsiä sokkona. Matka ruutuina näkyy vain, kun kohde on näkyvissä.
+- **Tehtävänuoli (käyttäjä hyväksyi 31.12.2026):** nuoli osoittaa yhä lähimmän vihollisen, pomon tai etsintäkuulutetun suunnan, jottei viimeistä vihollista tarvitse etsiä sokkona. Matka ruutuina näkyy vain, kun kohde on näkyvissä.
 - Nopeus: `can_see` on välimuistissa, mutta `_update_fog` ajetaan joka kuvassa. Laske näkyvyys uudelleen vain, kun joku vaihtaa ruutua tai kenttä muuttuu.
 - Heikkous: peli vaikeutuu varsinkin taloissa ja kaivoksessa, koska huoneen sisältö selviää vasta ovelta tai ikkunasta. Mitataan boteilla ennen ja jälkeen. Botti ei saa käyttää piilossa olevien paikkoja.
 
@@ -1783,16 +1783,50 @@ Käyttäjän pyyntö 31.12.2026.
 - Lasketaan uudelleen vain, kun hiipiminen kytketään, ase vaihtuu, vihollinen tulee näkyviin tai kenttä muuttuu.
 
 ### Yön 31.12.2026 avoimet kysymykset ja oletukset
-Käyttäjä ei vastaa yöllä ja haluaa kysymykset yöajon lopuksi. Mikään näistä ei ole vielä käyttäjän päätös.
+Käyttäjä ei vastaa yöllä ja haluaa kysymykset yöajon lopuksi. Muut kuin ratkaistuksi merkityt eivät ole vielä käyttäjän päätöksiä.
 
-- **Kysymys 1:** saako tehtävänuoli näyttää piilossa olevan vihollisen suunnan? Nyt suunta näkyy, matka ei (`alert.arrow_distance`).
-- **Kysymys 2:** saako savu piilottaa viholliset myös pelaajalta? Nyt piilottaa, sama sääntö molemmille.
+- **Kysymys 1, ratkaistu 31.12.2026:** tehtävänuoli saa näyttää piilossa olevan vihollisen suunnan ("Saa näyttää"). Matkaa ei näytetä (`alert.arrow_distance`), eli peli jää ennalleen.
+- **Kysymys 2, ratkaistu 31.12.2026:** savu saa piilottaa viholliset myös pelaajalta ("Saa piilottaa"). Sama sääntö molemmille, eli peli jää ennalleen.
 - Kehityksen oletukset versiossa 49:
   - Taistelussa liike pysähtyy vain ennen näkemättömään viholliseen.
   - Laukaus lehmään osuu aina. Irrallaan oleva lauma juoksee enintään 6 ruutua eikä tallo ketään.
   - Viljan 2 ruudun rajaan lasketaan myös katsojan oma ruutu.
   - Vain pelaajan kävely kahisee viljassa.
   - Loki kertoo vihollisen kuolemasta, vaikka hän olisi piilossa.
+
+### 152. Tehtävänuolen selitys F1-oppaaseen (hyväksytty 31.12.2026)
+Nuolta ei selitetä pelaajalle missään, ja versiosta 49 alkaen matka puuttuu, kun vihollinen on piilossa. Käyttäjä: "Lisätään".
+
+- Yksi rivi F1-oppaaseen (`hud.gd` `HELP`, palsta "Kamera ja näkymä"): **"Nuoli ylhäällä"**, "suunta kohteeseen. Ilman matkaa: vihollinen on piilossa".
+- Käännös `en.json`-tiedostoon: "Arrow at the top", "direction to the target. No distance: the enemy is hidden".
+- Selitys vain oppaaseen, ei prologiin eikä ponnahdusikkunaan. Sama lista näkyy myös muistikirjassa (Tab, Tiedot, Näppäimet), joten rivi tulee sinne samalla. Nuolen toiminta ei muutu.
+- Rivin pitää mahtua oppaaseen molemmilla kielillä. Jos se ei mahdu, tekstiä saa lyhentää (oletus).
+
+### 153. Lääkärin kauppa ja kärry sekä savupommi ja polttopullo kauppaan (hyväksytty 31.12.2026)
+Käyttäjä: "ok poistetaan 3 pistetään leikkausarja ja pandaget lääkärille myyntiin pistä sillekkin sen takia kärry, pistä pelaajan haavat näkymään vahan niinkun itemeinä ja kun ostaa sen niin se paranee". (3 = rintalevy.)
+
+**Kauppa**
+- Uutta myynnissä: savupommi 30 $ ja polttopullo 45 $, varastossa 1 kumpaakin (hinnat ja määrät oletuksia). Niitä saa ostaa ja käyttää ilman valmistusperkkiä.
+- Rintalevyä, läpäiseviä luoteja, täyteisluoteja ja naulapommia ei myydä. Ne saa vain valmistamalla.
+- Side siirtyy kaupasta lääkärille (oletus: ei myydä molemmissa). Hinta 25 $ ja varasto 2 pysyvät.
+
+**Lääkäri**
+- Sama ostoskärry kuin kaupassa ja asekaupassa.
+- Myynnissä side ja leikkaussarja. Leikkaussarja 200 $, varastossa 1 (oletus). Sarja on kalliimpi kuin yhden vamman hoito (150 $), koska se toimii myös taistelussa.
+- Pelaajan jokainen vamma näkyy omana rivinään kuten tavara: kuva, nimi, vaikutus, hinta ja "Kärryyn". Vamma paranee, kun kärry maksetaan. Hinta on nykyinen `doctor_price()` alennuksineen.
+- Sama vamma voi olla kärryssä vain kerran. Jos vamman hoitaa omalla leikkaussarjalla, se poistuu kärrystä.
+- "Tai hoida se itse" (oma leikkaussarja) säilyy.
+- Toverien hoito ja vammat toimivat samalla kärryllä (oletus).
+- Terveelle pelaajalle näkyy yhä "Olet terve", mutta tavarat ovat silti ostettavissa.
+
+**Myynti takaisin (oletus)**
+- Puolet ostohinnasta tekisi leikkaussarjasta rahantekokoneen: aineet maksavat 75 $, myynti toisi 100 $. Siksi valmistettavista uusista tavaroista saa myydessä noin puolet aineiden hinnasta: savupommi 8 $, polttopullo 13 $, leikkaussarja 35 $.
+- Side ja leikkaussarja myydään lääkärille, muut kauppaan.
+
+**Huomioitavaa**
+- Varasto täydentyy kuten muillakin tarvikkeilla. Vanhassa tallennuksessa uusien tavaroiden varasto pitää täyttää latauksessa, jottei niissä lue heti "Loppu".
+- Enimmäismäärät pysyvät (savupommi 2, polttopullo 2, leikkaussarja 1, side 3, taskut lisäävät).
+- Päivitä opas ja muistikirja, jos niissä sanotaan, mistä siteen saa.
 
 ## Harkinnassa
 

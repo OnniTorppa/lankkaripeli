@@ -2386,7 +2386,8 @@ func _tint_crops() -> void:
 	for overlay: TileOverlay in [_range_overlay, _sense_overlay, _danger_overlay, _path_overlay, _cursor_overlay]:
 		for c: Vector3i in overlay._tiles:
 			if grid.crop.has(c):
-				tiles[Vector2i(c.x, c.y)] = overlay._tiles[c]
+				# Kahden toiminnon kellertävä ei erottuisi viljasta, joten se on latvoissa valkoinen.
+				tiles[Vector2i(c.x, c.y)] = Color(1.0, 1.0, 1.0, 1.2) if overlay._tiles[c] == TWO_ACTIONS else overlay._tiles[c]
 	_crops.tint(tiles)
 
 
@@ -5022,6 +5023,7 @@ func _throw_at_cow(cow: Cow, times: int) -> void:
 		_damage_prop(cow, Combat.roll(rng, limits), player.cell)
 	_forget_unaware()
 	_end_batch()
+	_settle()   # lauma lähtee heti
 	await _pause(0.5)
 
 
