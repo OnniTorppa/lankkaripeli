@@ -2,6 +2,8 @@ extends Node3D
 ## Yksi hahmo taistelukentällä: tila, aseet ja animaatiot.
 
 signal stepped
+@warning_ignore("unused_signal")
+signal _never   # ei tule koskaan, katso draw
 var _roamed := 0.0             # kävelty matka edellisestä pysähdyksestä
 
 const Lang := preload("res://scripts/lang.gd")
@@ -806,6 +808,8 @@ func draw(id: String) -> void:
 	hold(id)
 	while is_inside_tree() and _swap != null and _swap.is_valid() and _swap.is_running():
 		await get_tree().process_frame
+	if not is_inside_tree():
+		await _never   # taistelusta poistuttiin: teko jää kesken
 
 
 func held() -> String:

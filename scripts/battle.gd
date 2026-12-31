@@ -106,6 +106,8 @@ enum State { PLAYER, BUSY, ENEMY, OVER }
 
 signal player_turn_started
 signal battle_over(won: bool)
+@warning_ignore("unused_signal")
+signal _never   # ei tule koskaan, katso _stay
 
 var grid := Grid.new()
 var player: Unit
@@ -1297,6 +1299,7 @@ func _patrol() -> void:
 	_mind_fire(null)
 	while walking[0] > 0 and is_inside_tree():
 		await get_tree().process_frame
+	await _stay()
 
 
 ## Paikallaan seisova kääntyy joka toisella vuorolla. Seinää ei jäädä tuijottamaan, jos muutakin on.
@@ -2219,6 +2222,7 @@ func _finish(outcome: String) -> void:
 func _show_end(title: String, text: String, buttons: Array) -> void:
 	if _last_kill != null and DisplayServer.get_name() != "headless":
 		await _film(_last_kill)
+		await _stay()
 	_hud.show_end(title, text, buttons)
 
 
@@ -2359,6 +2363,13 @@ func to_menu() -> void:
 func _pause(seconds: float) -> void:
 	if is_inside_tree():
 		await get_tree().create_timer(seconds).timeout
+	await _stay()
+
+
+## Pelaaja poistui kesken vuoron tai teon: se jää tähän, eikä poistettu taistelu jatku.
+func _stay() -> void:
+	if not is_inside_tree():
+		await _never
 
 
 # --- Pelaajan toiminnot ---
@@ -4479,11 +4490,13 @@ func _prop_hint(prop: Prop, limits: Array) -> String:
 
 ## Matka, jota pelaaja ei näe, kulkee ilman odotusta.
 func _walk(unit: Unit, path: Array[Vector3i]) -> void:
+	await _stay()
 	if unit.side == 1 and not _seen(unit) and not path.any(_in_sight):
 		unit.warp(path)
 		await get_tree().process_frame   # muuten koko vuoro laskettaisiin yhdessä ruudussa
 		while is_inside_tree() and get_tree().paused:
 			await get_tree().process_frame   # vikaraporttia kirjoitetaan
+		await _stay()
 	else:
 		await unit.walk(path, grid.ladders, grid.hung)
 
@@ -5649,6 +5662,7 @@ func _burn(cells: Array, owner: Unit, slow := false) -> void:
 			_flames.place(c, _fuel(c))
 		if slow and Time.get_ticks_msec() - started > 8:
 			await get_tree().process_frame
+			await _stay()
 			started = Time.get_ticks_msec()
 	_blame(owner, "fire")
 	_settle()
@@ -5913,6 +5927,7 @@ func _put_out(which: Callable, delay := 0.0) -> void:
 	_fire_near.clear()
 	if delay > 0.0:
 		await get_tree().create_timer(delay, false).timeout
+		await _stay()
 	for c: Vector3i in gone:
 		if not fires.has(c):
 			_flames.drop(c)

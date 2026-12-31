@@ -122,6 +122,7 @@ func _run() -> void:
 		"fixes": await _test_fixes()
 		"betray": await _test_betray()
 		"leave": await _test_leave()
+		"quit": await _test_quit()
 		"slots": await _test_slots()
 		"looks": await _test_looks()
 		"town": await _test_town()
@@ -6450,6 +6451,99 @@ func _test_train() -> void:
 
 
 ## Kohta 70: ironmanissa kesken jätetty taistelu on pako.
+## Kerää virheet, jotka peli muuten vain kirjoittaisi lokiin.
+class Faults extends Logger:
+	var found: Array[String] = []
+	var lock := Mutex.new()
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
+		lock.lock()
+		found.append("%s:%d %s %s %s" % [file.get_file(), line, function, code, rationale])
+		lock.unlock()
+
+
+## Vika 55: F10 vihollisen vuorolla tai kesken teon ei jätä virheitä eikä jatka taistelua taustalla.
+func _test_quit() -> void:
+	Engine.time_scale = 2.0
+	var faults := Faults.new()
+	OS.add_logger(faults)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 55
+	var bad := {}
+	var went_on := 0
+	var caught := {}
+	for i in 60:
+		var b: Node = await _open_battle(["ranch", "ghost_town"][i / 2 % 2], "kill", 200 + i)
+		var what: String = ["vuoro", "laukaus", "liike", "vuoro", "tnt", "puukko"][i % 6]
+		b._wake_all()
+		if what in ["laukaus", "puukko", "tnt"]:
+			var foe: Unit = b.enemies[0]
+			for way: Vector3i in Grid.DIRS:
+				var at: Vector3i = b.player.cell + way * 2
+				if b.grid.in_bounds(at) and b.grid.is_free(at) and Combat.can_see(b.grid, b.player.cell, at):
+					_place(b, foe, at)
+					break
+			b._spot()
+			match what:
+				"laukaus": b._fire_gun(b.player, foe, "revolver")
+				"puukko": b._throw_knife(b.player, foe)
+				"tnt": b._throw_item(b.player, foe.cell, "tnt", 1)
+		elif what == "liike":
+			var reach: Dictionary = b.grid.flood(b.player.cell, b.player.move_range)
+			var far: Vector3i = reach["cost"].keys().reduce(func(x: Vector3i, y: Vector3i) -> Vector3i: return x if reach["cost"][x] >= reach["cost"][y] else y)
+			b._move_unit(b.player, Grid.path_to(reach, far), 1)
+		else:
+			b.end_turn()
+		for n in luck.randi_range(0, 40 if what != "vuoro" else 150):
+			await process_frame
+		if b.state == b.State.OVER:
+			continue
+		caught[what] = caught.get(what, 0) + 1
+		faults.found.clear()
+		if i % 2 == 0:
+			var key := InputEventKey.new()
+			key.keycode = KEY_F10
+			key.physical_keycode = KEY_F10
+			key.pressed = true
+			Input.parse_input_event(key)
+		else:
+			b._leave()
+		var log_size := -1
+		while is_instance_valid(b):
+			if not b.is_inside_tree():
+				var now: int = b.deeds.size() + b.turn_number * 1000 + b.player.hp + b.enemies.reduce(func(sum: int, x: Unit) -> int: return sum + x.hp + x.actions * 100 + x.cell.x * 7 + x.cell.y * 13, 0)
+				if log_size >= 0 and now != log_size:
+					went_on += 1
+				log_size = now
+			await process_frame
+		await _wait(0.6)
+		for text in faults.found:
+			bad[text] = bad.get(text, 0) + 1
+	# Heti poistumisen jälkeen: kesken ollut odotus ei palaa eikä piilossa kulkeva jatka
+	var left: Node = await _open_battle("ranch", "kill", 7)
+	var back := [0]
+	faults.found.clear()
+	left._leave()
+	_check(not left.is_inside_tree(), "taistelu poistuu heti")
+	var path: Array[Vector3i] = [left.enemies[0].cell]
+	var probe := func(call: Callable) -> void:
+		await call.call()
+		back[0] += 1
+	probe.call(left._walk.bind(left.enemies[0], path))
+	probe.call(left._pause.bind(0.0))
+	probe.call(left.player.draw.bind("revolver"))
+	await _wait(0.5)
+	for text in faults.found:
+		bad["suora: " + text] = 1
+	_check(back[0] == 0, "poistuttu taistelu ei jatku (%d)" % back[0])
+	OS.remove_logger(faults)
+	for text: String in bad:
+		print("F10: %d x %s" % [bad[text], text])
+	print("F10 kesken: ", caught)
+	_check(bad.is_empty() and went_on == 0, "F10 kesken teon ei jätä virheitä (%d erilaista, jatkui %d)" % [bad.size(), went_on])
+	_check(caught.size() == 5, "kaikki teot keskeytettiin")
+
+
 func _test_leave() -> void:
 	_test_paths()
 	Engine.time_scale = 4.0
