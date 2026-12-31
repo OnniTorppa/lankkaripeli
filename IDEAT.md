@@ -1854,7 +1854,7 @@ Käyttäjä: "ok poistetaan 3 pistetään leikkausarja ja pandaget lääkärille
 Käyttäjä: "lisää liput kielien viereen ja tee oletus kieleksi englanti".
 
 - **Liput:** kielen nimen vieressä on pieni lippu molemmissa paikoissa, joissa kielen voi vaihtaa: päävalikossa (`menu.gd`) ja muistikirjan asetuksissa (`notebook.gd`). Lippu vaihtuu samalla, kun kieli vaihtuu.
-- Suomella on Suomen lippu ja englannilla Yhdysvaltain lippu, koska peli sijoittuu villiin länteen (oletus).
+- Suomella on Suomen lippu ja englannilla **Britannian lippu**. Versiossa 56 oli Yhdysvaltain lippu (minun oletukseni), ja käyttäjä huomautti siitä 31.12.2026. Tekstit ovat brittienglantia (kohta 159).
 - Liput piirretään koodilla pikselityyliin kuten pelin muut kuvat (oletus). Lippuemojeja ei käytetä, koska Windows näyttää ne kirjaimina.
 - **Oletuskieli:** kun asetuksissa ei ole kieltä, peli alkaa englanniksi (`lang.gd` `english()`). Myös tuntematon kieli tarkoittaa englantia (oletus).
 - Pelaajan aiemmin valitsema kieli säilyy. Jos hän ei ole koskaan vaihtanut kieltä, peli vaihtuu päivityksessä englanniksi, ja suomen saa takaisin samasta napista.
@@ -1916,6 +1916,14 @@ Käyttäjä: "esciä painamalla pitää saada aina pelin aloituksen options auki
 - **Peli on pysähdyksissä**, kun valikko on auki, myös vihollisen vuorolla ja kesken animaation. Klikkaukset ja näppäimet eivät mene valikon läpi (oletus).
 - **Peruminen taistelussa:** Esc ei enää peru valintaa. Oikea hiiri peruu jo nyt samalla tavalla, joten se jää. Ruudun ohje "Esc: peru" on jatkossa "Oikea hiiri: peru   Esc: valikko", ja F1-oppaan rivi muuttuu samoin, molemmilla kielillä.
 - **Kun jokin ikkuna on jo auki** (muistikirja, ohje, kärry, kysymys, etsintäkuulutus, vikaraportti), Esc sulkee ensin sen kuten nyt. Seuraava Esc avaa valikon (oletus). Kaupungin kaupoissa ja muissa ikkunoissa, joita Esc ei nyt sulje, se toimii samoin.
+
+### 159. Pelin englanti brittienglanniksi (hyväksytty 31.12.2026)
+Käyttäjä: "vaihda se perinteiseen britti englantiin". Korvaa kielivartijan aiemman linjan (Yhdysvaltain englanti).
+
+- Kaikki pelaajalle näkyvä englanti noudattaa brittiläistä kirjoitustapaa: colour, favourite, neighbour, traveller, duellist, moustache, armour, grey, licence (substantiivi), defence. Verbit -ise-muodossa (oletus).
+- Vain kirjoitustapa ja selvästi amerikkalaiset ilmaukset muuttuvat. Muut kielikorjaukset pysyvät.
+- Lännen sanat jäävät: sheriff, saloon, store, gunslinger ja muut vastaavat. Hinnat ovat yhä dollareita muodossa $25 (oletus).
+- Suomi, tunnukset ja tallennukset eivät muutu.
 
 ## Harkinnassa
 

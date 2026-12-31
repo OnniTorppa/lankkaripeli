@@ -8,6 +8,7 @@ const Battle := preload("res://scripts/battle.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Prop := preload("res://scripts/prop.gd")
+const Pause := preload("res://scripts/pause.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Unit := preload("res://scripts/unit.gd")
@@ -24,6 +25,7 @@ var _words: LineEdit
 var _toast: Label
 var _shown := 0                # viimeisin ilmoitus, vanhempi ei piilota uudempaa
 var _speed := 1.0
+var _held := false             # Esc-valikko oli jo pysäyttänyt pelin
 var _image: Image
 var _facts: Dictionary = {}
 
@@ -62,6 +64,7 @@ func _on_key(event: InputEvent) -> void:
 	if _panel == null and event.physical_keycode == KEY_F8:
 		open()
 	elif _panel != null and event.physical_keycode == KEY_ESCAPE:
+		Pause.spent = Engine.get_process_frames()   # sama painallus ei avaa tai sulje muuta
 		close()
 
 
@@ -79,6 +82,8 @@ func open() -> void:
 		_image = get_window().get_texture().get_image()
 	_facts = facts(scene)
 	_speed = Engine.time_scale
+	_held = get_tree().paused
+	Pause.writing = true
 	Engine.time_scale = 0.0   # pysäyttää myös ajastimet
 	get_tree().paused = true
 	if _toast != null:
@@ -102,7 +107,8 @@ func close() -> void:
 	_panel = null
 	_image = null
 	_facts = {}
-	get_tree().paused = false
+	get_tree().paused = _held
+	Pause.writing = false
 	Engine.time_scale = _speed
 
 

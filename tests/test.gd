@@ -12,6 +12,7 @@ const Rules := preload("res://scripts/rules.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const PauseMenu := preload("res://scripts/pause.gd")
 const Cart := preload("res://scripts/cart.gd")
 const Notebook := preload("res://scripts/notebook.gd")
 const Facts := preload("res://scripts/facts.gd")
@@ -124,6 +125,7 @@ func _run() -> void:
 		"betray": await _test_betray()
 		"leave": await _test_leave()
 		"quit": await _test_quit()
+		"esc": await _test_esc()
 		"slots": await _test_slots()
 		"looks": await _test_looks()
 		"town": await _test_town()
@@ -4759,7 +4761,7 @@ func _test_guards() -> void:
 	_check(b._aim_info(b.player.cell)["ok"] and b._aim_info(b.player.cell)["tiles"].has(b.player.cell) and "+35" in b._aim_info(b.player.cell)["hint"], "itsensä voi hoitaa, paraneminen näkyy: %s" % b._aim_info(b.player.cell)["hint"])
 	_check(not b._aim_info(pal.cell)["ok"] and not await b.try_attack(pal.cell) and b.player.bandages == 1 and b.player.actions == 2, "terveen klikkaaminen ei tee mitään: %s" % b._aim_info(pal.cell)["hint"])
 	b._on_command("cancel")
-	_check(b.weapon == "", "Esc peruu siteen valinnan")
+	_check(b.weapon == "", "siteen valinnan voi perua")
 	b._on_command("bandage")
 	_check(await b.try_attack(b.player.cell) and b.player.hp == 85 and b.player.bandages == 0, "klikkaus hoitaa valitun")
 	await _until(func() -> bool: return b.state == b.State.PLAYER)
@@ -6507,6 +6509,147 @@ class Faults extends Logger:
 		lock.unlock()
 
 
+## Kohta 158: Esc avaa asetukset taistelussa, kaupungissa ja hautausmaalla, ja peli pysähtyy.
+func _test_esc() -> void:
+	_test_paths()
+	Engine.time_scale = 2.0
+	var faults := Faults.new()
+	OS.add_logger(faults)
+	var press := func(key: Key) -> void:
+		_key(key)
+		for i in 3:
+			await process_frame
+	var menu := func() -> Node:
+		for child in current_scene.get_children():
+			if child is PauseMenu and not child.is_queued_for_deletion():
+				return child
+		return null
+	var knob := func(words: String) -> Button:
+		for one: Button in menu.call()._panel.find_children("*", "Button", true, false):
+			if one.text == words:
+				return one
+		return null
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var b := await _mission("kill", 2)
+	b.player.max_hp = 9999
+	b.player.hp = 9999
+
+	# Oma vuoro: valinta säilyy, näppäimet eivät mene läpi
+	b._on_command("revolver")
+	var chosen: String = b.weapon
+	await press.call(KEY_ESCAPE)
+	_check(menu.call() != null and paused and Engine.time_scale == 0.0 and b.weapon == chosen and chosen != "", "Esc avaa valikon eikä peru valintaa")
+	_check(["Jatka", "Näppäimet", "Päävalikko"].all(func(words: String) -> bool: return knob.call(words) != null), "valikon napit")
+	await _shot("158_taistelu")
+	await press.call(KEY_SPACE)
+	await press.call(KEY_R)
+	_check(b.state == b.State.PLAYER and paused, "näppäimet eivät mene valikon läpi")
+	knob.call("Näppäimet").pressed.emit()
+	await press.call(KEY_ESCAPE)
+	_check(menu.call() != null and paused and knob.call("Jatka") != null, "näppäinohjeesta palataan valikkoon")
+
+	# Kieli vaihtuu myös takana
+	Lang.switch()
+	menu.call()._translated.call()
+	menu.call().show_main()
+	await process_frame
+	_check(b._hud._turn.text == "Turn 1: you" and knob.call("Continue") != null, "kieli vaihtuu heti: %s" % b._hud._turn.text)
+	await _shot("158_englanti")
+	Lang.use("fi", false)
+	menu.call()._translated.call()
+	menu.call().show_main()
+
+	# Vikaraportti valikon päällä ei jatka peliä
+	await press.call(KEY_F8)
+	var tool: Node = root.get_node("BugReport")
+	_check(tool.is_open(), "F8 toimii valikossa")
+	await press.call(KEY_ESCAPE)
+	_check(not tool.is_open() and menu.call() != null and paused and Engine.time_scale == 0.0, "raportin Esc jättää valikon auki")
+	await press.call(KEY_ESCAPE)
+	_check(menu.call() == null and not paused and Engine.time_scale == 2.0 and b.weapon == chosen, "toinen Esc jatkaa peliä")
+
+	# Avoin ikkuna suljetaan ensin
+	b.show_info(b.enemies[0])
+	await press.call(KEY_ESCAPE)
+	_check(b._hud._choice == null and menu.call() == null, "Esc sulkee ensin ikkunan")
+	b._hud.toggle_help()
+	await press.call(KEY_ESCAPE)
+	_check(not b._hud.help_open() and menu.call() == null, "Esc sulkee ensin ohjeen")
+	b._on_command("cancel")
+	_check(b.weapon == "", "oikea hiiri peruu valinnan")
+
+	# Vihollisen vuoro: mikään ei liiku valikon aikana, ja vuoro loppuu sen jälkeen
+	b._wake_all()
+	for round in 3:
+		b.end_turn()
+		for i in 4 + round * 25:
+			await process_frame
+		if b.state != b.State.ENEMY:
+			continue
+		await press.call(KEY_ESCAPE)
+		var now := func() -> Array: return [b.state, b.turn_number, b.player.hp, b.rng.state] + b.enemies.map(func(e: Unit) -> Array: return [e.cell, e.position, e.hp, e.actions])
+		var before: Array = now.call()
+		await create_timer(0.7, true, false, true).timeout
+		_check(menu.call() != null and now.call() == before, "vihollisen vuoro pysähtyy (%d)" % round)
+		await press.call(KEY_ESCAPE)
+		await _until(func() -> bool: return b.state != b.State.ENEMY)
+		_check(b.state == b.State.PLAYER and not paused, "vuoro jatkuu loppuun (%d)" % round)
+
+	# Poistuminen kesken vihollisen vuoron
+	b.end_turn()
+	await process_frame
+	await press.call(KEY_ESCAPE)
+	knob.call("Päävalikko").pressed.emit()
+	await _wait(0.8)
+	_check(current_scene.scene_file_path == "res://main.tscn" and not paused and Engine.time_scale == 2.0, "poistuminen kesken vuoron")
+
+	# Yksi elämä: kysytään ensin
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
+	b = await _mission("kill", 1)
+	await press.call(KEY_ESCAPE)
+	knob.call("Päävalikko").pressed.emit()
+	await process_frame
+	_check(current_scene == b and paused and knob.call("Jätä taistelu") != null and not Campaign.state["mission"].is_empty(), "yhden elämän pelissä kysytään ensin")
+	await _shot("158_kysymys")
+	await press.call(KEY_ESCAPE)
+	_check(knob.call("Jatka") != null and not Campaign.state["mission"].is_empty(), "kysymyksen voi perua")
+	knob.call("Päävalikko").pressed.emit()
+	await process_frame
+	knob.call("Jätä taistelu").pressed.emit()
+	await _wait(0.8)
+	_check(current_scene.scene_file_path == "res://main.tscn" and Campaign.state["hp"] == 1 and Campaign.state["mission"].is_empty(), "jätetty taistelu on pako")
+
+	# Kaupunki: ikkuna sulkeutuu ensin
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["town_seen"] = true
+	Campaign.save()
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	var town: Node = current_scene
+	for id: String in ["saloon", "store", "doctor", "guns", "smith", "map", "board", "book"]:
+		town.open(id)
+		await process_frame
+		await press.call(KEY_ESCAPE)
+		_check(town._panel == null and menu.call() == null and not paused, "Esc sulkee ensin: %s" % id)
+	await press.call(KEY_ESCAPE)
+	_check(menu.call() != null and paused and knob.call("Tallenna ja lopeta") != null, "Esc avaa valikon kaupungissa")
+	await _shot("158_kaupunki")
+	knob.call("Tallenna ja lopeta").pressed.emit()
+	await _wait(0.8)
+	_check(current_scene.scene_file_path == "res://main.tscn" and not paused and Campaign.has_save(), "kaupungista valikkoon")
+
+	# Hautausmaa
+	change_scene_to_file("res://graveyard.tscn")
+	await _wait(0.8)
+	await press.call(KEY_ESCAPE)
+	_check(menu.call() != null and paused, "Esc avaa valikon hautausmaalla")
+	await _shot("158_hautausmaa")
+	await press.call(KEY_ESCAPE)
+	_check(menu.call() == null and not paused, "hautausmaa jatkuu")
+	OS.remove_logger(faults)
+	_check(faults.found.is_empty(), "ei virheitä: %s" % [faults.found])
+
+
 ## Vika 55: F10 vihollisen vuorolla tai kesken teon ei jätä virheitä eikä jatka taistelua taustalla.
 func _test_quit() -> void:
 	Engine.time_scale = 2.0
@@ -7403,6 +7546,7 @@ func _test_return() -> void:
 	Campaign.state["perks"] = ["toipuja"]
 	var b := await _mission("rescue", 2)
 	var hidden: bool = not b._hud._buttons["return"].visible
+	_check(b._hud._goal.get_global_rect().position.y >= b._hud.dial.get_global_rect().end.y - 4.0, "tavoiteteksti ei kosketa kelloa")
 	b._on_command("return")
 	_check(hidden and b.state == b.State.PLAYER, "ennen suoritusta nappia ei ole")
 	b.player.max_hp = 9999

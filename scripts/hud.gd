@@ -15,14 +15,14 @@ signal command(id: String)
 const HELP: Array = [
 	[["Taistelu", [["Vasen hiiri", "liiku tai ammu"], ["Oikea hiiri", "vihollisen tiedot tai peru"], ["1 ja 2", "yhden käden aseet"], ["3", "kahden käden ase"],
 		["4", "lähitaistelu, uudelleen: seuraava puukko"], ["5", "TNT ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
-		["6", "side"], ["7", "leikkaussarja"], ["B", "sammuta itsesi, kun palat"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
+		["6", "side"], ["7", "leikkaussarja"], ["B", "sammuta itsesi, kun palat"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "valikko: asetukset ja lopetus"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
 	[["Perkit", [["O", "Vartio"], ["V", "Hiipiminen päälle tai pois"], ["X", "Maihinmeno"], ["P", "Torjunta päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"], ["Nuoli ylhäällä", "suunta kohteeseen. Ilman matkaa: vihollinen on piilossa"]]],
 		["Peli", [["F1", "tämä ohje"], ["Tab", "muistikirja", true], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
 ]
 
 const LOG_LINES := 7
-const GOAL_TOP := 60.0
+const GOAL_TOP := 82.0
 const HOME_TOP := 90.0
 const INK := Color("20140c")
 const Sundial := preload("res://scripts/sundial.gd")
@@ -46,15 +46,17 @@ var _root: Control
 var _choice: Control
 var _help: Control
 var _guide := Label.new()
+var _turn_words: Array = ["", -1]   # kielen vaihtoa varten
 var in_mission := false   # tehtävässä ei voi arpoa uutta kenttää
 
 
 ## Kiinteät tekstit valitulla kielellä.
 func relabel() -> void:
-	_guide.text = Lang.t("Vasen hiiri: liiku / ammu   Esc: peru\nF1: kaikki näppäimet")
+	_guide.text = Lang.t("Vasen hiiri: liiku / ammu   Oikea hiiri: peru\nEsc: valikko   F1: kaikki näppäimet")
 	_buttons["end"].text = Lang.t("[Space] Päätä vuoro")
 	if _buttons.has("return"):
 		_buttons["return"].text = Lang.t("Palaa kaupunkiin")
+	_turn.text = _turn_text()
 
 
 func _ready() -> void:
@@ -162,8 +164,9 @@ func show_elite(skulls: int) -> void:
 	fade.tween_callback(box.queue_free)
 
 
-func show_turn(title: String, color: Color) -> void:
-	_turn.text = Lang.t(title)
+func show_turn(title: String, color: Color, number := -1) -> void:
+	_turn_words = [title, number]
+	_turn.text = _turn_text()
 	_turn.modulate = color
 
 
@@ -179,6 +182,10 @@ func show_buttons(texts: Dictionary, enabled: Dictionary) -> void:
 			_buttons[id].text = Lang.t(texts[id])
 			_buttons[id].visible = texts[id] != ""
 		_buttons[id].disabled = not enabled.get(id, false)
+
+
+func _turn_text() -> String:
+	return Lang.f(_turn_words[0], _turn_words[1]) if _turn_words[1] >= 0 else Lang.t(_turn_words[0])
 
 
 ## Tyhjä teksti piilottaa napin.
@@ -251,11 +258,15 @@ func toggle_help() -> void:
 		_help.queue_free()
 		_help = null
 		return
-	var made := Ui.panel(_root, Lang.t("Näppäimet"), 1080, toggle_help)
-	_help = made[0]
-	_help.gui_input.connect(func(event: InputEvent) -> void:
+	_help = guide(_root, in_mission, toggle_help)
+
+
+## Näppäinohjeen ikkuna, myös Esc-valikossa. shut = mitä sulkeminen tekee.
+static func guide(root: Control, mission: bool, shut: Callable) -> Control:
+	var made := Ui.panel(root, Lang.t("Näppäimet"), 1080, shut)
+	made[0].gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
-			toggle_help())
+			shut.call())
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 44)
 	made[1].add_child(columns)
@@ -271,11 +282,12 @@ func toggle_help() -> void:
 			table.add_theme_constant_override("v_separation", 1)
 			column.add_child(table)
 			for row: Array in group[1]:
-				if row.size() > 2 and in_mission != row[2]:
+				if row.size() > 2 and mission != row[2]:
 					continue
 				table.add_child(Ui.label(row[0], 17, Color("e0b878")))
 				table.add_child(Ui.label(row[1], 17, PAPER))
 	made[1].add_child(Ui.label(Lang.t("F1 tai Esc sulkee ohjeen. Perkkien näppäimet toimivat, kun sinulla on perkki."), 17, PAPER))
+	return made[0]
 
 
 func show_status(unit: Unit, max_actions: int) -> void:

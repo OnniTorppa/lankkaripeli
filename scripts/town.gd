@@ -27,6 +27,7 @@ const Poster := preload("res://scripts/poster.gd")
 const Cart := preload("res://scripts/cart.gd")
 const Stroll := preload("res://scripts/stroll.gd")
 const Notebook := preload("res://scripts/notebook.gd")
+const Pause := preload("res://scripts/pause.gd")
 const Sundial := preload("res://scripts/sundial.gd")
 const Residents := preload("res://scripts/residents.gd")
 const Night := preload("res://scripts/night.gd")
@@ -293,10 +294,18 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _panel != null:
-		if _cart_of != "" and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
-			get_viewport().set_input_as_handled()
+	if Pause.asked(event):
+		get_viewport().set_input_as_handled()
+		if _panel == null:
+			add_child(Pause.new(_sounds, _refresh, "Tallenna ja lopeta", to_menu))
+		elif _cart_of != "":
 			open(_pages.get(_cart_of, _cart_of))
+		elif _panel is Creator:
+			_panel.cancelled.emit()
+		else:
+			close()
+		return
+	if _panel != null:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id := _place_at(event.position)

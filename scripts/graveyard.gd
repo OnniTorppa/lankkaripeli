@@ -7,6 +7,7 @@ const Grid := preload("res://scripts/grid.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const Pause := preload("res://scripts/pause.gd")
 const Town := preload("res://scripts/town.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
 const Ui := preload("res://scripts/ui.gd")
@@ -52,6 +53,8 @@ var _spots: Array = []      # {number, node, box}: haudat ja kuistin eläkeläis
 var _sitting: Array = []    # kuistin osuus samoista
 var _hovered := {}
 var _name := Ui.label("", 26)
+var _title := Ui.label("", 34, Ui.GOLD)
+var _count := Ui.label("", 20)
 var _glow := StandardMaterial3D.new()
 var _mouse := Vector2(-1, -1)
 var _panel: Control
@@ -86,19 +89,24 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_root)
-	var title := Ui.label(Lang.t("Hautausmaa"), 34, Ui.GOLD)
-	title.position = Vector2(24, 18)
-	_root.add_child(title)
-	var count := Ui.label(Lang.t("Kukaan ei ole vielä kuollut.") if _dead.is_empty() else Lang.f("Haudattuja pyssymiehiä %d", _dead.size()), 20)
-	count.position = Vector2(24, 66)
-	_root.add_child(count)
+	_title.position = Vector2(24, 18)
+	_root.add_child(_title)
+	_count.position = Vector2(24, 66)
+	_root.add_child(_count)
 	_name.add_theme_constant_override("outline_size", 9)
 	_name.hide()
 	_root.add_child(_name)
 	_glow.albedo_color = Color(1.0, 0.95, 0.8, 0.16)
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	show_page(0)
+	_translate()
+
+
+## Tekstit valitulla kielellä.
+func _translate() -> void:
+	_title.text = Lang.t("Hautausmaa")
+	_count.text = Lang.t("Kukaan ei ole vielä kuollut.") if _dead.is_empty() else Lang.f("Haudattuja pyssymiehiä %d", _dead.size())
+	show_page(_page)
 
 
 func _process(_delta: float) -> void:
@@ -153,6 +161,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Pause.asked(event):
+		get_viewport().set_input_as_handled()
+		if _panel != null:
+			close()
+		else:
+			add_child(Pause.new(null, _translate, "Päävalikko", func() -> void: get_tree().change_scene_to_file("res://main.tscn")))
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _panel == null:
 		var spot := _spot_at(event.position)
 		if not spot.is_empty():

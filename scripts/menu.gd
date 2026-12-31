@@ -11,11 +11,11 @@ const Maps := preload("res://scripts/maps.gd")
 const Pals := preload("res://scripts/pals.gd")
 const Scenario := preload("res://scripts/scenario.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
+const Options := preload("res://scripts/options.gd")
 const Sounds := preload("res://scripts/sounds.gd")
 const Daily := preload("res://scripts/daily.gd")
 const Creator := preload("res://scripts/creator.gd")
 const License := preload("res://scripts/license.gd")
-const FullScreenMode := preload("res://scripts/screen.gd")
 
 static var _choice := {"one": "revolver", "one2": "revolver", "two": "shotgun", "melee": "", "tier": 0, "perks": [], "who": "aloittelija", "supplies": false, "pals": 0, "scene": Scenario.fresh(), "setting": "normal"}
 
@@ -24,7 +24,6 @@ var _panel: Control
 var _setting := "normal"
 var _spin: Node3D
 var _sounds := Sounds.new()
-var _full: Button
 
 
 func _ready() -> void:
@@ -45,8 +44,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_spin.rotation.y += delta * 0.04
-	if is_instance_valid(_full):   # tila voi vaihtua myös näppäimellä
-		_full.text = Lang.f("Koko näyttö: %s [F11]", (Lang.t("päällä") if FullScreenMode.is_full() else "pois"))
 
 
 func _open(title: String, width: float, shut := show_main) -> VBoxContainer:
@@ -65,24 +62,12 @@ func show_main() -> void:
 	box.add_child(Ui.button(Lang.t("Päivän haaste"), choose_daily))
 	box.add_child(Ui.button(Lang.t("Harjoitus"), choose_practice))
 	box.add_child(Ui.button(Lang.t("Hautausmaa"), func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")))
-	box.add_child(Ui.row([Ui.button(Lang.f("Äänet: %s", (Lang.t("päällä") if Sounds.sounds else "pois")), _switch_sound.bind(false)), Ui.button(Lang.f("Musiikki: %s", (Lang.t("päällä") if Sounds.music else "pois")), _switch_sound.bind(true))]))
-	_full = Ui.button(Lang.t("Koko näyttö"), FullScreenMode.toggle)
-	box.add_child(_full)
-	if Lang.options().size() > 1:
-		box.add_child(Ui.language(func() -> void:
-			Lang.switch()
-			show_main()))
+	var rows := Options.buttons(_sounds, show_main)
+	box.add_child(Ui.row(rows.slice(0, 2)))
+	for one: Button in rows.slice(2):
+		box.add_child(one)
 	box.add_child(Ui.button(Lang.t("Lopeta"), func() -> void: get_tree().quit()))
 	box.add_child(Ui.label(Lang.t("Näitkö jotain outoa? F8 tallentaa vikaraportin."), 16, Ui.FADED))
-
-
-func _switch_sound(tune: bool) -> void:
-	if tune:
-		Sounds.music = not Sounds.music
-	else:
-		Sounds.sounds = not Sounds.sounds
-	_sounds.refresh()
-	show_main()
 
 
 ## Sama hahmo, aseet, kenttä ja viholliset kaikille samana päivänä. Ei vaikuta omaan seikkailuun.

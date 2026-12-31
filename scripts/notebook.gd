@@ -13,7 +13,7 @@ const Carving := preload("res://scripts/carving.gd")
 const PerkTree := preload("res://scripts/perk_tree.gd")
 const Pictures := preload("res://scripts/pictures.gd")
 const Sounds := preload("res://scripts/sounds.gd")
-const FullScreenMode := preload("res://scripts/screen.gd")
+const Options := preload("res://scripts/options.gd")
 const Facts := preload("res://scripts/facts.gd")
 
 const TREES := {"survival": "Selviytyminen", "craft": "Valmistus", "social": "Sosiaalinen", "kill": "Tappopuu"}
@@ -41,7 +41,6 @@ var _read_only: bool
 var _sheet: Control
 var _content: Control
 var _marks: Control
-var _full: Button
 var _place: String
 var _leaf := 0        # avoimen aiheen sivu
 
@@ -71,11 +70,6 @@ func _init(read_only := false, open_at := "", place := Lang.t("Pölylaakso")) ->
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
-
-
-func _process(_delta: float) -> void:
-	if is_instance_valid(_full):
-		_full.text = Lang.f("Koko näyttö: %s", (Lang.t("päällä") if FullScreenMode.is_full() else "pois"))
 
 
 func _input(event: InputEvent) -> void:
@@ -409,14 +403,8 @@ func _turn_leaf(step: int) -> void:
 
 func _last() -> void:
 	var left := _column(0, Lang.t("Asetukset"))
-	left.add_child(Ui.row([Ui.button(Lang.f("Äänet: %s", (Lang.t("päällä") if Sounds.sounds else "pois")), _switch.bind(false))]))
-	left.add_child(Ui.row([Ui.button(Lang.f("Musiikki: %s", (Lang.t("päällä") if Sounds.music else "pois")), _switch.bind(true))]))
-	_full = Ui.button(Lang.t("Koko näyttö"), FullScreenMode.toggle)
-	left.add_child(Ui.row([_full]))
-	if Lang.options().size() > 1:
-		left.add_child(Ui.row([Ui.language(func() -> void:
-			Lang.switch()
-			_fill())]))
+	for one: Button in Options.buttons(sounds, _fill):
+		left.add_child(Ui.row([one]))
 
 
 func _quit() -> void:
@@ -425,14 +413,6 @@ func _quit() -> void:
 	left.add_child(Ui.row([Ui.button(Lang.t("Tallenna ja lopeta"), asked.emit.bind("quit"))]))
 
 
-func _switch(tune: bool) -> void:
-	if tune:
-		Sounds.music = not Sounds.music
-	else:
-		Sounds.sounds = not Sounds.sounds
-	if sounds != null:
-		sounds.refresh()
-	_fill()
 
 ## Aseiden luvut yhdellä rivillä.
 static func weapon_text(id: String) -> String:

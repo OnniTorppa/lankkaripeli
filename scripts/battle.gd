@@ -23,6 +23,7 @@ const Hud := preload("res://scripts/hud.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const Notebook := preload("res://scripts/notebook.gd")
+const Pause := preload("res://scripts/pause.gd")
 const Shades := preload("res://scripts/shades.gd")
 const ThrowArc := preload("res://scripts/throw_arc.gd")
 const Foes := preload("res://scripts/foes.gd")
@@ -107,6 +108,9 @@ enum State { PLAYER, BUSY, ENEMY, OVER }
 signal player_turn_started
 signal battle_over(won: bool)
 @warning_ignore("unused_signal")
+## Poistumisen kysymys yhden elämän pelissä: otsikko, teksti ja nappi.
+const LEAVE: Array = ["Jätätkö taistelun kesken?", "Yhden elämän pelissä se on pako: palaat kaupunkiin 1 HP:lla ja saat yhden vamman. Et saa palkkiota, kokemusta, tappoja etkä saalista.", "Jätä taistelu"]
+
 signal _never   # ei tule koskaan, katso _stay
 
 var grid := Grid.new()
@@ -814,7 +818,7 @@ func _start_player_turn() -> void:
 
 
 func _show_player_turn() -> void:
-	_hud.show_turn(Lang.f("Vuoro %d: sinä", turn_number), PLAYER_COLOR)
+	_hud.show_turn("Vuoro %d: sinä", PLAYER_COLOR, turn_number)
 
 
 func _set_hour(value: float) -> void:
@@ -877,13 +881,13 @@ func _run_enemy_turn() -> void:
 	_danger_overlay.show_tiles({})
 	_sense_overlay.show_tiles({})
 	if friends.any(func(f: Unit) -> bool: return not f.captive and not f.data.get("thing", false)):
-		_hud.show_turn(Lang.f("Vuoro %d: toverit", turn_number), FRIEND_COLOR)
+		_hud.show_turn("Vuoro %d: toverit", FRIEND_COLOR, turn_number)
 		for friend: Unit in friends.duplicate():
 			if friend.hp > 0:
 				await _run_friend(friend)
 			if state == State.OVER:
 				return
-	_hud.show_turn(Lang.f("Vuoro %d: rosvot", turn_number), ENEMY_COLOR)
+	_hud.show_turn("Vuoro %d: rosvot", ENEMY_COLOR, turn_number)
 	var awake := enemies.filter(func(e: Unit) -> bool: return e.alert)
 	await _bleed()
 	if state == State.OVER:
@@ -2348,12 +2352,29 @@ func _leave() -> void:
 	if state == State.OVER or mission.is_empty() or not Campaign.leaving_counts():
 		to_menu()
 		return
-	_hud.show_choice(Lang.t("Jätätkö taistelun kesken?"), Lang.t("Yhden elämän pelissä se on pako: palaat kaupunkiin 1 HP:lla ja saat yhden vamman. Et saa palkkiota, kokemusta, tappoja etkä saalista."), [
-			[Lang.t("Jätä taistelu"), func() -> void:
-				if state != State.OVER and Campaign.leaving_counts():
-					_begin_busy(State.OVER)
-					Campaign.abandon()
-				to_menu()]])
+	_hud.show_choice(Lang.t(LEAVE[0]), Lang.t(LEAVE[1]), [[Lang.t(LEAVE[2]), _abandon]])
+
+
+func _abandon() -> void:
+	if state != State.OVER and Campaign.leaving_counts():
+		_begin_busy(State.OVER)
+		Campaign.abandon()
+	to_menu()
+
+
+## Esc: asetukset ja poistuminen. Peli on sen ajan pysähdyksissä.
+func _open_menu() -> void:
+	var asks := state != State.OVER and not mission.is_empty() and Campaign.leaving_counts()
+	add_child(Pause.new(_sounds, _translate, "Päävalikko", _abandon if asks else to_menu, LEAVE if asks else [], _hud.in_mission))
+
+
+## Kieli vaihtui kesken taistelun.
+func _translate() -> void:
+	_hud.relabel()
+	for unit: Unit in [player] + enemies + friends:
+		unit.heal(0)
+	if state == State.PLAYER:
+		_refresh_player_view()
 
 
 func to_menu() -> void:
@@ -3026,7 +3047,7 @@ func _lesson() -> bool:
 func _epilogue() -> void:
 	_fog.hide()
 	_goal_label.hide()
-	_hud.show_turn(Lang.t("Farmi paloi"), ENEMY_COLOR)
+	_hud.show_turn("Farmi paloi", ENEMY_COLOR)
 	_rig._distance = 19.0
 	_rig.focus(Vector3(32, 0, 14))
 	for i in 5:
@@ -3845,7 +3866,7 @@ func _enter_tunnel() -> void:
 		if unit != player and unit.cell.z > 0 and not unit.prone and (unit.side == 0 or rng.randf() < float(Rules.section("train")["duck"])):
 			unit.set_prone(true)
 			_ducked.append(unit)
-	_hud.show_turn(Lang.t("Tunneli"), ENEMY_COLOR)
+	_hud.show_turn("Tunneli", ENEMY_COLOR)
 	_sounds.play("rumble", player.position, 7.0)
 	_sounds.loop("train", -5.0, 0.7)
 	_train.tunnel(true)
@@ -6662,14 +6683,19 @@ func _open_book() -> void:
 	var book := Notebook.new(true)
 	book.closed.connect(func() -> void:
 		book.queue_free()
-		_hud.relabel()   # kieli voi vaihtua kirjassa
-		_refresh_player_view())
+		_translate())   # kieli voi vaihtua kirjassa
 	_hud.add_window(book)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		_mouse = event.position
+	if Pause.asked(event):
+		if _hud.help_open():
+			_hud.toggle_help()
+		elif not _hud.close_choice():
+			_open_menu()
+		return
 	if _filming:
 		if event.is_pressed() and not event.is_echo():
 			_filming = false
@@ -6687,7 +6713,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_on_command("cancel")
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_F1 or (_hud.help_open() and event.physical_keycode == KEY_ESCAPE):
+		if event.physical_keycode == KEY_F1:
 			_hud.toggle_help()
 			return
 		if _hud.help_open():
@@ -6718,7 +6744,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F10: _leave()
 			KEY_H: _on_command("alt")
 			KEY_R: _on_command("reload")
-			KEY_ESCAPE: _on_command("cancel")
 			KEY_TAB: _open_book()
 			KEY_SPACE: _on_command("end")
 			KEY_F:

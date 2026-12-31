@@ -60,25 +60,37 @@ static func language(action: Callable) -> Button:
 	return out
 
 
-## Suomen tai Yhdysvaltain lippu pikseleinä, tummissa reunoissa.
+## Suomen tai Britannian lippu pikseleinä, tummissa reunoissa.
 static func _flag(id: String) -> ImageTexture:
-	var picture := Image.create(22, 15, false, Image.FORMAT_RGBA8)
+	var picture := Image.create(44, 30, false, Image.FORMAT_RGBA8)
 	picture.fill(INK)
 	var white := Color("f4efe4")
-	picture.fill_rect(Rect2i(1, 1, 20, 13), white)
 	if id == "fi":
 		var blue := Color("1f4f9c")
-		picture.fill_rect(Rect2i(1, 6, 20, 3), blue)
-		picture.fill_rect(Rect2i(6, 1, 3, 13), blue)
+		picture.fill_rect(Rect2i(2, 2, 40, 26), white)
+		picture.fill_rect(Rect2i(2, 12, 40, 6), blue)
+		picture.fill_rect(Rect2i(12, 2, 6, 26), blue)
 	else:
-		for y in range(1, 14, 2):
-			picture.fill_rect(Rect2i(1, y, 20, 1), Color("b5303a"))
-		picture.fill_rect(Rect2i(1, 1, 9, 7), Color("2c3f78"))
-		for y in range(2, 7, 2):
-			for x in range(2, 9, 2):
-				picture.set_pixel(x, y, white)
-	picture.resize(44, 30, Image.INTERPOLATE_NEAREST)
+		var red := Color("c8202f")
+		var half := Vector2(20, 13)
+		for y in 26:
+			for x in 40:
+				var at := Vector2(x + 0.5, y + 0.5) - half
+				var side := signf(at.x * at.y)   # kumpi vinoraita
+				var off := (at.y * half.x - side * at.x * half.y) / half.length()
+				var color := Color("1d3a7a")
+				if absf(off) < 3.0:
+					color = white
+				# Punainen vinoraita on puolikas, ja se vaihtaa reunaa keskellä kuten oikeassa lipussa.
+				if off * signf(at.x) < 0.0 and absf(off) < 1.9:
+					color = red
+				if absf(at.x) < 4.0 or absf(at.y) < 4.0:
+					color = white
+				if absf(at.x) < 2.4 or absf(at.y) < 2.4:
+					color = red
+				picture.set_pixel(x + 2, y + 2, color)
 	return ImageTexture.create_from_image(picture)
+
 
 
 static func box(color: Color, border: Color, width: int, margin: int) -> StyleBoxFlat:
