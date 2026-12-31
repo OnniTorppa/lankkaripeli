@@ -151,7 +151,8 @@ func pay() -> bool:
 	if lines.any(func(line: Dictionary) -> bool: return line.has("where") and not _is_there(line)):
 		return false
 	# Ensin työt, sitten myynnit ja viimeisenä ostot, jotta aseiden paikat eivät siirry kesken.
-	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw", "fix"] + CARE)
+	var order := lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["up", "reroll", "saw", "fix", "wound", "pal_wound"])
+	order += lines.filter(func(line: Dictionary) -> bool: return line["kind"] == "care")   # vammat ensin: ne laskevat max HP:ta
 	var sales := lines.filter(func(line: Dictionary) -> bool: return line["kind"] == "sell")
 	sales.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["where"][1] > b["where"][1])
 	var shelf := lines.filter(func(line: Dictionary) -> bool: return not JOBS.has(line["kind"]))

@@ -240,6 +240,10 @@ func _test_clinic() -> void:
 	await _shot("153_karry")
 	town._checkout("doctor")
 	_check(s["money"] == 3000 - sum and s["injuries"] == ["vatsa"] and s["kits"] == 1 and s["bandages"] == 1 and pal_ok(s["pals"][0]) and cart.lines.is_empty(), "maksu parantaa ja ostaa kerralla, rahaa %d" % s["money"])
+	# Vika 56: hoito kärryyn ennen vammaa
+	s["pals"][0]["hp"] = 20
+	s["pals"][0]["injuries"] = ["vatsa"]
+	_check(cart.add("care", "care", 0) and cart.add("pal_wound", "vatsa", 0) and cart.pay() and s["pals"][0]["injuries"].is_empty() and int(s["pals"][0]["hp"]) == Pals.max_hp(s["pals"][0]), "toveri paranee täysiin, vaikka hoito on kärryssä ennen vammaa: %d" % int(s["pals"][0]["hp"]))
 	# Oma leikkaussarja vie vamman kärrystä
 	cart.add("wound", "vatsa")
 	cart.add("sell_item", "kits")
