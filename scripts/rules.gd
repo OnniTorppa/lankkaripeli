@@ -237,8 +237,8 @@ static func injury_text(id: String, all: Array) -> String:
 
 
 static func genitive(name: String) -> String:
-	if name.ends_with("eau"):
-		return name + "'n"   # Rousseau'n
+	if name.ends_with("eau") or name.ends_with("Dubois"):   # loppu ei äänny
+		return name + "'n"
 	for pair: Array in [["nen", "sen"], ["mäki", "mäen"], ["joki", "joen"], ["korpi", "korven"], ["järvi", "järven"], ["niemi", "niemen"], ["lahti", "lahden"], ["saari", "saaren"], ["koski", "kosken"], ["salmi", "salmen"], ["lampi", "lammen"], ["kivi", "kiven"], ["vuori", "vuoren"], ["nurmi", "nurmen"], ["hirvi", "hirven"], ["lehto", "lehdon"], ["kallas", "kallaksen"]]:
 		if name.to_lower().ends_with(pair[0]):
 			var first := name[-pair[0].length()]

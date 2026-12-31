@@ -69,7 +69,7 @@ func show_main() -> void:
 	_full = Ui.button(Lang.t("Koko näyttö"), FullScreenMode.toggle)
 	box.add_child(_full)
 	if Lang.options().size() > 1:
-		box.add_child(Ui.button(Lang.f("Kieli: %s", Lang.NAMES[Lang.current]), func() -> void:
+		box.add_child(Ui.language(func() -> void:
 			Lang.switch()
 			show_main()))
 	box.add_child(Ui.button(Lang.t("Lopeta"), func() -> void: get_tree().quit()))
@@ -112,16 +112,32 @@ func play_daily(date: String) -> void:
 
 
 func choose_mode() -> void:
-	var box := _open(Lang.t("Uusi seikkailu"), 640)
+	var box := _open(Lang.t("Uusi seikkailu"), 800)
 	if Campaign.has_save():
-		box.add_child(Ui.label(Lang.t("Uusi seikkailu korvaa nykyisen tallennuksen."), 18, Color("ff9a70"), 580))
+		box.add_child(Ui.label(Lang.t("Uusi seikkailu korvaa nykyisen tallennuksen."), 18, Color("ff9a70"), 720))
 	var settings: Dictionary = Rules.section("settings")
 	var names: Array = settings.keys()
 	box.add_child(Ui.offer(Lang.f("Vaikeus: %s", settings[_setting]["name"]), settings[_setting]["text"], Ui.button(Lang.t("Vaihda"), func() -> void:
 		_setting = names[(names.find(_setting) + 1) % names.size()]
 		choose_mode())))
-	box.add_child(Ui.offer(Lang.t("Ironman"), Lang.t("Kuolema päättää seikkailun ja poistaa tallennuksen. Kesken jätetty taistelu on pako."), Ui.button(Lang.t("Valitse"), name_hero.bind(true))))
-	box.add_child(Ui.offer(Lang.t("Vapaa tallennus"), Lang.t("Kuoleman jälkeen tehtävän voi yrittää uudelleen."), Ui.button(Lang.t("Valitse"), name_hero.bind(false))))
+	box.add_child(Ui.label("Mitä tapahtuu, kun kuolet?", 24, Ui.GOLD))
+	box.add_child(_way("Vapaa tallennus", "Voit ladata tallennuksen ja yrittää uudelleen.", "Pelaa vapaasti", false))
+	box.add_child(_way("Yksi elämä", "Hahmo kuolee lopullisesti, ja tallennus poistetaan. Kesken jätetty taistelu on pako.", "Pelaa yhdellä elämällä", true))
+
+
+## Tallennustapa omassa kehyksessään: vapaa vihreä ja muistikirja, yksi elämä punainen ja hautakivi (kohta 157).
+func _way(title: String, text: String, start: String, ironman: bool) -> PanelContainer:
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_child(Ui.label(title, 23))
+	words.add_child(Ui.label(text, 16, Ui.FADED.lightened(0.25), 330))
+	var button := Ui.button(start, name_hero.bind(ironman))
+	button.custom_minimum_size.x = 250
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", Ui.box(Color("3a1a14") if ironman else Color("22301a"), Color("c8402f") if ironman else Color("6fa044"), 3, 14))
+	frame.add_child(Ui.row([Ui.Pixels.new("stone" if ironman else "book"), words, button], 18))
+	return frame
 
 
 ## Lupa ja ulkonäkö ennen prologia. Kesken jäänyt hahmo on valmiina. Vanha tallennus säilyy, kunnes seikkailu alkaa.
@@ -218,8 +234,8 @@ func choose_practice() -> void:
 	var dual: bool = Campaign.effects_of(_choice["perks"]).has("dual")
 	var who: String = Rules.section("testers")[_choice["who"]]["name"] if _choice["who"] != "" else Lang.t("Oma")
 	box.add_child(Ui.offer(Lang.f("Hahmo: %s", who), Lang.t("Valmis testihahmo. Perkkien muuttaminen tekee siitä oman."), Ui.button(Lang.t("Vaihda"), _next_tester)))
-	box.add_child(Ui.offer(Lang.f("Perkit: %d Survival, %d Crafting, %d Social, %d tappopuu", ["survival", "craft", "social", "kill"].map(_perk_count)), Lang.t("Valitse vapaasti ilman pisterajaa."),
-			Ui.row([Ui.button(Lang.t("Survival"), edit_perks.bind("survival")), Ui.button(Lang.t("Crafting"), edit_perks.bind("craft")), Ui.button(Lang.t("Social"), edit_perks.bind("social")), Ui.button(Lang.t("Tappopuu"), edit_perks.bind("kill"))])))
+	box.add_child(Ui.offer(Lang.t("Perkit"), Lang.t("Valitse vapaasti ilman pisterajaa."),
+			Ui.row([Ui.button(Lang.f("%s (%d)", ["Selviytyminen", _perk_count("survival")]), edit_perks.bind("survival")), Ui.button(Lang.f("%s (%d)", ["Valmistus", _perk_count("craft")]), edit_perks.bind("craft")), Ui.button(Lang.f("%s (%d)", ["Sosiaalinen", _perk_count("social")]), edit_perks.bind("social")), Ui.button(Lang.f("%s (%d)", ["Tappopuu", _perk_count("kill")]), edit_perks.bind("kill"))])))
 	for part: Array in [[Lang.t("Yhden käden ase"), "one"], [Lang.t("Toinen käsi"), "one2"], [Lang.t("Kahden käden ase"), "two"], [Lang.t("Lähitaisteluase"), "melee"]]:
 		if part[1] == "one2" and not dual:
 			continue

@@ -16,7 +16,7 @@ const Sounds := preload("res://scripts/sounds.gd")
 const FullScreenMode := preload("res://scripts/screen.gd")
 const Facts := preload("res://scripts/facts.gd")
 
-const TREES := {"survival": "Survival", "craft": "Crafting", "social": "Social", "kill": "Tappopuu"}
+const TREES := {"survival": "Selviytyminen", "craft": "Valmistus", "social": "Sosiaalinen", "kill": "Tappopuu"}
 const MARKS := [["person", "Hahmo", "a8452e"], ["perks", "Perkit", "4f7a3a"], ["arms", "Aseet", "4a6480"], ["craft", "Valmistus", "a87a2e"], ["info", "Tiedot", "6e4a80"], ["last", "Asetukset", "5a5048"], ["quit", "Lopeta", "b01c18"]]
 const GRID := Vector2i(288, 176)
 const PAGE := Vector2i(140, 168)
@@ -221,10 +221,10 @@ func _person() -> void:
 	left.add_child(Ui.label(Lang.t("Tarvikkeet"), 21, Ui.GOLD))
 	left.add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d\nLeikkaussarjoja %d", ["cloth", "powder", "iron", "alcohol", "kits"].map(Campaign.number)), 19))
 	if not _read_only:
-		left.add_child(Ui.row([Ui.button(Lang.t("Vaihda hiukset ja vaatteet") if Campaign.state.get("person", {}).has("look") else Lang.t("Muokkaa ulkonäköä (kerran kokonaan)"), asked.emit.bind("wardrobe"), true, 18)]))
+		left.add_child(Ui.row([Ui.button(Lang.t("Vaihda hiukset ja vaatteet") if Campaign.state.get("person", {}).has("look") else Lang.t("Muokkaa koko ulkonäköä (vain kerran)"), asked.emit.bind("wardrobe"), true, 18)]))
 	var right := _column(1)
 	var fame := Campaign.number("reputation")
-	right.add_child(Ui.label(Lang.f("Reputaatio: %s", Campaign.reputation()["name"].to_lower()), 21, Ui.GOLD))
+	right.add_child(Ui.label(Lang.f("Maine: %s", Campaign.reputation()["name"].to_lower()), 21, Ui.GOLD))
 	right.add_child(Meter.new((fame + 100) / 200.0, true))
 	var trust := Campaign.trust()
 	right.add_child(Ui.label(Lang.f("Luotettavuus: %s", (Lang.t("ei vielä tunneta") if trust < 0.0 else "%d %%" % roundi(trust * 100.0))), 21, Ui.GOLD))
@@ -414,7 +414,7 @@ func _last() -> void:
 	_full = Ui.button(Lang.t("Koko näyttö"), FullScreenMode.toggle)
 	left.add_child(Ui.row([_full]))
 	if Lang.options().size() > 1:
-		left.add_child(Ui.row([Ui.button(Lang.f("Kieli: %s", Lang.NAMES[Lang.current]), func() -> void:
+		left.add_child(Ui.row([Ui.language(func() -> void:
 			Lang.switch()
 			_fill())]))
 

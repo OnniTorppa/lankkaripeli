@@ -48,7 +48,7 @@ static func rows(box: Container, choice: Dictionary, changed: Callable) -> void:
 	var add := func(title: String, text: String, key: String, options: Array, enabled := true) -> void:
 		box.add_child(Ui.offer(title, text, Ui.row([Ui.button("<", turn.bind(key, options, -1), enabled), Ui.button(">", turn.bind(key, options, 1), enabled)])))
 	var boss := is_boss(choice)
-	add.call(Lang.t("Kenttä: ") + kind_name(choice), Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["text"] if boss else Lang.t("Lopussa ovat viisi pomotaistelua."),
+	add.call(Lang.t("Kenttä: ") + kind_name(choice), Rules.section("bosses")[Maps.BOSS_KINDS[choice["kind"]]]["text"] if boss else Lang.t("Lopussa ovat taistelut viittä jenginjohtajaa vastaan."),
 			"kind", [""] + Array(Maps.KINDS) + Maps.BOSS_KINDS.keys())
 	add.call(Lang.t("Tehtävä: ") + (Lang.t("Tapa pomo") if boss else ""), "" if boss else goal_name(choice["objective"]), "objective",
 			Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false)), not boss)

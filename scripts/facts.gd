@@ -18,7 +18,7 @@ static func all() -> Array:
 		["liike", Lang.t("Liikkuminen"), _movement()],
 		["osuma", Lang.t("Osuminen"), _hitting()],
 		["suoja", Lang.t("Suojat"), _cover()],
-		["paa", Lang.t("Pää ja critti"), _head()],
+		["paa", Lang.t("Pää ja kriittinen osuma"), _head()],
 		["aseet", Lang.t("Aseet"), _guns()],
 		["lahi", Lang.t("Lähitaistelu"), _melee()],
 		["rajahde", Lang.t("Räjähteet ja tuli"), _bombs()],
@@ -33,7 +33,7 @@ static func all() -> Array:
 		["valmistus", Lang.t("Valmistus ja tasot"), _crafting()],
 		["toverit", Lang.t("Toverit"), _pals()],
 		["maine", Lang.t("Maine"), _fame()],
-		["jengit", Lang.t("Jengit ja bossit"), _gangs()],
+		["jengit", Lang.t("Jengit ja pomot"), _gangs()],
 		["erikois", Lang.t("Juna ja eliitit"), _special()],
 		[KEYS, Lang.t("Näppäimet"), _keys()],
 	]
@@ -57,7 +57,7 @@ static func _start() -> Array:
 		Lang.t("Tee tehtävä ja palaa kaupunkiin. Nuku saluunassa, osta tarvikkeita kaupasta ja valitse uudet perkit tästä kirjasta."),
 		Lang.t("Taistelussa klikkaa sinistä ruutua, niin liikut. Valitse ase numeronäppäimellä ja klikkaa vihollista. Välilyönti päättää vuoron."),
 		Lang.t("Mene suojaan ennen kuin päätät vuoron."),
-		Lang.t("Ironman-tilassa kuolema on lopullinen, ja hahmo haudataan hautausmaalle. Muuten voit ladata tallennuksen."),
+		Lang.t("Yhden elämän pelissä kuolema on lopullinen, ja hahmo haudataan hautausmaalle. Muuten voit ladata tallennuksen."),
 	]
 
 
@@ -86,7 +86,7 @@ static func _hitting() -> Array:
 	return [
 		Lang.f("Peli heittää 20-sivuisen nopan ja lisää siihen %d. Osut, kun summa on vähintään %d. Avoimeen maaliin se on %d %%.", [int(c["base_bonus"]), int(c["hit_target"]), (21 - int(c["hit_target"]) + int(c["base_bonus"])) * 5]),
 		Lang.t("Osumaprosentti näkyy ennen laukausta. Yksi piste heitossa on 5 prosenttiyksikköä."),
-		Lang.f("Half cover %d, full cover %d.", [int(c["half_cover"]), int(c["full_cover"])]),
+		Lang.f("Matala suoja %d, korkea suoja %d.", [int(c["half_cover"]), int(c["full_cover"])]),
 		Lang.f("Kohde alempana %+d kerrosta kohti, ylempänä %d kerrosta kohti.", [int(c["height_bonus"]), int(c["height_penalty"])]),
 		Lang.f("Ampuma-ase aivan vihollisen vieressä %d.", int(c["point_blank"])),
 		Lang.t("Optimietäisyyden yli -1 joka ruudulta. Kiväärillä myös liian läheltä."),
@@ -98,7 +98,7 @@ static func _cover() -> Array:
 	var c := Rules.section("combat")
 	return [
 		Lang.t("Mene esteen viereen niin, että este on sinun ja vihollisen välissä. Sivusta tai takaa tuleva laukaus ei välitä suojasta."),
-		Lang.f("Matala este on half cover (%d osumiin) ja korkea full cover (%d).", [int(c["half_cover"]), int(c["full_cover"])]),
+		Lang.f("Matala este antaa matalan suojan (%d osumiin) ja korkea korkean (%d).", [int(c["half_cover"]), int(c["full_cover"])]),
 		Lang.t("Suojan takaa voit itse ampua normaalisti. Suoja ei auta lyöntejä vastaan."),
 		Lang.f("Joka toinen huti osuu suojaan (%d %%). Suojat hajoavat: laatikot ja aidat nopeasti, tukit hitaammin. Kivi ja metalli kestävät eniten.", _percent(c["miss_hits_cover_chance"])),
 		Lang.t("Räjähteet rikkovat suojat tehokkaimmin."),
@@ -110,7 +110,7 @@ static func _head() -> Array:
 	return [
 		Lang.f("[H] vaihtaa tähtäyksen päähän. Osuma päähän tekee %dx vaurion.", int(Rules.weapon("revolver")["headshot_multiplier"])),
 		Lang.f("Päälaukaus saa %d osumiin, ja siihen heitetään kaksi noppaa. Huonompi noppa jää voimaan.", int(c["headshot"])),
-		Lang.f("Critti on satunnainen %dx vaurio. Ampuma-aseella se on mahdollinen vain, kun matka on enintään %s kertaa optimietäisyys.", [int(c["crit_multiplier"]), str(c["crit_range_factor"])]),
+		Lang.f("Kriittinen osuma on satunnainen %dx vaurio. Ampuma-aseella se on mahdollinen vain, kun matka on enintään %s kertaa optimietäisyys.", [int(c["crit_multiplier"]), str(c["crit_range_factor"])]),
 		Lang.t("Haulikolla ja norsupyssyllä ei voi tähdätä päähän."),
 	]
 
@@ -119,7 +119,7 @@ static func _guns() -> Array:
 	var out := [
 		Lang.t("Mukaan mahtuu yhden käden ase (1k), kahden käden ase (2k) ja lähitaisteluase. Muut aseet jäävät varastoon."),
 		Lang.t("Lataus maksaa yhden toiminnon. Varapanokset eivät lopu. Loppuun ammuttu lipas pitää ladata [R]."),
-		Lang.t("Haulikko ei heitä noppaa: se osuu kaikkiin vihollisiin kartion alueella. Full cover pysäyttää koko vaurion ja half cover suurimman osan."),
+		Lang.t("Haulikko ei heitä noppaa: se osuu kaikkiin vihollisiin kartion alueella. Korkea suoja pysäyttää koko vaurion ja matala suoja suurimman osan."),
 		Lang.t("Jousi on äänetön, mutta ampuu vain kerran vuorossa. Norsupyssyn laukaus maksaa 2 toimintoa."),
 	]
 	for id: String in Rules.section("weapons"):
@@ -135,7 +135,7 @@ static func _melee() -> Array:
 	var out := [
 		Lang.t("Lyödä voi viereiseen ruutuun. Suoja ei haittaa lyöntiä."),
 		Lang.f("Osuminen riippuu kunnostasi: %d, kun HP:ta on enintään %d, %+d, kun HP:ta on %d, ja %+d, kun HP:ta on yli %d.", [int(m["by_hp"][0][1]), int(m["by_hp"][0][0]), int(m["by_hp"][3][1]), int(m["by_hp"][3][0]), int(m["above"]), int(m["by_hp"][-1][0])]),
-		Lang.f("Puukon voi heittää [H] %d ruudun päähän, ja critti on silloin %d %%. Puukko jää maahan. Poimi se kävelemällä yli. Voiton jälkeen omat puukot palaavat itsestään.", [int(knife["throw_range"]), _percent(knife["throw_crit"])]),
+		Lang.f("Puukon voi heittää [H] %d ruudun päähän, ja kriittisen osuman todennäköisyys on silloin %d %%. Puukko jää maahan. Poimi se kävelemällä yli. Voiton jälkeen omat puukot palaavat itsestään.", [int(knife["throw_range"]), _percent(knife["throw_crit"])]),
 		Lang.f("Puukkoja mahtuu mukaan %d. Lähitaistelupaikalla on joko puukot tai yksi muu ase.", int(m["max_knives"])),
 		Lang.f("Potku [H] työntää vihollista %d ruutua, myös alas reunalta. Kirveellä voit huitaista laajalle ja machetella lyödä kahdesti.", int(m["kick_push"])),
 	]
@@ -157,7 +157,7 @@ static func _bombs() -> Array:
 		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
 		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),
 		Lang.f("Polttopullon osuma tai tuleen jääminen sytyttää hahmon. Tulen läpi tai vierestä kulkeva syttyy %d %%:n todennäköisyydellä.", [_percent(Rules.section("burning")["ground"])]),
-		Lang.f("Palava hahmo palaa vielä %d kierrosta tulesta poistuttuaan, %d-%d vauriota kierroksessa, ja voi sytyttää ympäristönsä. Kaksi kierrosta putkeen jättää palovamman.", [int(Rules.section("burning")["person_turns"]), int(Rules.section("burning")["person_damage"][0]), int(Rules.section("burning")["person_damage"][1])]),
+		Lang.f("Palava hahmo palaa vielä %d vuoroa tulesta poistuttuaan, %d-%d vauriota vuorossa, ja voi sytyttää ympäristönsä. Kaksi vuoroa peräkkäin jättää palovamman.", [int(Rules.section("burning")["person_turns"]), int(Rules.section("burning")["person_damage"][0]), int(Rules.section("burning")["person_damage"][1])]),
 		Lang.t("Sammuta itsesi kierimällä maassa [B], 1 toiminto. Tulessa seisten se ei onnistu. Vesi ja sade sammuttavat heti."),
 		Lang.t("Tuli leviää hitaasti puuta, heinää, kangasta ja lautalattioita pitkin. Se voi hypätä myös yhden maaruudun yli. Kivi ei pala."),
 		Lang.t("Sade sammuttaa tulen vähitellen, mutta ei katon alta."),
@@ -186,7 +186,7 @@ static func _alert() -> Array:
 		Lang.f("Hälytys leviää %d ruudun päässä oleviin. Ruumis huomataan %d ruudun päästä, mutta voit raahata sen piiloon [U].", [int(a["spread"]), int(a["corpse_sight"])]),
 		Lang.f("Kun kukaan ei ole huomannut sinua, saat %+d osumiin ja liikut pidemmälle.", int(a["surprise"])),
 		Lang.t("Jos päätät vuorosi vihollisen viereen, hän huomaa sinut."),
-		Lang.f("Perkillä Hiipijä voit hiipiä [V]. Liikut silloin ruudun vähemmän, mutta viholliset huomaavat sinut perkin joka tasolla ruutua lähempää, ja %d ruutua lähempää, kun kädessä on lyömäase tai jousi.", int(Rules.section("abilities")["sneak_factor"])),
+		Lang.f("Perkillä Hiipijä voit hiipiä [V]. Liikut silloin ruudun vähemmän, mutta viholliset huomaavat sinut perkin joka tasolla ruutua lähempää, ja %d ruutua lähempää, kun kädessä on lähitaisteluase tai jousi.", int(Rules.section("abilities")["sneak_factor"])),
 		Lang.t("Hiipiessä näet punaisella ruudut, joissa näkyvissä olevat viholliset huomaisivat sinut juuri nyt."),
 		Lang.f("Vähintään %d pääkallon rosvoleirissä on hälytyskello. Kun joku huomaa sinut, hän voi juosta soittamaan sitä, ja silloin koko kenttä tietää sinusta. Voit pysäyttää juoksijan tai katkaista kellon narun.", int(a["bell_skulls"])),
 	]
@@ -250,7 +250,7 @@ static func _experience() -> Array:
 	var c := Rules.section("campaign")
 	return [
 		Lang.f("Onnistunut tehtävä antaa pääkallojen mukaan %s kokemusta. Uusi taso antaa yhden pisteen.", " / ".join(c["mission_xp"].map(func(n: float) -> String: return str(int(n))))),
-		Lang.t("Pisteellä saat perkin puista Survival, Crafting ja Social."),
+		Lang.t("Pisteellä saat perkin puista Selviytyminen, Valmistus ja Sosiaalinen."),
 		Lang.f("Tappopuun piste tulee joka %d. taposta.", int(c["kills_per_point"])),
 		Lang.t("Perkin voi ottaa, kun siihen johtava perkki on otettu. Joissakin perkeissä on monta tasoa."),
 		Lang.t("Valitse perkit tämän kirjan sivulta Perkit."),
@@ -265,7 +265,7 @@ static func _town() -> Array:
 		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),
 		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),
 		Lang.t("Lääkäri: parantaa vammat ja myy siteitä ja leikkaussarjoja."),
-		Lang.t("Etsintäkuulutukset: vapaana olevat bossit ja heidän palkkionsa."),
+		Lang.t("Etsintäkuulutukset: vapaana olevat pomot ja heidän palkkionsa."),
 		Lang.t("Farmi: tie kaupungin itäpäästä. Rakennettu huone auttaa koko seikkailun ajan."),
 		Lang.t("Hautausmaa: kaatuneet hahmosi."),
 		Lang.f("Asehyllyt vaihtuvat joka vuorokausi. Loppunut tarvike täydentyy %d-%d päivässä.", [days.min(), days.max()]),
@@ -278,7 +278,7 @@ static func _crafting() -> Array:
 		Lang.t("Tarvikkeita saa kaatuneilta vihollisilta ja kaupasta. Valmista esineitä tämän kirjan sivulla Valmistus, kun olet kaupungissa."),
 		Lang.t("Aseen taso I-III kertoo, montako parannusta aseessa on."),
 		Lang.f("Vihollisen pudottama ase on rikki. Sitä voi käyttää vasta, kun aseseppä on korjannut sen hintaan %d %% aseen hinnasta. Rikkinäisestä saat myydessä %d %% hinnasta ja korjatusta lisäksi korjauksen hinnan.", [_percent(Rules.section("tiers")["repair_part"]), _percent(Rules.section("tiers")["broken_part"])]),
-		Lang.f("Kaupoissa on tason II aseita vasta, kun olet voittanut vähintään %d pääkallon tehtävän. Tason III aseita on vain jengien pomoilla ja joskus hahmosi tappajalla.", int(Rules.section("tiers")["shop_skulls"])),
+		Lang.f("Kaupoissa on tason II aseita vasta, kun olet voittanut vähintään %d pääkallon tehtävän. Tason III aseita on vain jenginjohtajilla ja joskus hahmosi tappajalla.", int(Rules.section("tiers")["shop_skulls"])),
 		Lang.f("Aseseppä nostaa aseen tasolle I perkillä Asemuutokset ja tasolle II perkillä Mestariase. Yhden parannuksen voi arpoa uudelleen hintaan %d $.", Campaign.reroll_price()),
 		Lang.t("Mitä voi valmistaa ja minkä perkin se vaatii:"),
 	]
@@ -293,7 +293,7 @@ static func _pals() -> Array:
 	var rules := Rules.section("social")
 	return [
 		Lang.t("Perkillä Toveri voit palkata saluunasta taistelijan. Hän toimii itsenäisesti sinun vuorosi jälkeen."),
-		Lang.f("Palkka maksetaan kerran: %d $ ja %d $ jokaisesta perkistä. Reputaatio muuttaa hintaa. Ehdokkaat vaihtuvat tehtävän jälkeen.", [int(rules["pal_price"]), int(rules["pal_perk_price"])]),
+		Lang.f("Palkka maksetaan kerran: %d $ ja %d $ jokaisesta perkistä. Maine muuttaa hintaa. Ehdokkaat vaihtuvat tehtävän jälkeen.", [int(rules["pal_price"]), int(rules["pal_perk_price"])]),
 		Lang.f("Toverit paranevat, kun nukut saluunan huoneessa, tai lääkärillä hintaan %d $.", Pals.treat_price()),
 		Lang.t("Toverin kuolema on pysyvä."),
 	]
@@ -304,10 +304,10 @@ static func _fame() -> Array:
 	var level := Campaign.reputation()
 	var trust := Campaign.trust()
 	return [
-		Lang.f("Reputaatiosi: %s (%d). Toverien hinnat %+d %%, lääkärin hinnat %+d %%.", [level["name"], Campaign.number("reputation"), _percent(level["pals"]) - 100, _percent(level["doctor"]) - 100]),
+		Lang.f("Maineesi: %s (%d). Toverien hinnat %+d %%, lääkärin hinnat %+d %%.", [level["name"], Campaign.number("reputation"), _percent(level["pals"]) - 100, _percent(level["doctor"]) - 100]),
 		Lang.t("Luotettavuutesi: ei vielä tunneta.") if trust < 0.0 else Lang.f("Luotettavuutesi: %d %%. Tehtäviesi palkkiot %+d %%.", [_percent(trust), _percent(Campaign.trust_bonus())]),
-		Lang.f("Reputaatio kertoo, miten kohtelet muita: pakenevan säästäminen %+d, pakenevan tappaminen %d, liittolaisen tappaminen %d, pelastettu liittolainen %+d.", [int(fame["spare"]), int(fame["flee_kill"]), int(fame["ally_kill"]), int(fame["ally_saved"])]),
-		Lang.t("Hyvä reputaatio laskee hintoja. Huonolla reputaatiolla viholliset pakenevat herkemmin."),
+		Lang.f("Maine kertoo, miten kohtelet muita: pakenevan säästäminen %+d, pakenevan tappaminen %d, liittolaisen tappaminen %d, pelastettu liittolainen %+d.", [int(fame["spare"]), int(fame["flee_kill"]), int(fame["ally_kill"]), int(fame["ally_saved"])]),
+		Lang.t("Hyvä maine laskee hintoja. Huonolla maineella viholliset pakenevat herkemmin."),
 		Lang.f("Luotettavuus on onnistuneiden tehtävien osuus. Se alkaa vaikuttaa palkkioihin %d tehtävän jälkeen.", int(Rules.section("trust")["needs"])),
 	]
 
@@ -315,13 +315,13 @@ static func _fame() -> Array:
 static func _gangs() -> Array:
 	var n := Rules.section("nemesis")
 	return [
-		Lang.f("Kartalla on viisi jengiä. Tee jengin %d tehtävää, niin löydät leirin ja pääset sen pomon luo. Peli on voitettu, kun kaikki viisi pomoa ovat kuolleet.", Campaign.story_length()),
-		Lang.t("Muut bossit ovat etsintäkuulutettuja. Heidän julisteensa ovat kaupungin taululla."),
-		Lang.t("Vihollinen, joka tappaa hahmosi, vahvistuu bossiksi ja jää odottamaan myös seuraavaa hahmoasi. Löydät hänet kartalta."),
+		Lang.f("Kartalla on viisi jengiä. Tee jengin %d tehtävää, niin löydät leirin ja pääset sen johtajan luo. Peli on voitettu, kun kaikki viisi jenginjohtajaa ovat kuolleet.", Campaign.story_length()),
+		Lang.t("Muut pomot ovat etsintäkuulutettuja. Heidän julisteensa ovat kaupungin taululla."),
+		Lang.t("Vihollinen, joka tappaa hahmosi, vahvistuu pomoksi ja jää odottamaan myös seuraavaa hahmoasi. Löydät hänet kartalta."),
 		Lang.t("Tappaja ottaa hahmosi aseet ja pitää ne. Jokaisesta uudesta taposta hän saa perkin ja vie uhrin lempiaseen varastoonsa. Jos uhrilla oli korkeamman tason ase, tappajan ase nousee samalle tasolle."),
 		Lang.t("Kun tapat hänet, saat kaikki uhrien aseet ehjinä. Tappajan tekemät parannukset katoavat."),
-		Lang.f("Bossin palkkio on %d $ ja vielä %d $ jokaisesta hänen tappamastaan hahmosta. Saat myös hänen aseensa.", [int(n["bounty"]), int(n["bounty_kill"])]),
-		Lang.t("Haavoittunut etsintäkuulutettu bossi voi karata ja palata myöhemmin. Jengien pomot eivät karkaa."),
+		Lang.f("Pomon palkkio on %d $ ja vielä %d $ jokaisesta hänen tappamastaan hahmosta. Saat myös hänen aseensa.", [int(n["bounty"]), int(n["bounty_kill"])]),
+		Lang.t("Haavoittunut etsintäkuulutettu pomo voi karata ja palata myöhemmin. Jenginjohtajat eivät karkaa."),
 	]
 
 

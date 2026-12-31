@@ -79,7 +79,7 @@ func select(i: int) -> void:
 					19, Ui.FADED.lightened(0.2) if step["won"] else Ui.PAPER))
 		var chief := Campaign.major()
 		if not chief.is_empty():
-			_details.add_child(Ui.label(Lang.f("%s (merkittävä bossi): %s", [chief["name"], Lang.t("leiri löytyi") if Campaign.branch_done() == Campaign.branch_length() - 1 else "%d / %d" % [Campaign.branch_done(), Campaign.branch_length() - 1]]), 19, Color("ff9a70"), 330))
+			_details.add_child(Ui.label(Lang.f("%s (pääpomo): %s", [chief["name"], Lang.t("leiri löytyi") if Campaign.branch_done() == Campaign.branch_length() - 1 else "%d / %d" % [Campaign.branch_done(), Campaign.branch_length() - 1]]), 19, Color("ff9a70"), 330))
 		if Campaign.beaten() == Campaign.state["story"].size():
 			_details.add_child(Ui.label(Lang.t("Kaikki viisi gangsteria ovat kuolleet. Hahmo voi jäädä eläkkeelle hautausmaan kuistille, tai voit jatkaa sivutehtäviä."), 18, Ui.PAPER, 330))
 			_details.add_child(Ui.button(Lang.t("Jää eläkkeelle"), func() -> void: retired.emit()))
@@ -91,7 +91,7 @@ func select(i: int) -> void:
 			var boss: Dictionary = Rules.section("bosses")[m["series"]]
 			_details.add_child(Ui.label(boss["name"] if m["objective"] == "boss" else Lang.f("%s: tehtävä %d / %d", [boss["name"], int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]), 19, Color("ff9a70"), 330))
 		elif m.has("rival"):
-			_details.add_child(Ui.label(Lang.f("Merkittävä bossi %s: tehtävä %d / %d", [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1]), 19, Color("ff9a70"), 330))
+			_details.add_child(Ui.label(Lang.f("Pääpomo %s: tehtävä %d / %d", [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1]), 19, Color("ff9a70"), 330))
 		elif not foe.is_empty():
 			_details.add_child(Ui.label(Lang.f("Hän on %s. Uhrit: %s", [Campaign.rank(foe), Campaign.shorten(foe["victims"], 2)]), 19, Color("ff9a70"), 330))
 			_details.add_child(Ui.label(Lang.f("Kantaa: %s%s", [Campaign.names_of([foe["gun"]] + ([foe["melee"]] if foe.get("melee", "") != "" else [])), Lang.f(". Karannut %d", int(foe["escapes"])) if int(foe["escapes"]) > 0 else ""]), 19, Ui.PAPER, 330))

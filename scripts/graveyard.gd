@@ -298,14 +298,14 @@ func open_grave(number: int) -> void:
 	var grave: Dictionary = _graves[number]
 	var box := _begin(Lang.f("%s, taso %d", [name_at(number, grave), int(grave.get("level", 1))]), 820)
 	box.add_child(Ui.label(Lang.f("\"%s\"", (Lang.t("Ripusti pyssyt naulaan") if grave.get("retired", false) else epitaph(number, grave))), 23, Ui.PAPER, 760))
-	box.add_child(Ui.label(Lang.f("%s %s%s", [Lang.t("Eläkkeellä") if grave.get("retired", false) else Lang.t("Haudattu"), grave.get("date", ""), Lang.t(", ironman") if grave.get("ironman", false) else ""]), 17, Ui.FADED.lightened(0.25)))
+	box.add_child(Ui.label(Lang.f("%s %s%s", [Lang.t("Eläkkeellä") if grave.get("retired", false) else Lang.t("Haudattu"), grave.get("date", ""), Lang.t(", yksi elämä") if grave.get("ironman", false) else ""]), 17, Ui.FADED.lightened(0.25)))
 	box.add_child(Ui.label(story(grave), 20, Ui.PAPER, 760))
 	var arms: Array = grave.get("arms", {}).values().filter(func(id: String) -> bool: return id != "" and Rules.section("weapons").has(Rules.base(id)))
 	box.add_child(Ui.label(Lang.f("Aseet: %s, puukkoja %d%s", [Lang.join(", ", arms.map(func(id: String) -> String: return Rules.weapon(id)["name"].to_lower())), grave.get("knives", []).size(), Lang.t(" varastossa") if grave.get("arms", {}).get("melee", "") != "" else ""]), 19, Ui.PAPER, 760))
 	var gear := Town.perk_names(grave.get("gear", []), "gear")
 	box.add_child(Ui.label(Lang.f("Varusteet: %s", (Lang.join(", ", gear) if not gear.is_empty() else Lang.t("ei ollut"))), 19, Ui.PAPER, 760))
 	box.add_child(Ui.button(Lang.t("Muistele"), remember.bind(number)))
-	box.add_child(Ui.row([Ui.button(Lang.t("Survival-perkit"), open_perks.bind(number, "survival")), Ui.button(Lang.t("Crafting-perkit"), open_perks.bind(number, "craft")), Ui.button(Lang.t("Social-perkit"), open_perks.bind(number, "social")), Ui.button(Lang.t("Tappopuun perkit"), open_perks.bind(number, "kill"))]))
+	box.add_child(Ui.row([Ui.button(Lang.t("Selviytymisen perkit"), open_perks.bind(number, "survival")), Ui.button(Lang.t("Valmistuksen perkit"), open_perks.bind(number, "craft")), Ui.button(Lang.t("Sosiaaliset perkit"), open_perks.bind(number, "social")), Ui.button(Lang.t("Tappopuun perkit"), open_perks.bind(number, "kill"))]))
 
 
 func open_perks(number: int, tree: String, picked := "") -> void:

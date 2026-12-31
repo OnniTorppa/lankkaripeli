@@ -152,13 +152,13 @@ static func sign_license(person: Dictionary) -> void:
 		state["person"]["look"] = Looks.clean(person["look"], state["person"]["woman"])
 
 
-## "Bob Virtanen", "Bob", "Mr. Virtanen" tai "Mrs. Virtanen". Tyhjä, jos lupaa ei ole allekirjoitettu.
+## "Bob Virtanen", "Bob", "Herra Virtanen" tai "Rouva Virtanen". Tyhjä, jos lupaa ei ole allekirjoitettu.
 static func name_of(who: Dictionary) -> String:
 	var person: Dictionary = who.get("person", {})
 	var first: String = str(person.get("first", "")).strip_edges()
 	var last: String = str(person.get("last", "")).strip_edges()
 	if first == "" and last != "":
-		return ("Mrs. " if person.get("woman", false) else "Mr. ") + last
+		return Lang.t("Rouva" if person.get("woman", false) else "Herra") + " " + last
 	return (first + " " + last).strip_edges()
 
 
@@ -1496,11 +1496,11 @@ static func note_loaded_kill(foe: Dictionary, spot: int, named: bool, own: bool)
 		file.store_string(JSON.stringify(saved))
 
 
-## "bossi", "bossi +2" tai "merkittävä bossi".
+## "pomo", "bossi +2" tai "pääpomo".
 static func rank(foe: Dictionary) -> String:
 	if foe.get("major", false):
-		return Lang.t("merkittävä bossi")
-	return Lang.t("bossi") if int(foe.get("kills", 0)) == 0 else Lang.f("bossi +%d", int(foe["kills"]))
+		return Lang.t("pääpomo")
+	return Lang.t("pomo") if int(foe.get("kills", 0)) == 0 else Lang.f("pomo +%d", int(foe["kills"]))
 
 
 static func branch_length() -> int:

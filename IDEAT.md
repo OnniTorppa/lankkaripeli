@@ -1850,6 +1850,73 @@ Käyttäjä: "ok poistetaan 3 pistetään leikkausarja ja pandaget lääkärille
 - Enimmäismäärät pysyvät (savupommi 2, polttopullo 2, leikkaussarja 1, side 3, taskut lisäävät).
 - Päivitä opas ja muistikirja, jos niissä sanotaan, mistä siteen saa.
 
+### 154. Liput kielten viereen ja oletuskieleksi englanti (hyväksytty 31.12.2026)
+Käyttäjä: "lisää liput kielien viereen ja tee oletus kieleksi englanti".
+
+- **Liput:** kielen nimen vieressä on pieni lippu molemmissa paikoissa, joissa kielen voi vaihtaa: päävalikossa (`menu.gd`) ja muistikirjan asetuksissa (`notebook.gd`). Lippu vaihtuu samalla, kun kieli vaihtuu.
+- Suomella on Suomen lippu ja englannilla Yhdysvaltain lippu, koska peli sijoittuu villiin länteen (oletus).
+- Liput piirretään koodilla pikselityyliin kuten pelin muut kuvat (oletus). Lippuemojeja ei käytetä, koska Windows näyttää ne kirjaimina.
+- **Oletuskieli:** kun asetuksissa ei ole kieltä, peli alkaa englanniksi (`lang.gd` `english()`). Myös tuntematon kieli tarkoittaa englantia (oletus).
+- Pelaajan aiemmin valitsema kieli säilyy. Jos hän ei ole koskaan vaihtanut kieltä, peli vaihtuu päivityksessä englanniksi, ja suomen saa takaisin samasta napista.
+- Suomi pysyy lähdekielenä koodissa ja tallennuksissa. Testit ajetaan edelleen suomeksi, ellei testi valitse kieltä itse (oletus).
+
+### 155. Englannin sanat pois suomenkielisestä pelistä (hyväksytty 31.12.2026)
+Käyttäjä: "ettei suomessa olisi englanninkielisiä lainauksia" ja ehdotuslistasta "social vaihda voisi olla sosiaalinen tai vastaava muuten kaikki oli hyviä". Koskee vain pelaajalle näkyvää suomea. Aiemmat IDEAT.md:n kohdat käyttävät vielä vanhoja sanoja, ja ne tarkoittavat samoja asioita.
+
+| Ennen | Nyt |
+|---|---|
+| half cover, full cover (myös HALF ja FULL kentällä) | matala suoja, korkea suoja |
+| critti, KRITTI | kriittinen osuma, KRIITTINEN |
+| bossi, bossi +1, merkittävä bossi | pomo, pomo +1, pääpomo |
+| jengien viisi pomoa | jenginjohtaja |
+| Overwatch | Vartio |
+| Parry, Slamfire, Fanhammer | Torjunta, Jatkolaukaus, Pikasarja |
+| taitopuut Survival, Crafting, Social | Selviytyminen, Valmistus, Sosiaalinen |
+| Reputaatio | Maine |
+| perkki Maine | Hyvä maine |
+| Ironman | Yksi elämä |
+| Mr. ja Mrs. hautakivissä ja nimissä | Herra ja Rouva |
+
+- Englanninkielisessä pelissä nimet pysyvät ennallaan, paitsi Fanhammer on **Fan the Hammer**.
+- **Molotov** (englanti) ja **Machete** (suomi) jäävät.
+- Vain näkyvät tekstit muuttuvat. Perkkien, puiden ja asetusten tunnukset sekä tallennukset pysyvät samoina, ja vanhat tallennukset toimivat (oletus).
+- Pidemmän sanan pitää mahtua paikalleen. Ahtaassa paikassa saa käyttää lyhyempää muotoa, esim. kentällä MATALA ja KORKEA (oletus).
+
+### 156. Palaa kaupunkiin oikeaksi napiksi ylös keskelle (hyväksytty 31.12.2026)
+Käyttäjä: "pistä palaa kaupunkiin teksti oikeaksi napiksi ja keskelle ylös kellon alapuolelle". Täydentää kohtaa 127, jonka säännöt eivät muutu.
+
+- Nyt teksti on oikeassa alakulmassa aseiden yläpuolella ilman taustaa (`hud.gd`, `_buttons["return"]`). Se siirtyy ruudun ylälaitaan keskelle, kellon ja vuorotekstin alle.
+- Oikea nappi: tausta, reunus ja väri hiiren alla, samalla tyylillä kuin valikoiden napit (`Ui.button`), kultainen teksti.
+- Tavoiteteksti ("Rosvoja jäljellä...") ja tehtävänuoli siirtyvät napin alle, jos ne näkyvät yhtä aikaa. Mikään ei saa mennä päällekkäin kummallakaan kielellä (oletus).
+- Vihollisen vuorolla nappi näkyy himmeänä eikä toimi, kuten nyt (oletus). Klikkaus napin kohdalla ei saa liikuttaa hahmoa tai ampua.
+
+### 157. Tallennustavan valinta selvemmäksi (hyväksytty 31.12.2026)
+Käyttäjä: "ironman ja lataa milloin vain täyttyy erotella jotenkin pelaaja oli vähän hämmentynyt kun niissä luki vain choose". Uuden seikkailun ruudussa (`menu.gd`, `choose_mode`) molemmissa napeissa lukee nyt "Valitse". Alla oleva toteutus on oletus.
+
+- Vaikeuden alle väliotsikko **"Mitä tapahtuu, kun kuolet?"** / "What happens when you die?".
+- Kumpikin tapa on oma kehystetty laatikkonsa, jossa on kuva, nimi, yksi lause ja nappi:
+
+| | Vapaa tallennus / Save and Retry (käyttäjän valinta) | Yksi elämä / Ironman |
+|---|---|---|
+| Järjestys | ensin | toisena |
+| Kehys | vihreä | punainen |
+| Kuva | muistikirja | hautakivi |
+| Teksti | Voit ladata tallennuksen ja yrittää uudelleen. / Load your save and try again. | Hahmo kuolee lopullisesti, ja tallennus poistetaan. Kesken jätetty taistelu on pako. / Your character dies for good and the save is deleted. Leaving a battle counts as fleeing. |
+| Nappi | Pelaa vapaasti / Play with saves | Pelaa yhdellä elämällä / Play Ironman |
+
+- Nappi kertoo aina, kumman tavan se aloittaa. Kuvat piirretään koodilla kuten pelin muut kuvat.
+- Säännöt ja tallennukset eivät muutu. Suomenkielinen nimi Yksi elämä tulee kohdasta 155.
+
+### 158. Esc avaa aloitusvalikon asetukset kaikkialla (hyväksytty 31.12.2026)
+Käyttäjä: "esciä painamalla pitää saada aina pelin aloituksen options auki riippumatta onko pelin tappelussa vai kylässä".
+
+- Esc avaa valikon taistelussa ja kaupungissa, myös kotifarmilla, hautausmaalla, prologissa ja päivän haasteessa. Toinen Esc sulkee sen ja peli jatkuu samasta kohdasta.
+- **Sisältö** (oletus), samat napit ja tyyli kuin päävalikossa: Jatka, Äänet, Musiikki, Koko näyttö, Kieli lippuineen, Näppäimet (F1-ohje) ja poistuminen päävalikkoon. Kielen vaihto näkyy heti myös valikon takana.
+- **Poistuminen** noudattaa nykyisiä sääntöjä: kaupungissa tallenna ja lopeta, taistelussa sama kuin F10. Ironmanissa kysytään ensin, koska kesken jätetty taistelu on pako.
+- **Peli on pysähdyksissä**, kun valikko on auki, myös vihollisen vuorolla ja kesken animaation. Klikkaukset ja näppäimet eivät mene valikon läpi (oletus).
+- **Peruminen taistelussa:** Esc ei enää peru valintaa. Oikea hiiri peruu jo nyt samalla tavalla, joten se jää. Ruudun ohje "Esc: peru" on jatkossa "Oikea hiiri: peru   Esc: valikko", ja F1-oppaan rivi muuttuu samoin, molemmilla kielillä.
+- **Kun jokin ikkuna on jo auki** (muistikirja, ohje, kärry, kysymys, etsintäkuulutus, vikaraportti), Esc sulkee ensin sen kuten nyt. Seuraava Esc avaa valikon (oletus). Kaupungin kaupoissa ja muissa ikkunoissa, joita Esc ei nyt sulje, se toimii samoin.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

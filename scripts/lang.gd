@@ -1,11 +1,13 @@
 extends RefCounted
 ## Kieli. Suomi on lähdekieli: koodissa, rules.jsonissa ja tallennuksissa on suomenkielinen teksti, ja se käännetään vasta näytettäessä.
+## Uusi pelaaja aloittaa englanniksi.
 ## Käännökset: data/en.json. Puuttuva käännös näkyy suomeksi. Valittavat kielet: rules.json "languages".
 ## Käännöksessä {turn|turns} valitsee muodon edeltävän luvun mukaan.
 
 const Settings := preload("res://scripts/settings.gd")
 const PATH := "res://data/en.json"
 const NAMES := {"fi": "Suomi", "en": "English"}
+const FIRST := "en"   # kun kieltä ei ole valittu
 
 static var current := ""             # "" = asetuksia ei ole vielä luettu
 static var _words: Dictionary = {}   # suomi -> englanti
@@ -23,13 +25,13 @@ static func options() -> Array:
 
 static func english() -> bool:
 	if current == "":
-		var saved: Variant = {} if Settings.locked() else Settings.read()
-		use(str(saved.get("language", "fi")), false)
+		use("fi" if Settings.locked() else str(Settings.read().get("language", FIRST)), false)   # testit ovat suomeksi
 	return current == "en"
 
 
 static func use(language: String, keep := true) -> void:
-	current = language if language in options() and NAMES.has(language) else "fi"
+	var all := options()
+	current = language if language in all and NAMES.has(language) else FIRST if FIRST in all else "fi"
 	if current == "en" and _words.is_empty():
 		_words = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 		for text: String in _words:

@@ -16,12 +16,14 @@ const HELP: Array = [
 	[["Taistelu", [["Vasen hiiri", "liiku tai ammu"], ["Oikea hiiri", "vihollisen tiedot tai peru"], ["1 ja 2", "yhden käden aseet"], ["3", "kahden käden ase"],
 		["4", "lähitaistelu, uudelleen: seuraava puukko"], ["5", "TNT ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
 		["6", "side"], ["7", "leikkaussarja"], ["B", "sammuta itsesi, kun palat"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "peru valinta"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
-	[["Perkit", [["O", "Overwatch"], ["V", "Hiipiminen päälle tai pois"], ["X", "Maihinmeno"], ["P", "Parry päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
+	[["Perkit", [["O", "Vartio"], ["V", "Hiipiminen päälle tai pois"], ["X", "Maihinmeno"], ["P", "Torjunta päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"], ["Nuoli ylhäällä", "suunta kohteeseen. Ilman matkaa: vihollinen on piilossa"]]],
 		["Peli", [["F1", "tämä ohje"], ["Tab", "muistikirja", true], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],
 ]
 
 const LOG_LINES := 7
+const GOAL_TOP := 60.0
+const HOME_TOP := 90.0
 const INK := Color("20140c")
 const Sundial := preload("res://scripts/sundial.gd")
 const PAPER := Color("ffeccc")
@@ -73,7 +75,7 @@ func _ready() -> void:
 	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 8)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_add_label(root, _goal, 20, Control.PRESET_CENTER_TOP)
-	_goal.offset_top += 60
+	_goal.offset_top = GOAL_TOP
 	root.add_child(_arrow)
 	_add_label(root, help, 17, Control.PRESET_TOP_LEFT)
 	_add_label(root, _log, 17, Control.PRESET_TOP_RIGHT)
@@ -105,16 +107,17 @@ func _ready() -> void:
 	corner.add_theme_constant_override("separation", 8)
 	for row: Control in [_guns, bar, corner]:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Näkyy, kun tehtävä on suoritettu (kohta 127).
-	var home := Button.new()
-	home.pressed.connect(func() -> void: command.emit("return"))
-	Style.free_style(home)
-	home.size_flags_horizontal = Control.SIZE_SHRINK_END
-	home.add_theme_font_size_override("font_size", 26)
+	# Näkyy kellon alla, kun tehtävä on suoritettu (kohdat 127 ja 156).
+	var home := Ui.button("Palaa kaupunkiin", func() -> void: command.emit("return"), true, 22)
 	home.add_theme_color_override("font_color", GOLD)
-	home.hide()
+	root.add_child(home)
+	home.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	home.offset_top = HOME_TOP
+	home.offset_bottom = HOME_TOP
+	home.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_buttons["return"] = home
-	corner.add_child(home)
+	home.visibility_changed.connect(_place_goal)
+	home.hide()
 	corner.add_child(_guns)
 	corner.add_child(bar)
 	root.add_child(corner)
@@ -190,7 +193,14 @@ func show_goal(text: String, angle: Variant = null) -> void:
 	_arrow.visible = angle != null
 	if angle != null:
 		_arrow.rotation = angle
-	_arrow.position = Vector2(_root.size.x / 2.0, 106 + 27 * text.split("\n").size())
+	_place_goal()
+
+
+## Tavoite ja nuoli väistävät Palaa kaupunkiin -nappia sen alle.
+func _place_goal() -> void:
+	var home: Button = _buttons["return"]
+	_goal.offset_top = HOME_TOP + home.get_combined_minimum_size().y + 6.0 if home.visible else GOAL_TOP
+	_arrow.position = Vector2(_root.size.x / 2.0, _goal.offset_top + 46 + 27 * _goal.text.split("\n").size())
 
 
 ## Taistelun loppu. buttons: [[teksti, toiminto], ...]

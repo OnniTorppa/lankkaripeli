@@ -382,7 +382,7 @@ func _refresh() -> void:
 			_board.queue_free()
 		_board = Board.add_to(self, _sheets)
 	_status.text = Lang.f("%s, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d", [
-		Lang.t("Kotifarmi") if _at_farm else Lang.t("Pölylaakso"), Campaign.number("day"), Lang.t("   Ironman") if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
+		Lang.t("Kotifarmi") if _at_farm else Lang.t("Pölylaakso"), Campaign.number("day"), Lang.t("   Yksi elämä") if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages")])
 	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0
 	_icon.sun.visible = Campaign.has_sun("icon")
@@ -687,7 +687,7 @@ func _saloon() -> void:
 	box.add_child(Ui.offer(Lang.t("Heinissä tallissa"), Lang.t("Parantaa HP:ta. Päivä vaihtuu."),
 			Ui.button(Lang.t("Ilmainen") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _sleep.bind("saloon", _sleep_rough, Lang.t("Heräsit heinä suussa")), Campaign.can_sleep())))
 	box.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
-	box.add_child(Ui.offer(Lang.t("Toverit"), Lang.t("Palkkaa taistelija rinnallesi.") if Pals.limit() > 0 else Lang.t("Vaatii Social-puun perkin Toveri."), Ui.button(Lang.t("Toverit"), open.bind("pals"), Pals.limit() > 0)))
+	box.add_child(Ui.offer(Lang.t("Toverit"), Lang.t("Palkkaa taistelija rinnallesi.") if Pals.limit() > 0 else Lang.t("Vaatii perkin Toveri puusta Sosiaalinen."), Ui.button(Lang.t("Toverit"), open.bind("pals"), Pals.limit() > 0)))
 
 
 func _rest(home := false) -> bool:
@@ -920,7 +920,7 @@ func _smith() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(list)
 	box.add_child(scroll)
-	box.add_child(Ui.button(Lang.t("Hyllyyn"), open.bind("guns")))
+	box.add_child(Ui.button(Lang.t("Hyllylle"), open.bind("guns")))
 
 
 func _smith_row(list: Control, where: Array) -> void:

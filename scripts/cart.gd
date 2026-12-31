@@ -97,7 +97,7 @@ func why_not(kind: String, id: String, index := -1) -> String:
 				return Lang.t("Kärryssä") if had > 0 else Lang.t("Terve")
 		"gear":
 			if id in Campaign.state["gear"]:
-				return Lang.t("Sinulla on")
+				return Lang.t("Sinulla on jo")
 			if had > 0:
 				return Lang.t("Kärryssä")
 		_:

@@ -69,6 +69,7 @@ func _run() -> void:
 		_seen_words()
 	match part:
 		"lang": await _test_lang()
+		"flags": await _test_flags()
 		"clinic": await _test_clinic()
 		"grid":
 			_test_grid()
@@ -280,6 +281,48 @@ func _test_clinic() -> void:
 
 static func pal_ok(pal: Dictionary) -> bool:
 	return pal["injuries"].is_empty() and int(pal["hp"]) >= Pals.max_hp(pal) - 1
+
+
+## Kohta 154: liput kielten vieressä ja englanti oletuksena. Testit alkavat silti suomeksi.
+func _test_flags() -> void:
+	var Settings := preload("res://scripts/settings.gd")
+	_check(Settings.locked() and not Lang.english() and Lang.current == "fi", "testit ovat suomeksi")
+	_check(Lang.FIRST == "en", "uusi pelaaja aloittaa englanniksi")
+	for id: String in ["sv", "", "EN"]:
+		Lang.use(id, false)
+		_check(Lang.current == "en", "tuntematon kieli '%s' on englanti" % id)
+	Lang.use("fi", false)
+	change_scene_to_file("res://main.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.has_method("show_main"))
+	var press := func(home: Node, words: String) -> Button:
+		var found := home.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == words and not x.is_queued_for_deletion() and x.is_visible_in_tree())
+		return found[-1] if not found.is_empty() else null
+	var pictures := []
+	for words: String in ["Kieli: Suomi", "Language: English"]:
+		await _wait(0.4)
+		var knob: Button = press.call(current_scene, words)
+		_check(knob != null, "valikossa on nappi %s" % words)
+		var flag: TextureRect = knob.get_node("Flag")
+		pictures.append(flag.texture.get_image().get_data())
+		_check(knob.get_global_rect().encloses(flag.get_global_rect()), "lippu mahtuu nappiin")
+		await _shot("154_valikko_%d" % pictures.size())
+		knob.pressed.emit()
+	_check(Lang.current == "fi" and pictures[0] != pictures[1], "lippu vaihtuu kielen mukana")
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	change_scene_to_file("res://town.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.has_method("go_to"))
+	await _wait(0.4)
+	current_scene._book("last")
+	await _until(func() -> bool: return current_scene._panel is Notebook)
+	var book: Notebook = current_scene._panel
+	book.turn_to("last")
+	for words: String in ["Kieli: Suomi", "Language: English"]:
+		await _wait(0.3)
+		var knob: Button = press.call(book, words)
+		_check(knob != null and knob.get_global_rect().encloses(knob.get_node("Flag").get_global_rect()), "muistikirjassa %s ja lippu" % words)
+		await _shot("154_kirja_%s" % Lang.current)
+		knob.pressed.emit()
 
 
 ## Kohta 113: jokaisella tekstillä on käännös ja samat muuttuvat osat. Kaataa testin vain, kun englannin voi valita.
@@ -703,7 +746,7 @@ func _test_campaign() -> void:
 	Campaign.start(true)
 	var s := Campaign.state
 	var names: Array = [["Bob", "Virtanen", false], ["Bob ", "", false], ["", "Virtanen", false], ["", " Virtanen", true], [" ", "", true]].map(func(n: Array) -> String: return Campaign.name_of({"person": {"first": n[0], "last": n[1], "woman": n[2]}}))
-	_check(names == ["Bob Virtanen", "Bob", "Mr. Virtanen", "Mrs. Virtanen", ""], "nimet: %s" % [names])
+	_check(names == ["Bob Virtanen", "Bob", "Herra Virtanen", "Rouva Virtanen", ""], "nimet: %s" % [names])
 	_check(Rules.section("testers").values().map(func(t: Dictionary) -> int: return t["perks"].size()) == [0, 16, 32] and Graveyard.EPITAPHS.values().all(func(a: Array) -> bool: return a.size() > 1), "testihahmot ja hautakirjoitukset")
 	_check(s["missions"].size() == 8 and s["missions"].filter(func(m: Dictionary) -> bool: return m["series"] != "" and m["difficulty"] == 1).size() == 5 and Campaign.has_save(), "uusi seikkailu: 5 tarinaa, 3 sivutehtävää ja tallennus")
 	_check(not Campaign.learn("sitkea"), "ilman pistettä ei opi")
@@ -1452,6 +1495,8 @@ func _test_town() -> void:
 	await _shot("30_valikko")
 	current_scene.choose_mode()
 	await _wait(0.2)
+	var ways: Array = current_scene._panel.find_children("*", "Button", true, false).map(func(knob: Button) -> String: return knob.text)
+	_check(ways.find("Pelaa vapaasti") >= 0 and ways.find("Pelaa yhdellä elämällä") > ways.find("Pelaa vapaasti") and not ways.has("Valitse"), "tallennustavan napit kertovat, mitä ne aloittavat: %s" % [ways])
 	await _shot("31_tila")
 	current_scene.license(current_scene.begin.bind(false))
 	await _wait(0.2)
@@ -1461,7 +1506,7 @@ func _test_town() -> void:
 	await _shot("31b_lupa")
 	var paper: Control = current_scene._panel
 	paper._sheet.find_children("*", "Button", true, false)[1].pressed.emit()
-	_check(paper.person["woman"] and paper._signature.text == "Mrs. Mäkelä" or paper._signature.text == "Ms. Mäkelä", "allekirjoitus seuraa valintoja: %s" % paper._signature.text)
+	_check(paper.person["woman"] and paper._signature.text == "Rouva Mäkelä", "allekirjoitus seuraa valintoja: %s" % paper._signature.text)
 	paper._sheet.find_children("*", "Button", true, false)[0].pressed.emit()
 	last.text_submitted.emit(last.text)
 	await process_frame
@@ -1471,7 +1516,7 @@ func _test_town() -> void:
 	await _wait(0.3)
 	current_scene._panel.finish()   # luontiruutu: valmis hahmo kelpaa heti
 	await _wait(1.0)
-	_check(current_scene._player.display_name == "Mr. Mäkelä", "nimi näkyy kaupungissa")
+	_check(current_scene._player.display_name == "Herra Mäkelä", "nimi näkyy kaupungissa")
 	var town: Node = current_scene
 	await _until(func() -> bool: return town._tags.values().all(func(t: Label) -> bool: return t.modulate.a > 0.5))
 	await _shot("32_kaupunki")
@@ -3572,7 +3617,7 @@ func _test_graves() -> void:
 	change_scene_to_file("res://battle.tscn")
 	await _wait(1.5)
 	b = current_scene
-	_check(b.player.display_name == "Mrs. Virtanen", "nimi näkyy taistelussa")
+	_check(b.player.display_name == "Rouva Virtanen", "nimi näkyy taistelussa")
 	await _shot("67_nainen")
 	b._blame(b.enemies[0], b.enemies[0].weapons[0])
 	b._kills = 3
@@ -5038,7 +5083,7 @@ func _die(b: Node, who: Unit) -> void:
 ## Kohta 80: etsintäkuulutukset ja palkkiot
 func _test_board() -> void:
 	Engine.time_scale = 6.0
-	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Mr. Mäkelä", "Mr. Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"], ["Amos Lehto", "Amos Lehdon"], ["Diego Cortés", "Diego Cortésin"], ["Finn McCoy", "Finn McCoyn"], ["Rémy Rousseau", "Rémy Rousseau'n"]]:
+	for pair: Array in [["Bob Virtanen", "Bob Virtasen"], ["Eeva Korpi", "Eeva Korven"], ["Herra Mäkelä", "Herra Mäkelän"], ["Bob", "Bobin"], ["Aino Harjumäki", "Aino Harjumäen"], ["Eino Kivi", "Eino Kiven"], ["Ida Kallas", "Ida Kallaksen"], ["Clint", "Clintin"], ["Amos Lehto", "Amos Lehdon"], ["Diego Cortés", "Diego Cortésin"], ["Finn McCoy", "Finn McCoyn"], ["Rémy Rousseau", "Rémy Rousseau'n"], ["Louis Dubois", "Louis Dubois'n"], ["Louis Girard", "Louis Girardin"]]:
 		_check(Rules.genitive(pair[0]) == pair[1], "omanto %s" % Rules.genitive(pair[0]))
 	Campaign.start(true, {"first": "Bob", "last": "Virtanen", "woman": false})
 	var story := Campaign.wanted().filter(func(p: Dictionary) -> bool: return p["unit"].begins_with("boss_"))
@@ -5228,7 +5273,7 @@ func _test_chain() -> void:
 	_die(b, b.enemies[0])
 	var foe: Dictionary = Campaign.rivals()[0]
 	var who: String = foe["name"]
-	_check(Campaign.rank(foe) == "bossi" and int(foe["kills"]) == 0 and foe["victims"] == ["Bob"] and foe["perks"].slice(0, 2) == ["sitkea", "hp1"], "tavallisesta tulee bossi: %s" % [foe])
+	_check(Campaign.rank(foe) == "pomo" and int(foe["kills"]) == 0 and foe["victims"] == ["Bob"] and foe["perks"].slice(0, 2) == ["sitkea", "hp1"], "tavallisesta tulee bossi: %s" % [foe])
 	for i in 3:
 		var before: Dictionary = Campaign.rival(who).duplicate(true)
 		if i == 1:   # välillä tavallisen kentän nimettynä, kun joku muu on tappanut viimeksi
@@ -7370,6 +7415,30 @@ func _test_return() -> void:
 	_check(b._done and b.state == b.State.PLAYER and b._hud._buttons["return"].visible, "tehtävä on suoritettu, taistelu jatkuu")
 	_check(b._action_here() == "" and b._exit_tiles().is_empty(), "suoritetusta tehtävästä ei enää paeta")
 	b._refresh_player_view()
+	# Kohta 156: nappi on keskellä kellon ja tavoitteen välissä, eikä klikkaus mene siitä läpi
+	for id: String in ["en", "fi"]:
+		Lang.use(id, false)
+		b._hud.relabel()
+		b._refresh_player_view()
+		await _wait(0.3)
+		var spot: Rect2 = b._hud._buttons["return"].get_global_rect()
+		var view: Vector2 = b._hud._root.size
+		_check(absf(spot.get_center().x - view.x / 2.0) < 2.0 and spot.position.y >= maxf(b._hud._turn.get_global_rect().end.y, b._hud.dial.get_global_rect().end.y) and (b._hud._goal.text == "" or b._hud._goal.get_global_rect().position.y >= spot.end.y) and (not b._hud._arrow.visible or b._hud._arrow.position.y - 16.0 > b._hud._goal.get_global_rect().end.y - 6.0),
+				"nappi mahtuu kellon alle (%s): %s, tavoite %s, nuoli %s" % [id, spot, b._hud._goal.get_global_rect(), b._hud._arrow.position])
+	if DisplayServer.get_name() != "headless":
+		var home: Button = b._hud._buttons["return"]
+		home.disabled = true
+		var before: Vector3i = b.player.cell
+		for down: bool in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			click.position = home.get_global_transform_with_canvas() * (home.size / 2.0)
+			click.global_position = click.position
+			root.push_input(click)
+		await _wait(0.5)
+		_check(b.state == b.State.PLAYER and b.player.cell == before, "himmeän napin klikkaus ei tee mitään")
+		home.disabled = false
 	await _shot("127_palaa")
 	b._hurt(b._prisoner, 99999)
 	b._check_over()

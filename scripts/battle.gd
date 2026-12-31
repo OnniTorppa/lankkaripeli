@@ -578,7 +578,7 @@ func _judge(unit: Unit, deed: String) -> void:
 	var change := int(Rules.section("reputation")[deed])
 	_reputation += change
 	if not mission.is_empty():
-		_effects.text(unit.position + Vector3(0, 1.3, 0), Lang.f("Reputaatio %+d", change), Color("8fe070") if change > 0 else Color("ff5040"))
+		_effects.text(unit.position + Vector3(0, 1.3, 0), Lang.f("Maine %+d", change), Color("8fe070") if change > 0 else Color("ff5040"))
 
 
 ## Liittolaiset, jotka selvisivät tehtävästä hengissä.
@@ -1691,7 +1691,7 @@ func _run_unit(unit: Unit) -> void:
 			unit.actions = 0
 			unit.watch = {"weapon": gun, "aim": aim, "seen": {}}
 			unit.face(aim)
-			_say(unit, Lang.t("vartioi aluetta"), Lang.t("Overwatch"), Color("ff9a40"))
+			_say(unit, Lang.t("vartioi aluetta"), Lang.t("Vartio"), Color("ff9a40"))
 			await _beat(unit, 0.5)
 			break
 		if not path.is_empty():
@@ -2348,7 +2348,7 @@ func _leave() -> void:
 	if state == State.OVER or mission.is_empty() or not Campaign.leaving_counts():
 		to_menu()
 		return
-	_hud.show_choice(Lang.t("Jätätkö taistelun kesken?"), Lang.t("Ironmanissa se on pako: palaat kaupunkiin 1 HP:lla ja saat yhden vamman. Et saa palkkiota, kokemusta, tappoja etkä saalista."), [
+	_hud.show_choice(Lang.t("Jätätkö taistelun kesken?"), Lang.t("Yhden elämän pelissä se on pako: palaat kaupunkiin 1 HP:lla ja saat yhden vamman. Et saa palkkiota, kokemusta, tappoja etkä saalista."), [
 			[Lang.t("Jätä taistelu"), func() -> void:
 				if state != State.OVER and Campaign.leaving_counts():
 					_begin_busy(State.OVER)
@@ -4069,7 +4069,7 @@ func _mode_name() -> String:
 	if Rules.has_tag(weapon, "melee") and mode == "":
 		return "isku"
 	return {"slug": Lang.t("täyteisluoti"), "": "vartalo", "head": Lang.t("pää"), "both": Lang.t("2 piippua"), "throw": "heitto", "rain": Lang.t("2 heittoa"), "kick": "potku", "sweep": "kaari",
-			"double": Lang.t("2 iskua"), "fan": Lang.t("Fanhammer"), "dual": Lang.t("2 asetta"), "dual_head": Lang.t("2 asetta, pää"), "watch": "vartio"}[mode]
+			"double": Lang.t("2 iskua"), "fan": Lang.t("Pikasarja"), "dual": Lang.t("2 asetta"), "dual_head": Lang.t("2 asetta, pää"), "watch": "vartio"}[mode]
 
 
 ## Tekniikan vähennys osumiin.
@@ -4383,7 +4383,7 @@ func _aim_info(c: Vector3i) -> Dictionary:
 				words.append(Lang.f("%s %d %%", [grid.units[s].display_name, roundi(_hit_info(player, grid.units[s], id, false, "sweep", 0)["chance"] * 100)]))
 		out["ok"] = not words.is_empty()
 		var limits := _limits(id, player.stats(id))
-		out["hint"] = Lang.f("%s\nvaurio %d-%d, ei crittiä", [Lang.join(", ", words), limits[0], limits[1]]) if out["ok"] else Lang.t("Ei vihollisia kaaressa")
+		out["hint"] = Lang.f("%s\nvaurio %d-%d, ei kriittistä osumaa", [Lang.join(", ", words), limits[0], limits[1]]) if out["ok"] else Lang.t("Ei vihollisia kaaressa")
 		return out
 	if unit == null and prop == null:
 		out["hint"] = Lang.t("Valitse vihollinen tai suoja") if _in_sight(c) and Combat.can_see(grid, player.cell, c) else _why_unseen(c)
@@ -4419,9 +4419,9 @@ func _hit_hint(unit: Unit, id: String) -> String:
 		parts.append(Lang.f("%s %+d", mod))
 	if info["dice"] > 1:
 		parts.append(Lang.f("%d noppaa, huonoin jää", info["dice"]))
-	var crit := Lang.f("critti %d %% osumista", roundi(info["crit"] * 100))
+	var crit := Lang.f("kriittisiä %d %% osumista", roundi(info["crit"] * 100))
 	if info["crit"] <= 0.0:
-		crit = Lang.t("ei crittiä") if Rules.weapon(id)["crit_chance"] == 0 else Lang.t("liian kaukana crittiin")
+		crit = Lang.t("ei kriittistä osumaa") if Rules.weapon(id)["crit_chance"] == 0 else Lang.t("liian kaukana kriittiseen osumaan")
 	match mode:
 		"dual", "dual_head": crit += Lang.t(", laukaus kummallakin aseella")
 		"fan": crit += Lang.t(", 3 laukausta: 0 / -2 / -4")
@@ -4462,7 +4462,7 @@ func _aim_cone(c: Vector3i, prop: Prop, out: Dictionary) -> void:
 		stats["crit"] = float(stats["crit"]) + _ambush_crit(weapon)
 	if not parts.is_empty():
 		out["ok"] = true
-		out["hint"] = Lang.f("%s\ncritti %d %%", [Lang.join(", ", parts), roundi(Combat.crit_chance(weapon, player.cell, c, mode == "both", stats) * 100)])
+		out["hint"] = Lang.f("%s\nkriittinen %d %%", [Lang.join(", ", parts), roundi(Combat.crit_chance(weapon, player.cell, c, mode == "both", stats) * 100)])
 		if _free_shot(weapon, mode) != "":
 			out["hint"] += Lang.t(", ilmainen laukaus")
 		if not props.is_empty():
@@ -4482,8 +4482,8 @@ func _aim_cone(c: Vector3i, prop: Prop, out: Dictionary) -> void:
 func _prop_hint(prop: Prop, limits: Array) -> String:
 	if prop is Cow:
 		return Lang.f("%s, vaurio %d-%d", [_cow_text(prop), limits[0], limits[1]])
-	return Lang.f("Kohteena suoja: %s, %s cover %d / %d HP, vaurio %d-%d", [prop.display_name,
-			"full" if prop.level == Prop.Level.FULL else "half", ceili(prop.hp), prop.max_hp(), limits[0], limits[1]])
+	return Lang.f("Kohteena suoja: %s, %s suoja %d / %d HP, vaurio %d-%d", [prop.display_name,
+			"korkea" if prop.level == Prop.Level.FULL else "matala", ceili(prop.hp), prop.max_hp(), limits[0], limits[1]])
 
 
 # --- Toimintojen toteutus (pelaaja ja viholliset) ---
@@ -4563,7 +4563,7 @@ func _watch_shot(watcher: Unit, target: Unit) -> bool:
 		return false
 	watch["seen"][target] = true
 	_rig.focus(target.position)
-	_effects.text(watcher.position, Lang.t("Overwatch!"), Color("ffd040"))
+	_effects.text(watcher.position, Lang.t("Vartio!"), Color("ffd040"))
 	var hp := target.hp
 	var stops := watcher.stat("watcher") > 0.0 and Rules.has_tag(id, "kivaari")
 	if Rules.weapon(id).has("cone_deg"):
@@ -4639,7 +4639,7 @@ func _land(shooter: Unit, target: Unit, id: String, info: Dictionary, stats: Dic
 	var crit := rng.randf() < float(info["crit"])
 	if crit:
 		damage *= int(Rules.section("combat")["crit_multiplier"])
-	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRITTI") if crit else "", _lost(target, damage, shooter, "head" if headshot else "torso")]))
+	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRIITTINEN") if crit else "", _lost(target, damage, shooter, "head" if headshot else "torso")]))
 	_blame(shooter, id)
 	target.slowed = maxi(target.slowed, tuned.get("hook", 0))
 	_hurt(target, damage, crit, "head" if headshot else "torso", float(stats["injury"]))
@@ -4758,7 +4758,7 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 		var damage := Combat.roll(rng, limits) * (int(Rules.section("combat")["crit_multiplier"]) if crit else 1)
 		var passed := roundi(damage * shares[i])
 		_effects.tracer(shooter.muzzle(), target.position + Vector3(0, target.aim_height(), 0))
-		_hud.add_log(Lang.f("%s: haulikko%s, %d vauriota%s", [shooter.display_name, Lang.t(" KRITTI") if crit else "", _lost(target, passed, shooter, "torso"),
+		_hud.add_log(Lang.f("%s: haulikko%s, %d vauriota%s", [shooter.display_name, Lang.t(" KRIITTINEN") if crit else "", _lost(target, passed, shooter, "torso"),
 				"" if shares[i] == 1.0 else Lang.f(", suoja pysäytti %d", (damage - passed))]))
 		if passed > 0:
 			_blame(shooter, id)
@@ -4915,7 +4915,7 @@ func _parry(attacker: Unit, target: Unit, id: String, how: String, extra: int) -
 	var own_info := _hit_info(target, attacker, own, false, "", 0)
 	var his: int = Combat.roll_d20(rng, info["dice"]).min() + info["total"]
 	var mine: int = Combat.roll_d20(rng, own_info["dice"]).min() + own_info["total"]
-	var line := Lang.f("Parry: %s %d, %s %d, ", [attacker.display_name, his, target.display_name, mine])
+	var line := Lang.f("Torjunta: %s %d, %s %d, ", [attacker.display_name, his, target.display_name, mine])
 	if his > mine:
 		_land(attacker, target, id, info, stats, line, false, int(Rules.section("melee")["parry_damage"]))
 		_melee_effects(attacker, target, id, how)
@@ -5188,7 +5188,7 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 		_knock_out(unit)
 		return
 	_sounds.play("hit", unit.position)
-	_float(unit, Vector3.ZERO, Lang.f("%s-%d", [Lang.t("KRITTI ") if crit else "", amount]), Color("ff5040"))
+	_float(unit, Vector3.ZERO, Lang.f("%s-%d", [Lang.t("KRIITTINEN ") if crit else "", amount]), Color("ff5040"))
 	var blood: Array = []
 	for i in mini(24, 6 + amount / 8):
 		blood.append([unit.position + Vector3(randf() - 0.5, 1.6 + randf(), randf() - 0.5) * 0.5, Color("c8203c")])
@@ -5364,7 +5364,7 @@ func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0, quie
 					_stampedes.append([herd, prop.cell, _attacker])
 					break
 	elif not quiet:
-		_hud.add_log(Lang.f("%s: enää half cover", prop.display_name))
+		_hud.add_log(Lang.f("%s: enää matala suoja", prop.display_name))
 
 
 ## Vihollinen rikkoi pelaajan viereisen suojan.
@@ -6433,7 +6433,7 @@ func _refresh_player_view() -> void:
 		"watch": "" if player.stat("overwatch") <= 0.0 else Lang.t("[O] Vartio"),
 		"horse": Lang.t("[M] Vihellä hevonen") if can_whistle else "",
 		"drag": Lang.t("[U] Päästä irti") if not _dragged.is_empty() else (Lang.t("[U] Raahaa ruumis") if not _corpse_near().is_empty() else (Lang.t("[U] Työnnä vaunua") if _cart_near() != NO_CELL else "")),
-		"parry": "" if player.stat("parry") <= 0.0 else Lang.f("[P] Parry %s", (Lang.t("päällä") if player.parry_on else "pois")),
+		"parry": "" if player.stat("parry") <= 0.0 else Lang.f("[P] Torjunta %s", (Lang.t("päällä") if player.parry_on else "pois")),
 		"douse": Lang.t("[B] Sammuta") if player.burning > 0 else "",
 		"sneak": "" if player.stat("sneak") <= 0.0 else Lang.f("[V] Hiivi: %s", (Lang.t("päällä") if player.sneaking else "pois")),
 		"kit": Lang.t("[7] Leikkaussarja") if player.kits > 0 else "",
@@ -6918,6 +6918,6 @@ func _show_cover_labels(c: Vector3i) -> void:
 		_cover_labels[i].visible = prop != null
 		if prop != null:
 			var full := prop.level == Prop.Level.FULL
-			_cover_labels[i].text = "FULL" if full else "HALF"
+			_cover_labels[i].text = Lang.t("korkea" if full else "matala").to_upper()
 			_cover_labels[i].modulate = Color("7fd0ff") if full else Color("ffe08a")
 			_cover_labels[i].position = Unit.cell_to_world(c) + Vector3(direction.x, 0.9, direction.y) * Vector3(0.5, 1, 0.5)

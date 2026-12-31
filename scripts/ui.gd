@@ -40,6 +40,47 @@ static func button(text: String, action: Callable, enabled := true, size := 20) 
 	return out
 
 
+## Kielen vaihto. Lippu on kielen nimen perässä, ja nimi pysyy napin keskellä.
+static func language(action: Callable) -> Button:
+	var out := button(Lang.f("Kieli: %s", Lang.NAMES[Lang.current]), action)
+	var flag := TextureRect.new()
+	flag.name = "Flag"
+	flag.texture = _flag(Lang.current)
+	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	out.add_child(flag)
+	out.ready.connect(func() -> void:
+		var half := out.get_theme_font("font").get_string_size(out.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2.0
+		var size := flag.texture.get_size()
+		out.custom_minimum_size.x = 2.0 * (half + 12.0 + size.x + 12.0)
+		flag.set_anchors_preset(Control.PRESET_CENTER)
+		flag.offset_left = half + 12.0
+		flag.offset_right = half + 12.0 + size.x
+		flag.offset_top = -size.y / 2.0
+		flag.offset_bottom = size.y / 2.0)
+	return out
+
+
+## Suomen tai Yhdysvaltain lippu pikseleinä, tummissa reunoissa.
+static func _flag(id: String) -> ImageTexture:
+	var picture := Image.create(22, 15, false, Image.FORMAT_RGBA8)
+	picture.fill(INK)
+	var white := Color("f4efe4")
+	picture.fill_rect(Rect2i(1, 1, 20, 13), white)
+	if id == "fi":
+		var blue := Color("1f4f9c")
+		picture.fill_rect(Rect2i(1, 6, 20, 3), blue)
+		picture.fill_rect(Rect2i(6, 1, 3, 13), blue)
+	else:
+		for y in range(1, 14, 2):
+			picture.fill_rect(Rect2i(1, y, 20, 1), Color("b5303a"))
+		picture.fill_rect(Rect2i(1, 1, 9, 7), Color("2c3f78"))
+		for y in range(2, 7, 2):
+			for x in range(2, 9, 2):
+				picture.set_pixel(x, y, white)
+	picture.resize(44, 30, Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(picture)
+
+
 static func box(color: Color, border: Color, width: int, margin: int) -> StyleBoxFlat:
 	var out := StyleBoxFlat.new()
 	out.bg_color = color
@@ -90,6 +131,29 @@ class Trolley extends Control:
 			for x in SHAPE[y].length():
 				if SHAPE[y][x] != ".":
 					draw_rect(Rect2(Vector2(x, y) * DOT, Vector2.ONE * DOT), GOLD if SHAPE[y][x] == "#" else Color("6e4d2a"))
+
+
+## Pieni pikselikuva: muistikirja tai hautakivi.
+class Pixels extends Control:
+	const SHAPES := {
+		"book": ["..kkkkkkkkkk..", ".kbbbbbbbbbbk.", ".kbyyyyyyyybk.", ".kbyddddddybk.", ".kbyyyyyyyybk.", ".kbbbbbbbbbbk.", ".kbbbbbbrrbbk.", ".kbbbbbbrrbbk.", ".kbbbbbbrrbbk.", ".kbbbbbbrrbbk.", ".kwwwwwwrrwwk.", ".kwwwwwwrrwwk.", ".kbbbbbbrrbbk.", "..kkkkkkkkkk.."],
+		"stone": ["....kkkkkk....", "...kssssssk...", "..ksslssssdk..", "..kssskkssdk..", "..kssskkssdk..", "..kskkkkkkdk..", "..kskkkkkkdk..", "..kssskkssdk..", "..kssskkssdk..", "..kssskkssdk..", "..kssssssddk..", ".kkssssssddkk.", "kggggggggggggk", "kkkkkkkkkkkkkk"],
+	}
+	const INKS := {"k": Color("20140c"), "b": Color("8a5230"), "y": Color("e8c98a"), "d": Color("6e665e"), "r": Color("c8342c"), "w": Color("f4e6c4"), "s": Color("a39a90"), "l": Color("c9c1b6"), "g": Color("6b8a3a")}
+	const DOT := 5.0
+	var _shape: Array
+
+	func _init(id: String) -> void:
+		_shape = SHAPES[id]
+		custom_minimum_size = Vector2(14, 14) * DOT
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		for y in _shape.size():
+			for x in _shape[y].length():
+				if _shape[y][x] != ".":
+					draw_rect(Rect2(Vector2(x, y) * DOT, Vector2.ONE * DOT), INKS[_shape[y][x]])
 
 
 ## Keskellä oleva puupaneeli. Palauttaa [paneeli, sisältölaatikko]. shut = mitä kulman raksi tekee, ilman sitä raksia ei ole.

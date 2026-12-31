@@ -159,9 +159,9 @@ static func hit_info(grid: Grid, from: Vector3i, target: Vector3i, headshot: boo
 		if stats.get("guard", 0) != 0:
 			mods.append(["suojautuja", -int(stats["guard"])])
 		if level == Prop.Level.FULL:
-			mods.append(["full cover" + low, int(rules["full_cover"])])
+			mods.append(["korkea suoja" + low, int(rules["full_cover"])])
 		else:
-			mods.append(["half cover" + low, mini(0, int(rules["half_cover"]) + int(stats.get("steel", 0)))])
+			mods.append(["matala suoja" + low, mini(0, int(rules["half_cover"]) + int(stats.get("steel", 0)))])
 	if headshot:
 		mods.append(["pää", int(rules["headshot"]) + int(stats.get("head", 0))])
 		if not stats.get("aim", false):

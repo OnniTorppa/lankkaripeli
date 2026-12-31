@@ -32,3 +32,12 @@ korjauspyynnöt. Koodin kirjoitti pääosin tekoäly.
 ## Tekniikka
 
 Godot 4.8 ja GDScript. Pelin sääntöjä ja kenttiä tarkistetaan automaattisilla testeillä.
+
+## Lisenssi
+
+Peliä saa ladata, pelata, muokata ja jakaa ilmaiseksi ei-kaupallisesti. Pelin
+myyminen ja muu kaupallinen käyttö on kielletty. Tarkat ehdot ovat tiedostossa
+[LICENSE.md](LICENSE.md) (PolyForm Noncommercial 1.0.0).
+
+Peli käyttää Godot-moottoria, jolla on oma MIT-lisenssinsä. Se ja moottorin
+kirjastojen lisenssit ovat pelipaketin tiedostossa `GODOT-LISENSSI.txt`.
