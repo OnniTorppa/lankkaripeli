@@ -1,13 +1,20 @@
 extends SceneTree
 ## Tekee pelin äänet koodilla. Aja: godot --headless --path . --script res://tests/make_sounds.gd
 ## Tulos: data/sounds/<nimi>.res. Peli vain toistaa valmiit tiedostot.
+## Vain taistelumusiikki: lisää loppuun -- musiikki [kansio, johon kappaleet tallentuvat myös wav-tiedostoina]
 
 const RATE := 22050
+const Composer := preload("res://tests/composer.gd")
 
 var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	_tunes(args[1] if args.size() > 1 else "")
+	if args.has("musiikki"):
+		quit()
+		return
 	_rng.seed = 7
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data/sounds"))
 	# pituus, matala jysähdys Hz, räsähdyksen vaimennus, tummuus (0..1, suuri = tumma), kaiku
@@ -33,6 +40,27 @@ func _init() -> void:
 	_save("rumble", _rumble(3.4))
 	_save("cash", _cash())
 	quit()
+
+
+## Taistelumusiikki pakataan QOA-muotoon, joka vie viidenneksen tilasta.
+func _tunes(folder: String) -> void:
+	for id: String in Composer.NAMES:
+		var data: PackedFloat32Array = Composer.new().make(id)
+		var bytes := PackedByteArray()
+		bytes.resize(data.size() * 2)
+		for i in data.size():
+			bytes.encode_s16(i * 2, int(data[i] * 32767.0))
+		var wav := AudioStreamWAV.new()
+		wav.format = AudioStreamWAV.FORMAT_16_BITS
+		wav.mix_rate = RATE
+		wav.data = bytes
+		var path := folder.path_join(id + ".wav") if folder != "" else "user://%s_%d.wav" % [id, OS.get_process_id()]
+		wav.save_to_wav(path)
+		var packed := AudioStreamWAV.load_from_file(path, {"compress/mode": 2, "edit/loop_mode": 2, "edit/loop_begin": 0, "edit/loop_end": data.size()})
+		if folder == "":
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		var error := ResourceSaver.save(packed, "res://data/sounds/%s.res" % id, ResourceSaver.FLAG_COMPRESS)
+		print("%s: %.1f s, muoto %d, kierto %d %d-%d, virhe %d" % [id, float(data.size()) / RATE, packed.format, packed.loop_mode, packed.loop_begin, packed.loop_end, error])
 
 
 func _empty(seconds: float) -> PackedFloat32Array:

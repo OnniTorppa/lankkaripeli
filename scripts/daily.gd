@@ -70,5 +70,5 @@ static func _dressed(person: Dictionary, date: String) -> Dictionary:
 ## Yksi rivi tekstiä, jonka voi lähettää kaverille.
 static func line(date: String, outcome: String, turns: int, kills: int, hp: int, max_hp: int, hits: int, shots: int) -> String:
 	var day := date.split("-")
-	return Lang.f("Länkkäripeli, päivän haaste %d.%d.%s: %s, %d vuoroa, %d tappoa, HP %d/%d, osumat %d/%d", [int(day[2]), int(day[1]), day[0],
+	return Lang.f("One Last Bounty, päivän haaste %d.%d.%s: %s, %d vuoroa, %d tappoa, HP %d/%d, osumat %d/%d", [int(day[2]), int(day[1]), day[0],
 			{"win": "voitto", "death": "kuolema", "flee": "pako"}.get(outcome, Lang.t("epäonnistui")), turns, kills, maxi(0, hp), max_hp, hits, shots])

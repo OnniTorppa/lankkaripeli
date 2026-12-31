@@ -1925,6 +1925,42 @@ Käyttäjä: "vaihda se perinteiseen britti englantiin". Korvaa kielivartijan ai
 - Lännen sanat jäävät: sheriff, saloon, store, gunslinger ja muut vastaavat. Hinnat ovat yhä dollareita muodossa $25 (oletus).
 - Suomi, tunnukset ja tallennukset eivät muutu.
 
+### 160. Taistelumusiikki (hyväksytty 1.1.2027)
+Käyttäjä: "oliko taistelu musiikki lisätty?" ja ehdotuksesta "Lisätään". Nyt taistelussa soi vain "wind" tai "train", ja "music" soi valikossa ja kaupungissa.
+
+- **Ennen havaitsemista** vain tuuli tai juna, kuten nyt. Musiikki alkaa, kun ensimmäinen vihollinen huomaa pelaajan (`_raise_alarm`).
+- **Tavallinen taistelu:** vähintään 3 rauhallista ja jännittävää kappaletta, joista arvotaan yksi per taistelu. Sama kappale ei soi kahdessa peräkkäisessä taistelussa (oletus). Arvonta ei saa käyttää pelin satunnaislukuja, jotta päivän haaste ja testien siemenet eivät muutu.
+- **Pomo ja nemesis:** oma, uhkaavampi kappale. Nemesis käyttää samaa kuin pomot (oletus).
+- **Loppu:** musiikki vaimenee takaisin tuuleen, kun kukaan elossa oleva vihollinen ei enää jahtaa tai etsi pelaajaa, sekä loppuruudussa. Alku ja loppu häivytetään noin 2 sekunnissa (oletus).
+- Musiikki soi tuulen tai junan päällä, joten `sounds.gd` tarvitsee sille oman soittimen. Nyt `loop` soittaa vain yhtä taustaääntä kerrallaan.
+- **Voimakkuus** hiljaisempi kuin valikossa: laukaukset, askeleet ja sumusta kuuluvat äänet erottuvat aina. Lähtöarvo -22 dB (oletus, valikko on -18).
+- Kierto vähintään 60 s ilman kuuluvaa saumaa, jotta pitkä taistelu ei ala toistaa itseään (oletus).
+- Käyttäjä kuunteli ja hyväksyi kappaleet 1.1.2027 ("musiikki on hyvää"): Ratsastus, Väijytys, Takaa-ajo sekä Pomo ja nemesis.
+- Kappaleet tehdään koodilla (`tests/make_sounds.gd`) kuten muutkin äänet. Mitään ei ladata, joten lisenssiasioita ei tule.
+- Nykyinen Musiikki-nappi sammuttaa ja käynnistää tämänkin heti, myös Esc-valikosta. Uutta tekstiä ei tule.
+- Tallennuksen lataus kesken taistelun: musiikki jatkuu, jos viholliset olivat jo hälytettyjä.
+
+### 161. Pelin logo (hyväksytty 1.1.2027, "kuva on hyvä")
+Käyttäjä: "pelin logo voisi olla länkkäri hattu jossa on reikä classiseen länkkäri tyyliin ja se lepää preerialla auringon puoliksi laskeutuneena se on punertava ja tummentunut".
+
+- Klassinen länkkärihattu lepää preerialla. Kuvussa on luodinreikä, josta ilta-aurinko paistaa läpi (oletus).
+- Aurinko on puoliksi laskenut, punertava ja tummentunut. Taivas tummuu ylöspäin.
+- Ei tekstiä, joten sama logo käy, vaikka pelin nimi vaihtuu (oletus).
+- Korvaa Godotin logon ohjelman kuvakkeessa ja ikkunassa, myös kokoina 16-256 px.
+- Käyttäjän tarkennus: "tee logo voxeleista ja reikä keskelle". Hattu, aurinko, maa ja kalliot ovat vokseleita, ja reikä on kuvun keskellä.
+- Toinen tarkennus: "tee hatusta vähän pienenpi aiempi kuva oli temaattisesti hyvä se vain tavitsi reiän keskelle ja voxelisoida". Sommitelma on siis ensimmäisen luonnoksen: hattu suoraan edestä, auringon kehä ja kalliot sivuilla.
+- Hyväksytty kuva: `readme-kuvat/logo-1024.png` (läpinäkyvät kulmat). Kuvan piirtää muistiinpanokansion `logo-vokseli.html`.
+- Kokoihin 16-32 px tiukemmin rajattu versio samasta kuvasta, jos hattu ja reikä erottuvat siinä paremmin (oletus, tarkistetaan kuvasta).
+
+### 162. Pelin nimi: One Last Bounty (hyväksytty 1.1.2027)
+Käyttäjä: "tehdään pelin nimeksi One last bounty". Kirjoitusasu **One Last Bounty** (oletus), sama molemmilla kielillä.
+
+- Vaihtuu kaikkialla, missä pelaaja näkee nimen: ikkuna, päävalikon otsikko, päivän haasteen jaettava rivi, README, lisenssitiedot, zip-paketti ja ohjelmatiedosto.
+- **Tallennukset eivät saa kadota.** Godot päättää tallennuskansion `config/name`-arvosta, joten pelkkä nimen vaihto piilottaisi seikkailun, hautausmaan ja asetukset. Vanhat tiedostot pitää löytyä uudella nimellä, ja se testataan oikealla vanhalla tallennuksella.
+- **Päivän haaste pysyy samana:** `daily.gd` rivin 37 siemen "länkkäripeli " ei muutu.
+- GitHub-projektin nimeksi vaihtuu `one-last-bounty` (käyttäjä 1.1.2027: "Vaihdetaan"). Vanhat linkit ohjautuvat uuteen, joten vanhalla nimellä ei saa luoda uutta projektia.
+- Haku 1.1.2027: samannimistä peliä ei löytynyt. Lähimmät ovat Bounty of One (Steam), One More Bounty (itch.io) ja The Last Bounty Hunter.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

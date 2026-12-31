@@ -55,7 +55,7 @@ func _open(title: String, width: float, shut := show_main) -> VBoxContainer:
 
 
 func show_main() -> void:
-	var box := _open(Lang.t("Länkkäripeli"), 520, Callable())
+	var box := _open("One Last Bounty", 520, Callable())
 	if Campaign.has_save():
 		box.add_child(Ui.button(Lang.t("Jatka seikkailua"), resume))
 	box.add_child(Ui.button(Lang.t("Uusi seikkailu"), choose_mode))

@@ -1,4 +1,4 @@
-# Länkkäripeli
+# One Last Bounty
 
 Vuoropohjainen taktiikkapeli villissä lännessä. Ohjaat yksinäistä pyssymiestä,
 otat kaupungista tehtäviä ja taistelet kentillä, joilla suojat ja rakennukset
@@ -12,7 +12,7 @@ Peli on kehityksessä, mutta pelattavissa.
 
 ## Kokeile peliä
 
-Lataa uusin zip-paketti [Releases-sivulta](https://github.com/OnniTorppa/lankkaripeli/releases/latest)
+Lataa uusin zip-paketti [Releases-sivulta](https://github.com/OnniTorppa/one-last-bounty/releases/latest)
 ja pura se (Windows).
 
 ## Ominaisuudet

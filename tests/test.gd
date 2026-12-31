@@ -57,6 +57,9 @@ func _run() -> void:
 	# Testit eivät saa koskaan koskea pelaajan omaan tallennukseen tai hautausmaahan.
 	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
 	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	# Keskeytetty testi on voinut jättää samannumeroisen prosessin tiedostot.
+	for old: String in [Campaign.save_path, Campaign.grave_path, Campaign.nemesis_path(), Campaign.prologue_path()]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(old))
 	if part in ["battle", "camp", "town", "arms", "graves", "foes", "craft", "boss", "boss2", "allies", "board"]:
 		Rules.section("injury")["chance"] = 0.0   # vammat testataan erikseen
 	if part.begins_with("hard"):
@@ -126,6 +129,7 @@ func _run() -> void:
 		"leave": await _test_leave()
 		"quit": await _test_quit()
 		"esc": await _test_esc()
+		"music": await _test_music()
 		"slots": await _test_slots()
 		"looks": await _test_looks()
 		"town": await _test_town()
@@ -151,7 +155,7 @@ func _seen_words() -> void:
 	for text: String in words:
 		for hit in split.search_all(text):
 			known[hit.get_string().to_lower()] = true
-	for text: String in words.values() + Rules.all_names("men") + Rules.all_names("women") + Rules.all_names("last") + ["Länkkäripeli Kieli Suomi TNT paketti"]:
+	for text: String in words.values() + Rules.all_names("men") + Rules.all_names("women") + Rules.all_names("last") + ["One Last Bounty Kieli Suomi TNT paketti"]:
 		for hit in split.search_all(text):
 			known.erase(hit.get_string().to_lower())
 	var old := {}
@@ -7318,8 +7322,8 @@ func _test_daily() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.path))
 	_check(not settings.flag(settings.read(), "fullscreen", false), "ensimmäisellä kerralla ikkuna")
 	_check(goals.size() >= 8, "haasteet vaihtelevat: %d tehtävätyyppiä" % goals.size())
-	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "Länkkäripeli, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
-	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "rumble", "cash", "wind", "train", "music"]:
+	_check(Daily.line("2026-12-26", "win", 14, 6, 72, 110, 12, 20) == "One Last Bounty, päivän haaste 26.12.2026: voitto, 14 vuoroa, 6 tappoa, HP 72/110, osumat 12/20", "tulosrivi")
+	for id: String in ["revolver", "pistol", "shotgun", "rifle", "elephant", "quiet", "bow", "hit", "miss", "swing", "explosion", "collapse", "step", "reload", "turn", "bell", "rumble", "cash", "wind", "train", "music", "battle1", "battle2", "battle3", "battle_boss"]:
 		if not Sounds.file(id) is AudioStreamWAV or Sounds.file(id).get_length() < 0.05:
 			_check(false, "ääni puuttuu: " + id)
 	_check(["revolver", "pistol", "sawnoff", "shotgun", "rifle", "elephant", "bow"].map(func(id: String) -> String: return Sounds.of_weapon(id)) == ["revolver", "pistol", "shotgun", "shotgun", "rifle", "elephant", "bow"], "jokaisella aseella on oma äänensä")
@@ -9212,3 +9216,112 @@ func _check_guide(book: Notebook) -> void:
 		_check(odd.is_empty(), "%s: oppaan tekstit ovat ehjiä: %s" % [language, odd])
 	Lang.use("fi", false)
 	book.show_topic("alku")
+
+
+## Kohta 160: taistelumusiikki. Kappaleet tarkistetaan laskemalla, koska testeissä ollaan hiljaa.
+func _test_music() -> void:
+	_test_paths()
+	for id: String in Sounds.SONGS + ["battle_boss"]:
+		var wav: AudioStreamWAV = Sounds.file(id)
+		_check(wav.get_length() >= 60.0 and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0 and absf(float(wav.loop_end) / wav.mix_rate - wav.get_length()) < 0.01, "%s: kierto %.1f s koko kappaleesta" % [id, wav.get_length()])
+		var play := wav.instantiate_playback()
+		play.start(0.0)
+		var frames := play.mix_audio(1.0, int(AudioServer.get_mix_rate() * (wav.get_length() + 6.0)))
+		var rate := AudioServer.get_mix_rate()
+		var peak := 0.0
+		var jump := 0.0      # suurin hyppy kahden näytteen välillä muualla kuin saumassa
+		var seam := 0.0      # ja saumassa
+		var cut := int(wav.get_length() * rate)
+		var loud := []       # voimakkuus kahden sekunnin paloissa
+		var sum := 0.0
+		for i in range(1, frames.size()):
+			var step := absf(frames[i].x - frames[i - 1].x)
+			peak = maxf(peak, absf(frames[i].x))
+			if absi(i - cut) < 400:
+				seam = maxf(seam, step)
+			else:
+				jump = maxf(jump, step)
+			sum += frames[i].x * frames[i].x
+			if i % int(rate * 2.0) == 0:
+				loud.append(sqrt(sum / (rate * 2.0)))
+				sum = 0.0
+		print("%s: huippu %.2f, hyppy %.3f, saumassa %.3f, voimakkuus %.3f-%.3f, ennen ja jälkeen sauman %.3f %.3f" % [id, peak, jump, seam, loud.min(), loud.max(), loud[int(wav.get_length() / 2.0) - 1], loud[-1]])
+		_check(peak < 0.99 and peak > 0.2, "%s ei säröydy: huippu %.2f" % [id, peak])
+		_check(seam <= jump, "%s: saumassa ei naksahda (%.3f, muualla %.3f)" % [id, seam, jump])
+		_check(loud.min() > 0.02 and loud.max() < 0.3, "%s: ei hiljaista kohtaa eikä äkillistä pauhua" % id)
+	# Arvonta: ei samaa peräkkäin, kaikki käytössä, pelin satunnaisluvut ennallaan
+	seed(5)
+	var expected := randi()
+	seed(5)
+	var row := []
+	for i in 60:
+		row.append(Sounds.pick_song(false))
+	_check(randi() == expected, "kappaleen arvonta ei käytä pelin satunnaislukuja")
+	_check(range(1, 60).all(func(i: int) -> bool: return row[i] != row[i - 1]) and Sounds.SONGS.all(func(id: String) -> bool: return id in row), "sama kappale ei soi kahdesti peräkkäin")
+	_check(Sounds.pick_song(true) == "battle_boss", "pomolla on oma kappale")
+
+	Sounds.heard = true
+	var kept := [Sounds.music, Sounds.sounds]
+	Sounds.music = true
+	Sounds.sounds = true
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var b := await _mission("kill", 2)
+	var tick := func(seconds: float) -> void:
+		await create_timer(seconds, true, false, true).timeout
+	b.player.max_hp = 9999
+	b.player.hp = 9999
+	await tick.call(0.3)
+	var s: Sounds = b._sounds
+	_check(not b.enemies.any(func(e: Unit) -> bool: return e.alert) and s._song == null and s._loop != null and s._loop.playing, "ennen havaitsemista soi vain tuuli")
+	b.enemies[0].search = 3
+	await tick.call(0.3)
+	_check(s._song == null, "pelkkä etsintä ei aloita musiikkia")
+	b.enemies[0].search = 0
+	b._raise_alarm(b.enemies[0])
+	await tick.call(0.5)
+	var song: AudioStreamPlayer = s._song
+	var full := db_to_linear(-22.0)
+	_check(song != null and song.playing and s._song_id in Sounds.SONGS and song.volume_linear < full * 0.6, "hälytys aloittaa musiikin hiljaa")
+	_check(s._loop != null and s._loop.playing, "tuuli soi musiikin alla")
+	Engine.time_scale = 0.05
+	await tick.call(2.2)
+	Engine.time_scale = 1.0
+	_check(absf(song.volume_linear - full) < 0.001, "musiikki on täydessä voimassa kahdessa sekunnissa hidastuksessakin")
+	Sounds.music = false
+	s.refresh()
+	await process_frame
+	await process_frame
+	_check(not is_instance_valid(song) and s._song == null and s._loop.playing, "Musiikki-nappi sammuttaa heti, tuuli jää")
+	Sounds.music = true
+	s.refresh()
+	_check(s._song != null and s._song.playing and absf(s._song.volume_linear - full) < 0.001, "ja käynnistää heti")
+	var played: String = s._song_id
+	for enemy in b.enemies:
+		enemy.alert = false
+		enemy.search = 2
+	await tick.call(0.3)
+	_check(s._song_id == played, "etsintä jatkaa musiikkia")
+	song = s._song
+	for enemy in b.enemies:
+		enemy.search = 0
+	await tick.call(1.0)
+	_check(s._song == null and is_instance_valid(song) and song.volume_linear < full * 0.8, "kukaan ei jahtaa: musiikki vaimenee")
+	await tick.call(1.6)
+	_check(not is_instance_valid(song), "ja loppuu")
+	b._raise_alarm(b.enemies[0])
+	await tick.call(0.3)
+	_check(s._song_id == played, "samassa taistelussa jatkuu sama kappale")
+	b._finish("win")
+	await tick.call(0.4)
+	_check(s._song_id == "" and s._song == null, "loppuruudussa musiikki vaimenee")
+
+	b = await _mission("boss", 3, {"boss": "boss_kalkkaro"} if Rules.section("bosses").has("boss_kalkkaro") else {"boss": Rules.section("bosses").keys()[0]})
+	b.player.max_hp = 9999
+	b.player.hp = 9999
+	_check(b._boss != null, "pomotehtävässä on pomo")
+	b._wake_all()
+	await _until(func() -> bool: return b._sounds._song_id != "")
+	_check(b._sounds._song_id == "battle_boss", "pomotaistelussa soi pomon kappale: %s" % b._sounds._song_id)
+	Sounds.heard = false
+	Sounds.music = kept[0]
+	Sounds.sounds = kept[1]

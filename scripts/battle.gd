@@ -219,6 +219,7 @@ var _waiting: Array[Unit] = []         # väijytykseen saapuvat viholliset
 var _entry := NO_CELL
 var _step := 0                         # prologin vaihe
 var _sounds := Sounds.new()
+var _song := ""   # tämän taistelun musiikki, arvotaan ensimmäisestä hälytyksestä
 var _train: Train                      # vain junakentällä
 var _cuts: Array[Vector3i] = []        # rikotut kytkimet
 var _exit_from := 0                    # vuoro, jolloin hevonen ehtii junan uuteen perään
@@ -6525,6 +6526,14 @@ func _exit_tree() -> void:
 		_stop_film()
 
 
+## Taistelumusiikki soi ensimmäisestä hälytyksestä siihen asti, kun kukaan ei enää jahtaa tai etsi pelaajaa.
+func _update_song() -> void:
+	var foes := [] if state == State.OVER else enemies.filter(func(e: Unit) -> bool: return e.hp > 0 and not e.bolting and not e.data.get("thing", false))
+	if _song == "" and foes.any(func(e: Unit) -> bool: return e.alert):
+		_song = Sounds.pick_song(_boss != null)
+	_sounds.song(_song if foes.any(func(e: Unit) -> bool: return e.alert or e.search > 0) else "")
+
+
 func _process(_delta: float) -> void:
 	if _tint_old:
 		_tint_crops()
@@ -6537,6 +6546,7 @@ func _process(_delta: float) -> void:
 		_update_goal()
 		_take_covers()
 		_update_status()   # vihollisen vuorollakin: vauriot, vammat ja hoito näkyvät heti
+		_update_song()
 	var lamp_before := _on_lamp
 	var c := _cell_under_mouse()
 	var over := _enemy_under_mouse() if state == State.PLAYER and weapon == "" else null
