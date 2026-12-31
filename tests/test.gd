@@ -6603,6 +6603,46 @@ func _test_esc() -> void:
 	await _wait(0.8)
 	_check(current_scene.scene_file_path == "res://main.tscn" and not paused and Engine.time_scale == 2.0, "poistuminen kesken vuoron")
 
+	# Vika 57: kieli vaihtuu kaikissa teksteissä vihollisen vuorolla ja loppuruudussa
+	var turn_to := func(id: String) -> void:
+		Lang.use(id, false)
+		menu.call()._translated.call()
+		menu.call().show_main()
+		await process_frame
+		await process_frame
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	b = await _mission("kill", 2, {"place": "Susilaakso"})
+	var texts := func() -> Array: return b._hud._root.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and not l.is_queued_for_deletion()).map(func(l: Label) -> String: return l.text) + b._hud._root.find_children("*", "Button", true, false).filter(func(k: Button) -> bool: return k.is_visible_in_tree()).map(func(k: Button) -> String: return k.text)
+	b.player.max_hp = 9999
+	b.player.hp = 9999
+	b._wake_all()
+	b.end_turn()
+	await process_frame
+	await press.call(KEY_ESCAPE)
+	await turn_to.call("en")
+	var seen: String = "\n".join(texts.call())
+	_check(b.state == b.State.ENEMY and "Turn 1: bandits" in seen and "Bandits left" in seen and Lang.t("Susilaakso") in seen and not "Susilaakso" in seen and not "Lataa" in seen, "vihollisen vuorolla kaikki on englanniksi: %s" % seen)
+	await turn_to.call("fi")
+	seen = "\n".join(texts.call())
+	_check("Vuoro 1: rosvot" in seen and "Rosvoja jäljellä" in seen and "Susilaakso" in seen and "Lataa" in seen, "ja takaisin suomeksi: %s" % seen)
+	await press.call(KEY_ESCAPE)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	b.player.last_breath_used = true
+	b._hurt(b.player, 99999)
+	b._check_over()
+	await _until(func() -> bool: return b._hud._end != null)
+	await press.call(KEY_ESCAPE)
+	await turn_to.call("en")
+	seen = "\n".join(texts.call())
+	_check(Lang.t("Kuolit") in seen and Lang.t("Lataa tallennus") in seen and Lang.t("Hautaa hahmo") in seen and not "Kuolit" in seen and not "Lataa" in seen and not "Hautaa" in seen, "loppuruutu on englanniksi: %s" % seen)
+	menu.call().close()
+	await _wait(0.2)
+	await _shot("158_loppu_en")
+	await press.call(KEY_ESCAPE)
+	await turn_to.call("fi")
+	await press.call(KEY_ESCAPE)
+	_check("Lataa tallennus" in "\n".join(texts.call()), "loppuruutu palaa suomeksi")
+
 	# Yksi elämä: kysytään ensin
 	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
 	b = await _mission("kill", 1)

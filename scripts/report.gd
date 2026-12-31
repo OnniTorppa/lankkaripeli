@@ -37,7 +37,7 @@ class Errors extends Logger:
 
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
 		_lock.lock()
-		lines.append(Lang.f("%s:%d %s: %s %s", [file, line, function, code, rationale]))
+		lines.append("%s:%d %s: %s %s" % [file, line, function, code, rationale])
 		if lines.size() > KEEP:
 			lines.pop_front()
 		_lock.unlock()

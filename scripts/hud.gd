@@ -45,6 +45,8 @@ var _arrow := Arrow.new()
 var _root: Control
 var _choice: Control
 var _help: Control
+var _end: Control
+var _end_page := Callable()
 var _guide := Label.new()
 var _turn_words: Array = ["", -1]   # kielen vaihtoa varten
 var in_mission := false   # tehtävässä ei voi arpoa uutta kenttää
@@ -53,10 +55,16 @@ var in_mission := false   # tehtävässä ei voi arpoa uutta kenttää
 ## Kiinteät tekstit valitulla kielellä.
 func relabel() -> void:
 	_guide.text = Lang.t("Vasen hiiri: liiku / ammu   Oikea hiiri: peru\nEsc: valikko   F1: kaikki näppäimet")
+	for id: String in _buttons:
+		_buttons[id].text = Lang.again(_buttons[id].text)
 	_buttons["end"].text = Lang.t("[Space] Päätä vuoro")
-	if _buttons.has("return"):
-		_buttons["return"].text = Lang.t("Palaa kaupunkiin")
 	_turn.text = _turn_text()
+	_hint.text = Lang.again(_hint.text)
+	for i in _lines.size():
+		_lines[i] = Lang.again(_lines[i])
+	_log.text = "\n".join(_lines)
+	if _end != null:
+		_draw_end()
 
 
 func _ready() -> void:
@@ -210,17 +218,26 @@ func _place_goal() -> void:
 	_arrow.position = Vector2(_root.size.x / 2.0, _goal.offset_top + 46 + 27 * _goal.text.split("\n").size())
 
 
-## Taistelun loppu. buttons: [[teksti, toiminto], ...]
-func show_end(title: String, text: String, buttons: Array) -> void:
+## Taistelun loppu. page palauttaa [otsikko, teksti, [[teksti, toiminto], ...]] valitulla kielellä.
+func show_end(page: Callable) -> void:
 	_goal.hide()
 	_arrow.hide()
 	close_choice()
 	if help_open():
 		toggle_help()
-	var box: VBoxContainer = Ui.panel(_root, title, 560)[1]
-	box.add_child(Ui.label(text, 22, PAPER, 500))
-	for b: Array in buttons:
-		box.add_child(Ui.button(b[0], b[1], true, 22))
+	_end_page = page
+	_draw_end()
+
+
+func _draw_end() -> void:
+	if _end != null:
+		_end.queue_free()
+	var words: Array = _end_page.call()
+	var made := Ui.panel(_root, words[0], 560)
+	_end = made[0]
+	made[1].add_child(Ui.label(words[1], 22, PAPER, 500))
+	for b: Array in words[2]:
+		made[1].add_child(Ui.button(b[0], b[1], true, 22))
 
 
 ## Ikkuna, jonka voi sulkea klikkaamalla sen viereen, Escillä tai raksista.

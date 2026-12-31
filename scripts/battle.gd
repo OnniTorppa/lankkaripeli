@@ -2136,23 +2136,20 @@ func _finish(outcome: String) -> void:
 	if outcome == "death":
 		if _death["killer"] == "":
 			_note_death()
-	var title: String = {"win": Lang.t("Voitit!"), "flee": Lang.t("Pakenit"), "fail": Lang.t("Tehtävä epäonnistui"), "death": Lang.t("Kuolit")}[outcome]
-	if outcome == "fail" and _fail_title != "":
-		title = _fail_title
-	_hud.show_turn(title, PLAYER_COLOR if outcome == "win" else ENEMY_COLOR)
+	_hud.show_turn(_end_title(outcome), PLAYER_COLOR if outcome == "win" else ENEMY_COLOR)
 	if _group() == "prologue":
 		_epilogue()
 	elif mission.is_empty() and practice.has("daily"):
-		var line := Daily.line(practice["daily"], outcome, turn_number, _kills, player.hp, player.max_hp, tally["hits"], tally["shots"])
-		_show_end(title, line, [
+		var line := func() -> String: return Daily.line(practice["daily"], outcome, turn_number, _kills, player.hp, player.max_hp, tally["hits"], tally["shots"])
+		_show_end(func() -> Array: return [_end_title(outcome), line.call(), [
 			[Lang.t("Kopioi tulos"), func() -> void:
-				DisplayServer.clipboard_set(line)
+				DisplayServer.clipboard_set(line.call())
 				_hud.add_log(Lang.t("Tulos on kopioitu"))],
-			[Lang.t("Yritä uudelleen"), restart.bind(false)], [Lang.t("Päävalikko"), to_menu]])
+			[Lang.t("Yritä uudelleen"), restart.bind(false)], [Lang.t("Päävalikko"), to_menu]]])
 	elif mission.is_empty():
-		_show_end(title, Lang.f("Vuoroja %d, tappoja %d", [turn_number, _kills]), [
+		_show_end(func() -> Array: return [_end_title(outcome), Lang.f("Vuoroja %d, tappoja %d", [turn_number, _kills]), [
 			[Lang.t("Uusi kenttä"), restart.bind(true)], [Lang.t("Sama kenttä uudelleen"), restart.bind(false)]]
-			+ ([[Lang.t("Hautausmaalle"), _to_graves]] if practice.has("back") else []) + [[Lang.t("Päävalikko"), to_menu]])
+			+ ([[Lang.t("Hautausmaalle"), _to_graves]] if practice.has("back") else []) + [[Lang.t("Päävalikko"), to_menu]]])
 	else:
 		var ironman: bool = Campaign.state["ironman"]
 		# Voiton jälkeen omat heitetyt puukot palaavat, paetessa ne jäävät kentälle.
@@ -2174,60 +2171,72 @@ func _finish(outcome: String) -> void:
 		if outcome == "death" and not ironman and not _death.get("slayer", {}).is_empty():
 			Campaign.note_loaded_kill(Foes.as_copy(_death["slayer"]), _death["spot"], _death["named"], _death["own"])
 		if outcome == "death":
-			_show_end(title, (Lang.t(_death["killer"]) + Lang.t("\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") + _growth()) if ironman else (Lang.t(_death["killer"]) + _growth() + Lang.t("\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu.")),
-					([] if ironman else [[Lang.t("Lataa tallennus"), _retry], [Lang.t("Hautaa hahmo"), _bury]]) + ([[Lang.t("Hautausmaalle"), _to_graves], [Lang.t("Päävalikko"), to_menu]] if ironman else []))
+			_show_end(func() -> Array: return [_end_title(outcome), (Lang.again(_death["killer"]) + Lang.t("\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") + _growth()) if ironman else (Lang.again(_death["killer"]) + _growth() + Lang.t("\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu.")),
+					([] if ironman else [[Lang.t("Lataa tallennus"), _retry], [Lang.t("Hautaa hahmo"), _bury]]) + ([[Lang.t("Hautausmaalle"), _to_graves], [Lang.t("Päävalikko"), to_menu]] if ironman else [])])
 		else:
-			var text := Lang.f("Palkkio %d $\nKokemus %d XP", [gained["money"], gained["xp"]])
-			if gained.has("interest"):
-				text = Lang.f("Pankki kiittää: +%d $ korkoa\n", gained["interest"]) + text
-			if gained.has("bounty"):
-				text = Lang.f("Etsintäkuulutus: +%d $\n", gained["bounty"]) + text
-			if gained.has("betrayed"):
-				text = Lang.f("Tapoit %s: -%d $\n", ["liittolaisen" if _betrayed == 1 else Lang.f("%d liittolaista", _betrayed), gained["betrayed"]]) + text
-			if gained.has("challenge"):
-				text = Lang.f("Haaste onnistui: +%d $\n", gained["challenge"]) + text
-			if _slipped:
-				text = Lang.f("%s karkasi ja muistaa sinut. Hän tulee vielä vastaan.\n", _boss.display_name) + text
-			if _named_left:
-				text = Lang.f("%s karkasi. Hän voi tulla vastaan toisessa kentässä.\n", _named.display_name) + text
-			for pal: Dictionary in _lost_pals:
-				text += Lang.f("\n%s kuoli", Campaign.name_of(pal))
-			var words := _loot_words(gained.get("loot", {}))
-			if words != "":
-				text += Lang.t("\nSaalis: ") + words
-			if gained.has("story"):
-				var boss_name: String = Rules.section("bosses")[gained["story"]]["name"]
-				if gained["victory"]:
-					text += Lang.t("\nKaikki viisi gangsteria ovat kuolleet. Farmi ja kultakala on kostettu!\nVoit jäädä eläkkeelle kartalta tai jatkaa sivutehtäviä.")
-				elif gained["camp_found"]:
-					text += Lang.f("\nLöysit jengin leirin! %s odottaa kartalla.", boss_name)
-				elif _goal() != "boss":
-					text += Lang.f("\n%s: %d / %d tehtävää", [boss_name, int(Campaign.state["story"][gained["story"]]["done"]), Campaign.story_length()])
-			if gained.has("branch"):
-				var steps := Campaign.branch_length() - 1
-				text += (Lang.f("\nLöysit leirin! %s odottaa kartalla.", gained["branch"])) if Campaign.branch_done() == steps else Lang.f("\n%s: %d / %d tehtävää", [gained["branch"], Campaign.branch_done(), steps])
-			if gained["levels"] > 0:
-				text += Lang.t("\nUusi taso!")
-			if gained["kill_points"] > 0:
-				text += Lang.t("\nUusi tappopuun piste!")
-			if not player.injuries.is_empty():
-				text += Lang.t("\nVammat: ") + Lang.join(", ", player.injuries.map(func(id: String) -> String: return Rules.section("injuries")[id]["name"]))
-			var buttons: Array = [[Lang.t("Palaa kaupunkiin"), func() -> void: get_tree().change_scene_to_file("res://town.tscn")]]
-			if mission.has("road"):
-				var road: Dictionary = mission["road"]
-				buttons.push_front([Lang.f("Jatka matkaa: %s", road["place"]), func() -> void:
-					mission = Campaign.travel(road)
-					get_tree().reload_current_scene()])
-			_show_end(title, text, buttons)
+			_show_end(_result_page.bind(outcome, gained))
 	battle_over.emit(outcome == "win")
 
 
+## Voiton tai paon tulos: palkkio ja muut rivit valitulla kielellä.
+func _result_page(outcome: String, gained: Dictionary) -> Array:
+	var text := Lang.f("Palkkio %d $\nKokemus %d XP", [gained["money"], gained["xp"]])
+	if gained.has("interest"):
+		text = Lang.f("Pankki kiittää: +%d $ korkoa\n", gained["interest"]) + text
+	if gained.has("bounty"):
+		text = Lang.f("Etsintäkuulutus: +%d $\n", gained["bounty"]) + text
+	if gained.has("betrayed"):
+		text = Lang.f("Tapoit %s: -%d $\n", ["liittolaisen" if _betrayed == 1 else Lang.f("%d liittolaista", _betrayed), gained["betrayed"]]) + text
+	if gained.has("challenge"):
+		text = Lang.f("Haaste onnistui: +%d $\n", gained["challenge"]) + text
+	if _slipped:
+		text = Lang.f("%s karkasi ja muistaa sinut. Hän tulee vielä vastaan.\n", _boss.display_name) + text
+	if _named_left:
+		text = Lang.f("%s karkasi. Hän voi tulla vastaan toisessa kentässä.\n", _named.display_name) + text
+	for pal: Dictionary in _lost_pals:
+		text += Lang.f("\n%s kuoli", Campaign.name_of(pal))
+	var words := _loot_words(gained.get("loot", {}))
+	if words != "":
+		text += Lang.t("\nSaalis: ") + words
+	if gained.has("story"):
+		var boss_name: String = Rules.section("bosses")[gained["story"]]["name"]
+		if gained["victory"]:
+			text += Lang.t("\nKaikki viisi gangsteria ovat kuolleet. Farmi ja kultakala on kostettu!\nVoit jäädä eläkkeelle kartalta tai jatkaa sivutehtäviä.")
+		elif gained["camp_found"]:
+			text += Lang.f("\nLöysit jengin leirin! %s odottaa kartalla.", boss_name)
+		elif _goal() != "boss":
+			text += Lang.f("\n%s: %d / %d tehtävää", [boss_name, int(Campaign.state["story"][gained["story"]]["done"]), Campaign.story_length()])
+	if gained.has("branch"):
+		var steps := Campaign.branch_length() - 1
+		text += (Lang.f("\nLöysit leirin! %s odottaa kartalla.", gained["branch"])) if Campaign.branch_done() == steps else Lang.f("\n%s: %d / %d tehtävää", [gained["branch"], Campaign.branch_done(), steps])
+	if gained["levels"] > 0:
+		text += Lang.t("\nUusi taso!")
+	if gained["kill_points"] > 0:
+		text += Lang.t("\nUusi tappopuun piste!")
+	if not player.injuries.is_empty():
+		text += Lang.t("\nVammat: ") + Lang.join(", ", player.injuries.map(func(id: String) -> String: return Rules.section("injuries")[id]["name"]))
+	var buttons: Array = [[Lang.t("Palaa kaupunkiin"), func() -> void: get_tree().change_scene_to_file("res://town.tscn")]]
+	if mission.has("road"):
+		var road: Dictionary = mission["road"]
+		buttons.push_front([Lang.f("Jatka matkaa: %s", road["place"]), func() -> void:
+			mission = Campaign.travel(road)
+			get_tree().reload_current_scene()])
+	return [_end_title(outcome), text, buttons]
+
+
+func _end_title(outcome: String) -> String:
+	if outcome == "fail" and _fail_title != "":
+		return _fail_title
+	return {"win": "Voitit!", "flee": "Pakenit", "fail": "Tehtävä epäonnistui", "death": "Kuolit"}[outcome]
+
+
 ## Voittoon johtanut tappo näytetään ensin hidastettuna läheltä.
-func _show_end(title: String, text: String, buttons: Array) -> void:
+## page palauttaa [otsikko, teksti, napit], jotta kielen voi vaihtaa loppuruudussakin.
+func _show_end(page: Callable) -> void:
 	if _last_kill != null and DisplayServer.get_name() != "headless":
 		await _film(_last_kill)
 		await _stay()
-	_hud.show_end(title, text, buttons)
+	_hud.show_end(page)
 
 
 func _film(at: Vector3) -> void:
@@ -2375,6 +2384,8 @@ func _translate() -> void:
 		unit.heal(0)
 	if state == State.PLAYER:
 		_refresh_player_view()
+	else:
+		_update_goal()
 
 
 func to_menu() -> void:
@@ -3059,9 +3070,9 @@ func _epilogue() -> void:
 		tween.tween_callback(rider.queue_free)
 	await _pause(4.5)
 	Campaign.mark_prologue()
-	_hud.show_end(Lang.t("Farmi paloi"), Rules.section("prologue")["end"], [[Lang.t("Lähde kostamaan"), func() -> void:
+	_hud.show_end(func() -> Array: return ["Farmi paloi", Rules.section("prologue")["end"], [[Lang.t("Lähde kostamaan"), func() -> void:
 		Campaign.start(practice.get("ironman", true), practice.get("person", {}), practice.get("setting", "normal"))
-		get_tree().change_scene_to_file("res://town.tscn")]])
+		get_tree().change_scene_to_file("res://town.tscn")]]])
 
 
 # --- Haaste ja väijytys ---
@@ -3985,7 +3996,7 @@ func _off_train(unit: Unit, words: String, falls := true) -> void:
 	if falls:
 		unit.fall_to(Vector3i(unit.cell.x, unit.cell.y, -1))
 	if unit == player:
-		_fail_title = Lang.t("Putosit junasta") if falls else Lang.t("Jäit junasta")
+		_fail_title = "Putosit junasta" if falls else "Jäit junasta"
 		_fell_off = true
 		_check_over()
 		return

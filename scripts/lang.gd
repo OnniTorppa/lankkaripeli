@@ -13,6 +13,7 @@ static var current := ""             # "" = asetuksia ei ole vielä luettu
 static var _words: Dictionary = {}   # suomi -> englanti
 static var _low: Dictionary = {}     # samat pienillä kirjaimilla
 static var _done: Dictionary = {}    # jo käännetyt
+static var _made: Dictionary = {}    # näytetty teksti -> [suomeksi, osat], jotta kielen voi vaihtaa kesken pelin
 static var _plural := RegEx.create_from_string("(-?\\d+(?:[.,]\\d+)?)([^\\d{}]*)\\{([^|{}]*)\\|([^{}]*)\\}")
 static var _tail := RegEx.create_from_string("^(.*?\\S)((?: +(?:I{1,3}|\\d+|[12]k|\\(rikki\\)))+)$")
 
@@ -55,15 +56,34 @@ static func t(text: String) -> String:
 		if _done.size() > 4000:
 			_done.clear()
 		_done[text] = _find(text)
+		_note(_done[text], text, null)
 	return _done[text]
 
 
 ## Teksti, jossa on muuttuvia osia: Lang.f("%s, %d ruutua", [nimi, matka]). Myös osat käännetään.
 static func f(text: String, parts: Variant) -> String:
 	if not english():
-		return text % parts
+		return _note(text % parts, text, parts)
 	var all: Array = parts if parts is Array else [parts]
-	return plural(t(text) % all.map(func(part: Variant) -> Variant: return t(part) if part is String else part))
+	return _note(plural(t(text) % all.map(func(part: Variant) -> Variant: return t(part) if part is String else part)), text, parts)
+
+
+static func _note(shown: String, text: String, parts: Variant) -> String:
+	if _made.size() > 4000:
+		_made.clear()
+	_made[shown] = [text, parts]
+	return shown
+
+
+## Jo näytetty teksti valitulla kielellä. Tuntematon teksti jää ennalleen.
+static func again(shown: String) -> String:
+	if not _made.has(shown):
+		return t(shown)
+	var from: Array = _made[shown]
+	if from[1] == null:
+		return t(from[0])
+	var parts: Array = from[1] if from[1] is Array else [from[1]]
+	return f(from[0], parts.map(func(part: Variant) -> Variant: return again(part) if part is String and part != shown else part))
 
 
 static func join(gap: String, parts: Array) -> String:

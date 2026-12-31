@@ -297,7 +297,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Pause.asked(event):
 		get_viewport().set_input_as_handled()
 		if _panel == null:
-			add_child(Pause.new(_sounds, _refresh, "Tallenna ja lopeta", to_menu))
+			add_child(Pause.new(_sounds, _translate, "Tallenna ja lopeta", to_menu))
 		elif _cart_of != "":
 			open(_pages.get(_cart_of, _cart_of))
 		elif _panel is Creator:
@@ -398,6 +398,11 @@ func _refresh() -> void:
 	_icon.dusk.visible = Campaign.has_sun("dusk_icon")
 	for pal: Dictionary in s["pals"]:
 		_status.text += Lang.f("\n%s: HP %d / %d", [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)])
+
+
+func _translate() -> void:
+	_message.text = Lang.again(_message.text)
+	_refresh()
 
 
 func _say(text: String) -> void:
