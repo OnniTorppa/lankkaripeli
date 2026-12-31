@@ -6643,6 +6643,57 @@ func _test_esc() -> void:
 	await press.call(KEY_ESCAPE)
 	_check("Lataa tallennus" in "\n".join(texts.call()), "loppuruutu palaa suomeksi")
 
+	# Vika 58: yhdistetyt rivit, napit ja kyltit vaihtuvat kumpaankin suuntaan
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	b = await _mission("supplies", 1, {"place": "Susilaakso", "kind": "bandit_camp"})
+	var all_texts := func() -> Array: return b._hud._root.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) + b._hud._buttons.values().map(func(k: Button) -> String: return k.text) + b.find_children("*", "Label3D", true, false).map(func(l: Label3D) -> String: return l.text)
+	b.player.effects["parry"] = 1.0
+	b.player.effects["sneak"] = 1.0
+	b.player.parry_on = true
+	var foe: Unit = b.enemies[0]
+	foe.max_hp = 99999
+	foe.hp = 99999
+	var shot := {"dice": 1, "total": 3, "crit": 1.0}
+	b._hud._lines.clear()
+	b._land(b.player, foe, "revolver", shot, b._stats(b.player, "revolver", foe, "", 0), Lang.f("%s: d20 %s %+d = %d, ", [b.player.display_name, "12", 3, 15]), true)
+	b._hud.add_log(Lang.join("", [Lang.f("%s: d20 %s %+d = %d, ", [foe.display_name, "2", 3, 5]), "huti"]))
+	b._hud.add_log(Lang.f("%s %s", [foe.display_name, Lang.t("jäi irronneeseen vaunuun")]))
+	b._refresh_player_view()
+	await press.call(KEY_ESCAPE)
+	await turn_to.call("fi")
+	var finnish: String = "\n".join(all_texts.call())
+	for word: String in ["Tarvikkeet", "vauriota", "KRIITTINEN", "huti", "irronneeseen", "Torjunta päällä", "Hiivi: pois"]:
+		_check(word in finnish, "suomeksi näkyy %s" % word)
+	var first := ""
+	for lap in 3:
+		await turn_to.call("en")
+		var english: String = "\n".join(all_texts.call())
+		if lap == 0:
+			first = english
+			for word: String in ["Supplies", "damage", "CRIT", "miss", "detached carriage"]:
+				_check(word in english, "englanniksi näkyy %s" % word)
+			for word: String in ["Tarvikkeet", "vauriota", "KRIITTINEN", "huti", "vaunuun", "Torjunta", "Hiivi", "päällä", "Rosvo"]:
+				_check(not word in english, "englannissa ei ole sanaa %s: %s" % [word, english])
+		_check(english == first, "englanti on sama joka kerta: %s" % english)
+		await turn_to.call("fi")
+		var back: String = "\n".join(all_texts.call())
+		_check(back == finnish, "suomi palaa samaksi: %s / %s" % [back, finnish])
+	await press.call(KEY_ESCAPE)
+	# Kaupungin monirivinen ilmoitus
+	Campaign.state["mission"] = {}
+	Campaign.tell("Sheriffiltä loppuivat naulat.")
+	Campaign.tell("Sheriffiltä loppuivat naulat.")
+	change_scene_to_file("res://town.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.has_method("go_to"))
+	await _until(func() -> bool: return "naulat" in current_scene._message.text)
+	var told: String = current_scene._message.text
+	Lang.use("en", false)
+	current_scene._translate()
+	_check("\n" in told and not "naulat" in current_scene._message.text and current_scene._message.text.count("\n") == told.count("\n"), "ilmoitus on englanniksi: %s" % current_scene._message.text)
+	Lang.use("fi", false)
+	current_scene._translate()
+	_check(current_scene._message.text == told, "ilmoitus palaa suomeksi")
+
 	# Yksi elämä: kysytään ensin
 	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
 	b = await _mission("kill", 1)

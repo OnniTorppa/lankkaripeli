@@ -377,7 +377,7 @@ func _news(said := "") -> void:
 		Campaign.state["book_seen"] = true
 		Campaign.tell("Sheriffiltä loppuivat naulat.")
 	if Campaign.state.has("notice"):
-		said += ("\n" if said != "" else "") + Campaign.notice()
+		said = Campaign.notice() if said == "" else Lang.join("\n", [said, Campaign.notice()])
 		Campaign.save()
 	if said != "":
 		_say(said)

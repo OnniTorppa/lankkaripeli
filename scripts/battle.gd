@@ -2380,6 +2380,8 @@ func _open_menu() -> void:
 ## Kieli vaihtui kesken taistelun.
 func _translate() -> void:
 	_hud.relabel()
+	for sign: Label3D in find_children("*", "Label3D", true, false):
+		sign.text = Lang.again(sign.text)
 	for unit: Unit in [player] + enemies + friends:
 		unit.heal(0)
 	if state == State.PLAYER:
@@ -4671,7 +4673,7 @@ func _land(shooter: Unit, target: Unit, id: String, info: Dictionary, stats: Dic
 	var crit := rng.randf() < float(info["crit"])
 	if crit:
 		damage *= int(Rules.section("combat")["crit_multiplier"])
-	_hud.add_log(line + Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRIITTINEN") if crit else "", _lost(target, damage, shooter, "head" if headshot else "torso")]))
+	_hud.add_log(Lang.join("", [line, Lang.f("%s%s, %d vauriota", [Lang.t("pääosuma") if headshot else "osuma", Lang.t(" KRIITTINEN") if crit else "", _lost(target, damage, shooter, "head" if headshot else "torso")])]))
 	_blame(shooter, id)
 	target.slowed = maxi(target.slowed, tuned.get("hook", 0))
 	_hurt(target, damage, crit, "head" if headshot else "torso", float(stats["injury"]))
@@ -4718,10 +4720,10 @@ func _fire_gun(shooter: Unit, target: Unit, id: String, headshot := false, how :
 		_sounds.play("miss", target.position)
 		var cover: Prop = info["cover"]
 		if cover != null and rng.randf() < float(Rules.section("combat")["miss_hits_cover_chance"]):
-			_hud.add_log(result["line"] + Lang.t("huti, osuu suojaan"))
+			_hud.add_log(Lang.join("", [result["line"], "huti, osuu suojaan"]))
 			_damage_prop(cover, roundi(Combat.roll(rng, _limits(kind, stats)) * _prop_factor(kind, cover)), shooter.cell)
 		else:
-			_hud.add_log(result["line"] + "huti")
+			_hud.add_log(Lang.join("", [result["line"], "huti"]))
 	_forget_unaware()
 	_settle()
 	_end_batch()
@@ -4919,7 +4921,7 @@ func _melee_hit(attacker: Unit, target: Unit, id: String, how: String, extra: in
 	var result := _roll_hit(attacker, target, info)
 	if not result["hit"]:
 		_float(target, Vector3.ZERO, Lang.t("Huti"), Color.WHITE)
-		_hud.add_log(result["line"] + Lang.t("isku meni ohi"))
+		_hud.add_log(Lang.join("", [result["line"], "isku meni ohi"]))
 		return
 	_land(attacker, target, id, info, stats, result["line"])
 	_melee_effects(attacker, target, id, how)
@@ -4953,7 +4955,7 @@ func _parry(attacker: Unit, target: Unit, id: String, how: String, extra: int) -
 		_melee_effects(attacker, target, id, how)
 		return
 	_float(target, Vector3.ZERO, Lang.t("Torjui!"), Color("ffd040"))
-	_hud.add_log(line + (Lang.t("torjui ja lyö takaisin") if mine > his else "torjui"))
+	_hud.add_log(Lang.join("", [line, "torjui ja lyö takaisin" if mine > his else "torjui"]))
 	if mine > his:
 		await _wind_up(target, own, attacker.cell)
 		_melee_hit(target, attacker, own, "", 0)
@@ -5042,7 +5044,7 @@ func _throw_knife(thrower: Unit, target: Unit) -> void:
 		_land(thrower, target, "knife", info, stats, result["line"])
 	else:
 		_float(target, Vector3.ZERO, Lang.t("Huti"), Color.WHITE)
-		_hud.add_log(result["line"] + Lang.t("puukko meni ohi"))
+		_hud.add_log(Lang.join("", [result["line"], "puukko meni ohi"]))
 	_forget_unaware()
 	_settle()
 	await _pause(0.5)

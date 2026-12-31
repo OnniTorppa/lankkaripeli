@@ -14,6 +14,7 @@ static var _words: Dictionary = {}   # suomi -> englanti
 static var _low: Dictionary = {}     # samat pienillä kirjaimilla
 static var _done: Dictionary = {}    # jo käännetyt
 static var _made: Dictionary = {}    # näytetty teksti -> [suomeksi, osat], jotta kielen voi vaihtaa kesken pelin
+static var _older: Dictionary = {}   # edellinen erä, jotta näkyvissä oleva teksti ei unohdu muistin täyttyessä
 static var _plural := RegEx.create_from_string("(-?\\d+(?:[.,]\\d+)?)([^\\d{}]*)\\{([^|{}]*)\\|([^{}]*)\\}")
 static var _tail := RegEx.create_from_string("^(.*?\\S)((?: +(?:I{1,3}|\\d+|[12]k|\\(rikki\\)))+)$")
 
@@ -56,37 +57,46 @@ static func t(text: String) -> String:
 		if _done.size() > 4000:
 			_done.clear()
 		_done[text] = _find(text)
-		_note(_done[text], text, null)
-	return _done[text]
+	var out: String = _done[text]
+	return out if out == text else _note(out, text)   # valmiiksi englantia: alkuperä on jo muistissa
 
 
 ## Teksti, jossa on muuttuvia osia: Lang.f("%s, %d ruutua", [nimi, matka]). Myös osat käännetään.
 static func f(text: String, parts: Variant) -> String:
-	if not english():
-		return _note(text % parts, text, parts)
 	var all: Array = parts if parts is Array else [parts]
-	return _note(plural(t(text) % all.map(func(part: Variant) -> Variant: return t(part) if part is String else part)), text, parts)
+	if not english():
+		return _note(text % parts, text, all)
+	return _note(plural(t(text) % all.map(func(part: Variant) -> Variant: return t(part) if part is String else part)), text, all)
 
 
-static func _note(shown: String, text: String, parts: Variant) -> String:
+## parts: null = pelkkä teksti. gap: osat on liitetty peräkkäin tällä välillä.
+static func _note(shown: String, text: String, parts: Variant = null, gap: Variant = null) -> String:
+	if parts != null and shown in parts:
+		return shown   # osa itse on koko teksti, ja sen alkuperä on jo muistissa
 	if _made.size() > 4000:
-		_made.clear()
-	_made[shown] = [text, parts]
+		_older = _made
+		_made = {}
+	_made[shown] = [text, parts, gap]
 	return shown
 
 
 ## Jo näytetty teksti valitulla kielellä. Tuntematon teksti jää ennalleen.
 static func again(shown: String) -> String:
-	if not _made.has(shown):
+	var from: Array = _made.get(shown, _older.get(shown, []))
+	if from.is_empty():
 		return t(shown)
-	var from: Array = _made[shown]
 	if from[1] == null:
 		return t(from[0])
-	var parts: Array = from[1] if from[1] is Array else [from[1]]
-	return f(from[0], parts.map(func(part: Variant) -> Variant: return again(part) if part is String and part != shown else part))
+	var parts: Array = from[1].map(func(part: Variant) -> Variant: return again(part) if part is String else part)
+	return f(from[0], parts) if from[2] == null else join(from[2], parts)
 
 
+## Liittää tekstit peräkkäin ja kääntää osat. Käytä tätä eikä +-merkkiä, jotta kielen voi vaihtaa kesken pelin.
 static func join(gap: String, parts: Array) -> String:
+	return _note(_joined(gap, parts), "", parts, gap)
+
+
+static func _joined(gap: String, parts: Array) -> String:
 	return gap.join(parts.map(func(part: Variant) -> String: return t(str(part))))
 
 
@@ -109,7 +119,7 @@ static func _find(text: String) -> String:
 		if parts != null and _word(parts.get_string(1)) != "":
 			out = _word(parts.get_string(1)) + parts.get_string(2).replace("1k", "1h").replace("2k", "2h").replace("rikki", "broken")   # käsi = hand
 		elif ", " in core:
-			out = join(", ", Array(core.split(", ")))
+			out = _joined(", ", Array(core.split(", ")))
 		else:
 			return text
 	var at := text.find(core)

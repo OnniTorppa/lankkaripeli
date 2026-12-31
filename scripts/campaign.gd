@@ -758,7 +758,7 @@ static func tell(text: String, parts: Array = []) -> void:
 static func notice() -> String:
 	var text: String = Lang.t(state["notice"])
 	if state.has("notices"):
-		text = "\n".join(state["notices"].map(func(one: Array) -> String: return Lang.t(one[0]) if one[1].is_empty() else Lang.f(one[0], one[1])))
+		text = Lang.join("\n", state["notices"].map(func(one: Array) -> String: return Lang.t(one[0]) if one[1].is_empty() else Lang.f(one[0], one[1])))
 	state.erase("notice")
 	state.erase("notices")
 	return text
