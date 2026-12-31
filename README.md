@@ -18,5 +18,3 @@ Pelattava peli, jossa on
 - tuhoutuva ympäristö
 - satunnaisesti luodut kentät
 - automaattiset testit.
-
-Versiohallinta on GitHubissa.
