@@ -6,6 +6,10 @@ voi ampua tai räjäyttää hajalle.
 
 Peli on kehityksessä, mutta pelattavissa.
 
+![Dynamiitti hajottaa karjatilan](kuvat/rajahdys.png)
+
+![Talon kulma on romahtanut ja palaa](kuvat/romahdus.png)
+
 ## Kokeile peliä
 
 Lataa uusin zip-paketti [Releases-sivulta](https://github.com/OnniTorppa/lankkaripeli/releases/latest)
