@@ -7,6 +7,8 @@ const Pictures := preload("res://scripts/pictures.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Unit := preload("res://scripts/unit.gd")
 const Prop := preload("res://scripts/prop.gd")
+const Crops := preload("res://scripts/crops.gd")
+const Cow := preload("res://scripts/cow.gd")
 const Combat := preload("res://scripts/combat.gd")
 const EnemyAI := preload("res://scripts/enemy_ai.gd")
 const Voxels := preload("res://scripts/voxels.gd")
@@ -96,6 +98,7 @@ static var practice: Dictionary = {}   # harjoituksen varusteet: {"weapons", "me
 static var map_kind := ""              # "" = arvotaan, "test" = testikenttä
 static var map_seed := 0               # 0 = arvotaan
 
+const SENSE := Color(1.0, 0.25, 0.15, 0.6)
 const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail", "trap"]
 const CARRIED: Array[String] = ["tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug"]
 
@@ -150,6 +153,10 @@ var _roof_state: Array = []
 var _met: Dictionary = {}   # viholliset, jotka pelaajan puoli on jo nähnyt
 var _watchers: Array = []   # ks. _look_out
 var _exit_overlay := TileOverlay.new(0.96, 0.012)
+var _sense_overlay := TileOverlay.new(0.98, 0.011)   # hiipiessä: missä viholliset huomaisivat pelaajan (kohta 151)
+var _senses: Dictionary = {}     # vihollinen -> ruudut
+var _sense_of: Unit              # vain tämän alue näkyy, null = kaikkien
+var _crops := Crops.new()
 var _goal_label := Label3D.new()
 var _start := NO_CELL            # lähtöpaikka, josta tehtävästä poistutaan
 var _safe := NO_CELL
@@ -193,7 +200,11 @@ var _ducked: Array[Unit] = []  # nousevat ylös, kun tunneli loppuu
 var _on_lamp := false            # hiiri on lyhdyn päällä
 var _challenge := ""
 var _challenge_lost := false
-var _herds: Array[Dictionary] = []     # {pen, cows, nodes}
+var _herds: Array[Dictionary] = []     # aitauksessa olevat laumat: {pen, cows}
+var _cows: Array[Cow] = []             # elävät lehmät, myös karanneet
+var _carcasses: Array[Cow] = []
+var _spooked: Array = []               # [lauma, mistä osuma tuli, kuka osui]
+var _cow_dice := RandomNumberGenerator.new()   # omat nopat, joten taistelun muut heitot eivät muutu
 var _spills: Array[Vector3i] = []      # kaatuvat vesitornit
 var _stampedes: Array = []             # [lauma, rikottu aidan ruutu, kuka rikkoi]
 var _waiting: Array[Unit] = []         # väijytykseen saapuvat viholliset
@@ -308,10 +319,11 @@ func _ready() -> void:
 	_rainfall = _scenery.set_weather(sky)
 	_set_sight()
 	_add_herds()
+	_crops.setup(map.get("crops", {}))
 	_fog.setup(grid.size)
-	for overlay: TileOverlay in [_danger_overlay, _exit_overlay, _range_overlay, _path_overlay]:
+	for overlay: TileOverlay in [_danger_overlay, _sense_overlay, _exit_overlay, _range_overlay, _path_overlay]:
 		overlay.shown = _is_shown
-	for node: Node in [_fog, _danger_overlay, _exit_overlay, _range_overlay, _path_overlay, _cursor_overlay, _arc, _rig, _effects, _flames, _debris, _hud]:
+	for node: Node in [_fog, _crops, _danger_overlay, _sense_overlay, _exit_overlay, _range_overlay, _path_overlay, _cursor_overlay, _arc, _rig, _effects, _flames, _debris, _hud]:
 		add_child(node)
 	for i in 4:
 		var label := Label3D.new()
@@ -857,6 +869,7 @@ func _run_enemy_turn() -> void:
 		_range_overlay.show_tiles(_watch_tiles(player.watch["weapon"], player.watch["aim"]))
 	_update_status()
 	_danger_overlay.show_tiles({})
+	_sense_overlay.show_tiles({})
 	if friends.any(func(f: Unit) -> bool: return not f.captive and not f.data.get("thing", false)):
 		_hud.show_turn(Lang.f("Vuoro %d: toverit", turn_number), FRIEND_COLOR)
 		for friend: Unit in friends.duplicate():
@@ -895,6 +908,9 @@ func _run_enemy_turn() -> void:
 			return
 	await _tick_tnt()
 	if state == State.OVER:
+		return
+	await _herd_turn()
+	if not is_inside_tree():
 		return
 	if _tunnel > 1:
 		_tunnel -= 1
@@ -1046,6 +1062,16 @@ func _update_fog() -> void:
 	for body in _corpses:
 		if not body["node"].visible and _glimpsed(body["cell"]):
 			body["node"].show()
+	if not grid.crop.is_empty():
+		var near: Array = ([player] + friends + enemies.filter(func(e: Unit) -> bool: return e.visible)).map(func(u: Unit) -> Vector4: return Vector4(u.position.x, 0, u.position.z, 1.15))
+		if _hover != NO_CELL:
+			near.push_front(Vector4(_hover.x + 0.5, 0, _hover.y + 0.5, 0.8))
+		_crops.fade(near)
+	for cow in _cows:
+		cow.node.visible = _glimpsed(cow.cell) or _glimpsed(Vector3i(floori(cow.node.position.x), floori(cow.node.position.z), 0))
+	for cow in _carcasses:
+		if not cow.node.visible and _glimpsed(cow.cell):
+			cow.node.show()
 	if _prisoner != null and _prisoner.captive:
 		_prisoner.visible = _glimpsed(_prisoner.cell)
 
@@ -1217,7 +1243,7 @@ func _raise_alarm(enemy: Unit, news := {}) -> void:
 	_lose_challenge("quiet")
 	enemy.idle_turns = 0
 	enemy.face(player.cell)
-	_effects.text(enemy.position, "!", Color("ffd040"))
+	_float(enemy, Vector3.ZERO, "!", Color("ffd040"))
 	for other in enemies:
 		if not other.alert and Combat.distance(other.cell, enemy.cell) <= _shout(enemy):
 			_raise_alarm(other, news)
@@ -1317,6 +1343,12 @@ func _pick_target(unit: Unit) -> Unit:
 func _beat(unit: Unit, seconds: float) -> void:
 	if _seen(unit):
 		await _pause(seconds)
+
+
+## Kelluva teksti hahmon päällä. Piilossa olevasta ei näy mitään.
+func _float(unit: Unit, up: Vector3, text: String, color: Color) -> void:
+	if _seen(unit):
+		_effects.text(unit.position + up, text, color)
 
 
 func _say(unit: Unit, text: String, words := "", color := Color.WHITE) -> void:
@@ -2332,6 +2364,22 @@ func _note(what: String, target: Variant = null) -> void:
 	deeds.append([turn_number, player.cell, weapon, mode, what, target])
 
 
+## Viljassa kulkeminen kahisee, hiipiminen ei.
+func _rustle(path: Array[Vector3i]) -> void:
+	if player.sneaking or player.hp <= 0:
+		return
+	for c in path:
+		if grid.crop.has(c):
+			_noise(c, int(Rules.section("nature")["crop"]["rustle"]), player)
+
+
+## Vilja paloi tai kaatui eikä enää rajoita näkemistä.
+func _fell_crop(c: Vector3i, how: String) -> void:
+	if grid.crop.erase(c):
+		_crops.mark(Vector2i(c.x, c.y), how)
+		grid.sight.clear()
+
+
 ## Näkyykö ruudusta vihollinen, jota pelaajan puoli ei nyt näe. Taistelussa pysäyttää vain ennen näkemätön.
 func _meets(c: Vector3i) -> bool:
 	return enemies.any(func(e: Unit) -> bool:
@@ -2359,6 +2407,7 @@ func try_move(target: Vector3i) -> bool:
 	var pull := _pull_body(path)
 	await _move_unit(player, path, cost)
 	_drop_behind(from, path, pull)
+	_rustle(path.slice(0, path.find(player.cell) + 1))
 	_pick_up(path.slice(0, path.find(player.cell) + 1))
 	_run_shot = player.stat("run_shot") > 0.0 and not _run_used
 	if player.cell.z != level:
@@ -2527,7 +2576,7 @@ func _spill(center: Vector3i) -> void:
 		if unit.hp <= 0 or unit.data.get("thing", false) or not near.call(unit.cell):
 			continue
 		_put_off(unit)
-		_effects.text(unit.position, Lang.t("Kaatui! -1 toiminto"), Color("9fd0ff"))
+		_float(unit, Vector3.ZERO, Lang.t("Kaatui! -1 toiminto"), Color("9fd0ff"))
 		if unit == player and state != State.ENEMY:
 			player.actions = maxi(0, player.actions - 1)
 		else:
@@ -2543,15 +2592,179 @@ func _spill(center: Vector3i) -> void:
 ## Karjan mallit aitauksiin.
 func _add_herds() -> void:
 	for herd: Dictionary in _map.get("herds", []):
-		var nodes: Array = []
+		var kept := {"pen": herd["pen"], "cows": herd["cows"]}
 		for c: Vector3i in herd["cows"]:
 			var node := Voxels.build(VoxelProps.thing("cow"))
 			node.position = Unit.cell_to_world(c)
 			node.rotation.y = float(absi(hash(c)) % 4) * PI / 2.0 + 0.3
 			add_child(node)
-			nodes.append(node)
-		_herds.append({"pen": herd["pen"], "cows": herd["cows"], "nodes": nodes})
+			var cow := Cow.new(c, kept)
+			cow.node = node
+			_cows.append(cow)
+		_herds.append(kept)
+	_cow_dice.seed = hash([map_seed, "lehmät"])
 
+
+func _cow_at(c: Vector3i) -> Cow:
+	for cow in _cows:
+		if cow.cell == c:
+			return cow
+	return null
+
+
+func _heads(herd: Dictionary) -> Array:
+	return _cows.filter(func(cow: Cow) -> bool: return is_same(cow.herd, herd))
+
+
+## Osuma lehmään: koko lauma lähtee karkuun, kun vauriot on laskettu (_settle).
+func _hurt_cow(cow: Cow, amount: int, from: Vector3i) -> void:
+	if cow.level == Prop.Level.NONE or amount <= 0:
+		return
+	cow.damage(amount)
+	var at := Unit.cell_to_world(cow.cell)
+	if _in_sight(cow.cell):
+		_effects.text(at, Lang.f("%s -%d", [cow.display_name, amount]), Color("ffe0b0"))
+		_effects.smoke(at + Vector3(0, 0.6, 0), 3, 0.6)
+	if cow.level == Prop.Level.NONE:
+		_cows.erase(cow)
+		_carcasses.append(cow)
+		grid.blocked.erase(cow.cell)
+		grid.forget_routes()
+		cow.node.create_tween().tween_property(cow.node, "rotation:z", PI / 2.0, 0.35)
+		if _in_sight(cow.cell):
+			_hud.add_log(Lang.t("Lehmä kuoli"))
+	if not _spooked.any(func(s: Array) -> bool: return is_same(s[0], cow.herd)):
+		_spooked.append([cow.herd, from, _attacker])
+
+
+## Aitauksessa oleva lauma murtaa aidan poispäin ampujasta, karannut juoksee heti.
+func _spook(herd: Dictionary, from: Vector3i, owner: Variant) -> void:
+	var heads := _heads(herd)
+	if heads.is_empty() or _stampedes.any(func(s: Array) -> bool: return is_same(s[0], herd)):
+		return
+	for cow: Cow in heads:
+		cow.scare(from, int(Rules.section("nature")["cow"]["scared"]))
+	if herd in _herds:
+		var gap := _way_out(herd, from)
+		if gap != NO_CELL:
+			_attacker = owner if is_instance_valid(owner) else null
+			_damage_prop(grid.props[gap], ceili(grid.props[gap].hp), heads[0].cell)
+			return
+	_drive(heads)
+
+
+## Aidan kohta, josta lauma pääsee ulos mahdollisimman suoraan poispäin.
+func _way_out(herd: Dictionary, from: Vector3i) -> Vector3i:
+	var pen: Rect2i = herd["pen"]
+	var middle := pen.position + pen.size / 2
+	var away := Vector2(middle.x - from.x, middle.y - from.y).normalized()
+	var best := NO_CELL
+	var best_score := -INF
+	for x in range(pen.position.x, pen.end.x):
+		for y in range(pen.position.y, pen.end.y):
+			var c := Vector3i(x, y, 0)
+			var side := Vector2i(int(x == pen.end.x - 1) - int(x == pen.position.x), int(y == pen.end.y - 1) - int(y == pen.position.y))
+			if absi(side.x) + absi(side.y) != 1 or not grid.props.has(c) or grid.props[c].kind != "f":
+				continue
+			var beyond := c + Vector3i(side.x, side.y, 0)
+			if not grid.in_bounds(beyond) or grid.props.has(beyond):
+				continue
+			var score := Vector2(side).dot(away) * 100.0 - Vector2(x - middle.x, y - middle.y).length()
+			if score > best_score:
+				best = c
+				best_score = score
+	return best
+
+
+## Ääni säikäyttää lähellä olevat lehmät, myös seinän läpi. Ne juoksevat kierroksen lopussa.
+func _startle(at: Vector3i, reach: int) -> void:
+	for cow in _cows:
+		if Combat.distance(cow.cell, at) <= reach:
+			cow.scare(at, int(Rules.section("nature")["cow"]["scared"]))
+
+
+## Kaikki lehmät liikkuvat yhtä aikaa ennen pelaajan vuoroa.
+func _herd_turn() -> void:
+	if _cows.is_empty():
+		return
+	var time := _drive(_cows)
+	for cow in _cows:
+		cow.scared = maxi(0, cow.scared - 1)
+	if time > 0.0:
+		await _pause(time)
+
+
+## Siirtää lehmät ja palauttaa näkyvän liikkeen keston.
+func _drive(cows: Array) -> float:
+	var longest := 0.0
+	for cow: Cow in cows:
+		var path := _cow_path(cow)
+		if path.is_empty():
+			continue
+		var shown := _in_sight(cow.cell) or path.any(_in_sight)
+		grid.blocked.erase(cow.cell)
+		cow.cell = path[-1]
+		grid.blocked[cow.cell] = cow.display_name
+		var step := minf(0.3, 0.8 / path.size())
+		var tween := cow.node.create_tween()
+		var before := cow.node.position
+		for c in path:
+			var next := Unit.cell_to_world(c)
+			var way := next - before
+			tween.tween_callback(func() -> void: cow.node.rotation.y = atan2(-way.x, -way.z))
+			tween.tween_property(cow.node, "position", next, step)
+			before = next
+		if shown:
+			longest = maxf(longest, step * path.size())
+	grid.forget_routes()
+	return longest
+
+
+## Säikähtänyt lehmä juoksee poispäin, rauhallinen siirtyy joskus ruudun.
+func _cow_path(cow: Cow) -> Array[Vector3i]:
+	var rules: Dictionary = Rules.section("nature")["cow"]
+	var dangers: Array = fires.keys().filter(func(c: Vector3i) -> bool: return Combat.distance(c, cow.cell) <= int(rules["fire_sight"]) and Combat.can_see(grid, cow.cell, c))
+	if cow.scared > 0:
+		dangers.append(cow.fear)
+	# Aitauksesta ei kävellä ulos portista, vain ryntäys vie ulos.
+	var penned: bool = _herds.any(func(h: Dictionary) -> bool: return is_same(h, cow.herd))
+	var fits := func(c: Vector3i) -> bool: return (not penned or cow.herd["pen"].grow(-1).has_point(Vector2i(c.x, c.y))) and _cow_fits(c)
+	var none: Array[Vector3i] = []
+	if dangers.is_empty():
+		if _cow_dice.randf() >= float(rules["wander"]):
+			return none
+		var ways: Array = Combat.ORTHOGONAL.map(func(d: Vector3i) -> Vector3i: return cow.cell + d).filter(fits)
+		if ways.is_empty():
+			return none
+		none.append(ways[_cow_dice.randi_range(0, ways.size() - 1)])
+		return none
+	var hot := grid.hot
+	grid.hot = fires
+	var reach := grid.flood(cow.cell, float(rules["run"]))
+	grid.hot = hot
+	var gap := func(c: Vector3i) -> float:
+		return dangers.map(func(d: Vector3i) -> float: return Combat.plan(c - d).length()).min()
+	var best := cow.cell
+	var best_score: float = gap.call(best)
+	for c: Vector3i in reach["cost"]:
+		var score: float = gap.call(c) - 0.1 * reach["cost"][c]
+		if score > best_score and fits.call(c):
+			best = c
+			best_score = score
+	return Grid.path_to(reach, best)
+
+
+## Lehmä ei jää sisälle, kapeaan kulkuaukkoon, tavaroiden päälle eikä tehtävän kohteen eteen.
+func _cow_fits(c: Vector3i) -> bool:
+	if c.z != 0 or c == _start or not grid.is_free(c) or fires.has(c) or grid.floors.has(c - Grid.BELOW):
+		return false
+	var shut := func(d: Vector3i) -> bool: return not grid.in_bounds(c + d) or grid.props.has(c + d) or grid.blocked.has(c + d)
+	if (shut.call(Vector3i(1, 0, 0)) and shut.call(Vector3i(-1, 0, 0))) or (shut.call(Vector3i(0, 1, 0)) and shut.call(Vector3i(0, -1, 0))):
+		return false
+	for spot: Vector3i in [_target, _safe, _horse_cell]:
+		if spot != NO_CELL and Combat.distance(spot, c) <= 1:
+			return false
+	return not (_dropped + _bags + _bodies + _corpses + tnt_list).any(func(item: Dictionary) -> bool: return item["cell"] == c)
 
 ## Lauma juoksee rikotusta aidan kohdasta suoraan ulos kolmen ruudun levyisenä.
 func _stampede(herd: Dictionary, gap: Vector3i, owner: Unit) -> void:
@@ -2577,28 +2790,44 @@ func _stampede(herd: Dictionary, gap: Vector3i, owner: Unit) -> void:
 			lane[c] = true
 			if side == 0:
 				far = c
-	for c: Vector3i in herd["cows"]:
-		grid.blocked.erase(c)
+	var heads := _heads(herd)
+	if heads.is_empty():
+		return
+	for cow: Cow in heads:
+		grid.blocked.erase(cow.cell)
 	grid.changed()
 	_hud.add_log(Lang.t("Karja karkasi aitauksesta!"))
 	_noise(gap, int(Rules.section("alert")["gunshot"]))
-	for i in herd["nodes"].size():
-		var node: Node3D = herd["nodes"][i]
-		var tween := node.create_tween()
-		node.look_at(Unit.cell_to_world(gap) + Vector3(0, 0.001, 0), Vector3.UP)
-		tween.tween_property(node, "position", Unit.cell_to_world(gap + across * (i % 3 - 1)) if i > 0 else Unit.cell_to_world(gap), 0.35)
-		tween.tween_callback(func() -> void: node.rotation.y = atan2(-out.x, -out.y))
-		tween.tween_property(node, "position", Unit.cell_to_world(far + across * (i % 3 - 1)), 0.09 * maxf(4.0, Combat.plan(far - gap).length())).set_delay(i * 0.08)
-		tween.tween_property(node, "scale", Vector3.ONE * 0.01, 0.25)
-		tween.tween_callback(node.queue_free)
 	for unit: Unit in grid.units.values():
 		if not lane.has(unit.cell) or unit.hp <= 0 or state == State.OVER:
 			continue
 		_step_aside(unit, lane)
 		var amount := Combat.roll(rng, rules["herd_damage"])
-		_hud.add_log(Lang.f("%s jäi karjan jalkoihin, %d vauriota", [unit.display_name, _lost(unit, amount, owner)]))
+		if _seen(unit):
+			_hud.add_log(Lang.f("%s jäi karjan jalkoihin, %d vauriota", [unit.display_name, _lost(unit, amount, owner)]))
 		_blame(owner if is_instance_valid(owner) else null, "herd")
 		_hurt(unit, amount)
+	# Lauma jää kentälle radan loppupäähän.
+	var spots := lane.keys()
+	for i in heads.size():
+		var cow: Cow = heads[i]
+		var want := far + across * (i % 3 - 1)
+		spots.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Combat.plan(a - want).length() < Combat.plan(b - want).length())
+		var end := grid.nearest_free(want)
+		for c: Vector3i in spots:
+			if _cow_fits(c):
+				end = c
+				break
+		cow.cell = end
+		cow.scare(gap, int(rules["cow"]["scared"]))
+		grid.blocked[end] = cow.display_name
+		var node := cow.node
+		var tween := node.create_tween()
+		node.look_at(Unit.cell_to_world(gap) + Vector3(0, 0.001, 0), Vector3.UP)
+		tween.tween_property(node, "position", Unit.cell_to_world(gap + across * (i % 3 - 1)) if i > 0 else Unit.cell_to_world(gap), 0.35)
+		tween.tween_callback(func() -> void: node.rotation = Vector3(0, atan2(-out.x, -out.y), 0))
+		tween.tween_property(node, "position", Unit.cell_to_world(end), 0.09 * maxf(4.0, Combat.plan(end - gap).length())).set_delay(i * 0.08)
+	grid.changed()
 
 
 ## Siirtää hahmon lähimpään vapaaseen ruutuun, joka ei ole kielletty.
@@ -3033,7 +3262,7 @@ func _errand_path(enemy: Unit, free: Array) -> Array[Vector3i]:
 			_end_errand(enemy)
 	elif not job.has("told") and job["kind"] != "stroll" and _seen(enemy):
 		job["told"] = true
-		_effects.text(enemy.position, Lang.t(Rules.section("errands")["needs"][job["kind"]]["text"]), Color("fff0d0"))
+		_float(enemy, Vector3.ZERO, Lang.t(Rules.section("errands")["needs"][job["kind"]]["text"]), Color("fff0d0"))
 	return path
 
 
@@ -3291,8 +3520,9 @@ func _slip_away(unit: Unit) -> bool:
 		_stand_up(unit)
 		if not unit.retreat_shown:
 			unit.retreat_shown = true
-			_effects.text(unit.position, Lang.t("Karkuun!"), Color("ffd040"))
-			_hud.add_log(Lang.f("%s yrittää karata kentän reunalle!" if _train == null else "%s yrittää hypätä junasta!", unit.display_name))
+			_float(unit, Vector3.ZERO, Lang.t("Karkuun!"), Color("ffd040"))
+			if _seen(unit):
+				_hud.add_log(Lang.f("%s yrittää karata kentän reunalle!" if _train == null else "%s yrittää hypätä junasta!", unit.display_name))
 			await _pause(0.4)
 		var path := _escape(unit, on_edge)
 		if not path.is_empty():
@@ -4191,6 +4421,10 @@ func _aim_cone(c: Vector3i, prop: Prop, out: Dictionary) -> void:
 			var through := Combat.shotgun_share_unit(grid, player.cell, enemy.cell, c, enemy.defence_from(player), stats)
 			parts.append(Lang.f("%s: vaurio %d-%d%s", [enemy.display_name, roundi(limits[0] * through),
 					roundi(limits[1] * through), "" if through == 1.0 else Lang.t(" (suojassa)")]))
+	for cow in _cows:
+		if Combat.in_cone(grid, player.cell, c, cow.cell, stats):
+			var through := Combat.shotgun_share(grid, player.cell, cow.cell, c, stats)
+			parts.append(Lang.f("%s: vaurio %d-%d%s", [cow.display_name, roundi(limits[0] * through), roundi(limits[1] * through), ""]))
 	var props := Combat.shotgun_props(grid, player.cell, c, stats)
 	if out["targets"].any(_off_guard):
 		stats["crit"] = float(stats["crit"]) + _ambush_crit(weapon)
@@ -4214,6 +4448,8 @@ func _aim_cone(c: Vector3i, prop: Prop, out: Dictionary) -> void:
 
 
 func _prop_hint(prop: Prop, limits: Array) -> String:
+	if prop is Cow:
+		return Lang.f("%s, vaurio %d-%d", [_cow_text(prop), limits[0], limits[1]])
 	return Lang.f("Kohteena suoja: %s, %s cover %d / %d HP, vaurio %d-%d", [prop.display_name,
 			"full" if prop.level == Prop.Level.FULL else "half", ceili(prop.hp), prop.max_hp(), limits[0], limits[1]])
 
@@ -4412,7 +4648,7 @@ func _fire_gun(shooter: Unit, target: Unit, id: String, headshot := false, how :
 		var damage := _land(shooter, target, kind, info, stats, result["line"], headshot)
 		_after_hit(shooter, kind, at, damage)
 	else:
-		_effects.text(target.position, Lang.t("Huti"), Color.WHITE)
+		_float(target, Vector3.ZERO, Lang.t("Huti"), Color.WHITE)
 		_sounds.play("miss", target.position)
 		var cover: Prop = info["cover"]
 		if cover != null and rng.randf() < float(Rules.section("combat")["miss_hits_cover_chance"]):
@@ -4451,6 +4687,8 @@ func _shrapnel(shooter: Unit, at: Vector3i, amount: int) -> void:
 			_hurt(grid.units[c], amount)
 		if grid.props.has(c):
 			_damage_prop(grid.props[c], amount, at)
+		if _cow_at(c) != null:
+			_hurt_cow(_cow_at(c), amount, at)
 
 
 ## Haulikko osuu kaikkeen kartiossa. Ensimmäinen linjalla ottaa täyden vaurion,
@@ -4468,6 +4706,7 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 		var cover := Combat.cover_for(grid, target.cell, shooter.cell)
 		if cover != null and not props.has(cover.cell) and not Combat.is_own_cover(shooter.cell, cover.cell, aim):
 			props[cover.cell] = Combat.shotgun_share(grid, shooter.cell, cover.cell, aim, stats)
+	var herd: Array = _cows.filter(func(cow: Cow) -> bool: return Combat.in_cone(grid, shooter.cell, aim, cow.cell, stats)).map(func(cow: Cow) -> Array: return [cow, Combat.shotgun_share(grid, shooter.cell, cow.cell, aim, stats)])
 	_mark_unaware(shooter)
 	_spend_shot(shooter, id, barrels, aim)
 	_effects.tracer(shooter.muzzle(), Unit.cell_to_world(aim) + Vector3(0, 0.8, 0))
@@ -4475,6 +4714,8 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 		var amount := roundi(Combat.roll(rng, limits) * props[c] * _prop_factor(id, grid.props[c]))
 		if amount > 0:
 			_damage_prop(grid.props[c], amount, shooter.cell)
+	for hit: Array in herd:
+		_hurt_cow(hit[0], roundi(Combat.roll(rng, limits) * hit[1]), shooter.cell)
 	_begin_batch()
 	for i in targets.size():
 		var target: Unit = targets[i]
@@ -4490,22 +4731,28 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 			_hurt(target, passed, crit, "torso")
 			if target.hp > 0 and barrels == 2 and shooter.stat("shock") > 0.0 and Rules.has_tag(id, "haulikko"):
 				target.stunned = 1
-				_effects.text(target.position + Vector3(0, 0.9, 0), Lang.t("Järkyttyi"), Color("ffd040"))
+				_float(target, Vector3(0, 0.9, 0), Lang.t("Järkyttyi"), Color("ffd040"))
 			if target.hp > 0 and shooter.stat("shotgun_push") > 0.0 and Combat.distance(shooter.cell, target.cell) <= int(Rules.section("techniques")["push_range"]):
 				_push(target, shooter.cell, int(shooter.stat("shotgun_push")))
 			if target.hp > 0 and Rules.mods(id).has("bell"):
-				_effects.text(target.position + Vector3(0, 0.9, 0), Lang.t("Kirkonkello!"), Color("ffd040"))
+				_float(target, Vector3(0, 0.9, 0), Lang.t("Kirkonkello!"), Color("ffd040"))
 				_push(target, shooter.cell, int(Rules.section("unique")["bell_push"]))
 		else:
-			_effects.text(target.position, Lang.t("Suoja pysäytti"), Color.WHITE)
+			_float(target, Vector3.ZERO, Lang.t("Suoja pysäytti"), Color.WHITE)
 	_forget_unaware()
 	_settle()
 	_end_batch()
 	await _pause(0.6)
 
 
+func _cow_text(cow: Cow) -> String:
+	return Lang.f("%s %d / %d HP", [cow.display_name, ceili(cow.hp), cow.max_hp()])
+
+
 ## Vaurion kerroin esteisiin. Hakku ei tehoa metalliin.
 func _prop_factor(id: String, prop: Prop) -> float:
+	if prop is Cow:
+		return 1.0
 	return float(Rules.weapon(id).get("metal_multiplier" if prop.material == "metalli" else "prop_multiplier", 1.0))
 
 
@@ -4514,7 +4761,7 @@ func _thing(c: Vector3i) -> Prop:
 	var prop: Prop = grid.props.get(c)
 	if prop == null and grid.floors.has(c) and grid.floors[c].kind == "-":
 		prop = grid.floors[c]
-	return prop
+	return _cow_at(c) if prop == null else prop
 
 
 ## Laukaus suoraan esteeseen.
@@ -4553,6 +4800,7 @@ func _spend_shot(shooter: Unit, id: String, amount: int, aim: Vector3i, counts :
 		var loud := int(Rules.section("unique")["quiet_noise"] if Rules.mods(id).has("quiet") else Rules.section("alert")["gunshot"])
 		loud = mini(loud, int(_weather.get("gunshot", 99)))
 		_noise(shooter.cell, loud, shooter)
+		_startle(shooter.cell, mini(loud, int(Rules.section("nature")["cow"]["shot"])))
 		# Kuuloetäisyydeltä sumusta ammuttu laukaus paljastaa ampujan.
 		if shooter.side == 1 and not _seen(shooter) and Combat.distance(shooter.cell, player.cell) <= player.hears(loud):
 			shooter.revealed = true
@@ -4604,7 +4852,7 @@ func _melee_hit(attacker: Unit, target: Unit, id: String, how: String, extra: in
 	var info := Combat.hit_info(grid, attacker.cell, target.cell, false, stats)
 	var result := _roll_hit(attacker, target, info)
 	if not result["hit"]:
-		_effects.text(target.position, Lang.t("Huti"), Color.WHITE)
+		_float(target, Vector3.ZERO, Lang.t("Huti"), Color.WHITE)
 		_hud.add_log(result["line"] + Lang.t("isku meni ohi"))
 		return
 	_land(attacker, target, id, info, stats, result["line"])
@@ -4619,10 +4867,10 @@ func _melee_effects(attacker: Unit, target: Unit, id: String, how: String) -> vo
 	_cut_by[target] = attacker
 	if Rules.mods(id).has("venom"):
 		target.poison = int(Rules.section("unique")["venom_turns"])
-		_effects.text(target.position + Vector3(0, 1.2, 0), Lang.t("Myrkytys"), Color("90e050"))
+		_float(target, Vector3(0, 1.2, 0), Lang.t("Myrkytys"), Color("90e050"))
 	if Rules.has_tag(id, "machete") and attacker.stat("machete_bleed") > 0.0:
 		target.bleed = int(Rules.section("melee")["bleed_turns"])
-		_effects.text(target.position + Vector3(0, 0.9, 0), Lang.t("Vuotaa verta"), Color("ff7060"))
+		_float(target, Vector3(0, 0.9, 0), Lang.t("Vuotaa verta"), Color("ff7060"))
 
 
 ## Molemmat heittävät. Torjuja lyö takaisin, jos hänen tuloksensa on parempi.
@@ -4638,7 +4886,7 @@ func _parry(attacker: Unit, target: Unit, id: String, how: String, extra: int) -
 		_land(attacker, target, id, info, stats, line, false, int(Rules.section("melee")["parry_damage"]))
 		_melee_effects(attacker, target, id, how)
 		return
-	_effects.text(target.position, Lang.t("Torjui!"), Color("ffd040"))
+	_float(target, Vector3.ZERO, Lang.t("Torjui!"), Color("ffd040"))
 	_hud.add_log(line + (Lang.t("torjui ja lyö takaisin") if mine > his else "torjui"))
 	if mine > his:
 		await _wind_up(target, own, attacker.cell)
@@ -4682,7 +4930,7 @@ func _bleed() -> void:
 			if amount > 0:
 				unit.take_damage(amount)
 				if _seen(unit):
-					_effects.text(unit.position, "-%d" % amount, Color("ff6040"))
+					_float(unit, Vector3.ZERO, "-%d" % amount, Color("ff6040"))
 				_say(unit, Lang.t("haava vuotaa"))
 				await _beat(unit, 0.3)
 		for part: Array in [["bleed", Lang.t("vuotaa verta"), int(Rules.section("melee")["bleed"])], ["poison", Lang.t("kärsii myrkystä"), int(Rules.section("unique")["venom"])]]:
@@ -4727,7 +4975,7 @@ func _throw_knife(thrower: Unit, target: Unit) -> void:
 	if result["hit"]:
 		_land(thrower, target, "knife", info, stats, result["line"])
 	else:
-		_effects.text(target.position, Lang.t("Huti"), Color.WHITE)
+		_float(target, Vector3.ZERO, Lang.t("Huti"), Color.WHITE)
 		_hud.add_log(result["line"] + Lang.t("puukko meni ohi"))
 	_forget_unaware()
 	_settle()
@@ -4862,13 +5110,14 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	amount = _softened(unit, amount, _attacker if is_instance_valid(_attacker) else _culprit, place)
 	if plated:
 		unit.plate -= 1
-		_effects.text(unit.position + Vector3(0, 0.9, 0), Lang.t("Rintalevy!") if unit.plate > 0 else Lang.t("Rintalevy hajosi"), Color("c8d0d8"))
+		_float(unit, Vector3(0, 0.9, 0), Lang.t("Rintalevy!") if unit.plate > 0 else Lang.t("Rintalevy hajosi"), Color("c8d0d8"))
 	var saved := _clings(unit, amount)
 	if saved:
 		unit.last_breath_used = true
 		amount = unit.hp - 1
-		_effects.text(unit.position + Vector3(0, 0.9, 0), Lang.t("Viimeinen hengähdys!"), Color("ffd040"))
-		_hud.add_log(Lang.f("%s: viimeinen hengähdys", unit.display_name))
+		_float(unit, Vector3(0, 0.9, 0), Lang.t("Viimeinen hengähdys!"), Color("ffd040"))
+		if _seen(unit):
+			_hud.add_log(Lang.f("%s: viimeinen hengähdys", unit.display_name))
 	if unit.side == 1 and _attacker == player:
 		tally["hardest"] = maxi(tally["hardest"], amount)
 	unit.take_damage(amount)
@@ -4877,15 +5126,16 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	if _attacker != null and is_instance_valid(_attacker) and _attacker != unit:
 		_attacker.scored[unit] = true
 	if unit == _wanted and unit.hp <= 0:
-		_effects.text(unit.position, Lang.t("Tyrmätty!"), Color("ffd040"))
+		_float(unit, Vector3.ZERO, Lang.t("Tyrmätty!"), Color("ffd040"))
 		_knock_out(unit)
 		return
 	_sounds.play("hit", unit.position)
-	_effects.text(unit.position, Lang.f("%s-%d", [Lang.t("KRITTI ") if crit else "", amount]), Color("ff5040"))
+	_float(unit, Vector3.ZERO, Lang.f("%s-%d", [Lang.t("KRITTI ") if crit else "", amount]), Color("ff5040"))
 	var blood: Array = []
 	for i in mini(24, 6 + amount / 8):
 		blood.append([unit.position + Vector3(randf() - 0.5, 1.6 + randf(), randf() - 0.5) * 0.5, Color("c8203c")])
-	_debris.burst(blood, Voxels.PERSON_SIZE, unit.position + Vector3(0, 0.7, 0), 2.5)
+	if _seen(unit):
+		_debris.burst(blood, Voxels.PERSON_SIZE, unit.position + Vector3(0, 0.7, 0), 2.5)
 	if unit.hp > 0:
 		if unit.side == 1:
 			var hitter: Unit = _attacker if _attacker != null and is_instance_valid(_attacker) and _attacker.side == 0 and not _smoulder else null
@@ -5001,13 +5251,17 @@ func _give_injury(unit: Unit, id: String) -> void:
 	tally["injuries"] += int(unit == player)
 	unit.refresh_stats()
 	unit.heal(0)
-	_effects.text(unit.position + Vector3(0, 0.5, 0), all[id]["name"], Color("ff9a40"))
-	_hud.add_log(Lang.f("%s: %s (%s)", [unit.display_name, all[id]["name"].to_lower(), Rules.injury_text(id, unit.injuries)]))
+	_float(unit, Vector3(0, 0.5, 0), all[id]["name"], Color("ff9a40"))
+	if _seen(unit):
+		_hud.add_log(Lang.f("%s: %s (%s)", [unit.display_name, all[id]["name"].to_lower(), Rules.injury_text(id, unit.injuries)]))
 
 
 ## from: ruutu, josta vaurio tulee. Voxelit irtoavat esteen siltä puolelta.
 ## quiet: palava esine hajoaa vähitellen ilman lukuja ja lokirivejä.
 func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0, quiet := false) -> void:
+	if prop is Cow:
+		_hurt_cow(prop, amount, from)
+		return
 	var tall := prop.level == Prop.Level.FULL
 	var changed := prop.damage(amount)
 	var at := Unit.cell_to_world(prop.cell)
@@ -5105,7 +5359,8 @@ func _settle() -> void:
 	for unit in victims:
 		if unit.hp > 0:
 			var amount := Combat.roll(rng, Rules.section("combat")["debris_damage"])
-			_hud.add_log(Lang.f("%s jäi romahduksen alle, %d vauriota", [unit.display_name, _lost(unit, amount, _culprit)]))
+			if _seen(unit):
+				_hud.add_log(Lang.f("%s jäi romahduksen alle, %d vauriota", [unit.display_name, _lost(unit, amount, _culprit)]))
 			_blame(null, "debris")
 			_hurt(unit, amount)
 	for unit: Unit in grid.units.values():
@@ -5132,6 +5387,8 @@ func _settle() -> void:
 					item["node"].hide()
 	while not _spills.is_empty() and state != State.OVER:
 		_spill(_spills.pop_back())
+	while not _spooked.is_empty() and state != State.OVER:
+		_spook.callv(_spooked.pop_back())
 	while not _stampedes.is_empty() and state != State.OVER:
 		_stampede.callv(_stampedes.pop_back())
 	if not _kegs.is_empty():
@@ -5285,6 +5542,9 @@ func _kindle(c: Vector3i, owner: Unit, turns: int, fresh: bool, age := 0) -> voi
 		_planks.erase(Vector2i(c.x, c.y))
 		turns = maxi(turns, int(Rules.section("burning")["plank_turns"]))
 	plank = plank or (fires.has(c) and fires[c]["plank"])
+	if grid.crop.has(c):
+		turns = maxi(turns, int(Rules.weapon("fire")["turns"]))
+		_fell_crop(c, "burnt")
 	if c.z == 0:
 		_scorched[Vector2i(c.x, c.y)] = true
 	_fire_near.clear()
@@ -5309,7 +5569,7 @@ func _is_bare(c: Vector3i) -> bool:
 
 
 func _can_catch(c: Vector3i) -> bool:
-	return not fires.has(c) and (_is_plank(c) or not _fuel(c).is_empty())
+	return not fires.has(c) and (_is_plank(c) or grid.crop.has(c) or not _fuel(c).is_empty())
 
 
 ## Palavan ruudun naapurit: sivut, yläpuoli ja alapuoli.
@@ -5335,6 +5595,8 @@ func _burn(cells: Array, owner: Unit, slow := false) -> void:
 			_set_alight(grid.units.get(c), owner)
 			if slow and grid.units.has(c):
 				_scorch(grid.units[c])
+		if _cow_at(c) != null:
+			_hurt_cow(_cow_at(c), Combat.roll(rng, data["damage"]), c)
 		for prop: Prop in _fuel(c):
 			prop.scorch()
 			_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), c, 2.0, true)
@@ -5570,7 +5832,7 @@ func _spread() -> void:
 		if near.is_empty():
 			continue
 		var next: Vector3i = near[rng.randi_range(0, near.size() - 1)]
-		var chance := float(rules["plank"]) if _is_plank(next) else 0.0
+		var chance := float(rules["plank"]) if _is_plank(next) else (float(Rules.section("nature")["crop"]["spread"]) if grid.crop.has(next) else 0.0)
 		for prop: Prop in _fuel(next):
 			chance = maxf(chance, float(rules["spread"][prop.material]))
 			if prop.material == "ruuti":
@@ -5823,8 +6085,9 @@ func _check_wires(unit: Unit) -> bool:
 			continue
 		stepped = true
 		tnt_list.erase(tnt)
-		_rig.focus(unit.position)
-		_effects.text(unit.position, Lang.t("Ansa!"), Color("ffd040"))
+		if _seen(unit):
+			_rig.focus(unit.position)
+		_float(unit, Vector3.ZERO, Lang.t("Ansa!"), Color("ffd040"))
 		await _pause(0.3)
 		tnt["node"].queue_free()
 		explode(tnt["cell"], tnt["kind"], owner)
@@ -5885,6 +6148,7 @@ func _tick_tnt() -> void:
 func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	var data: Dictionary = Rules.section("weapons")[id]
 	_noise(center, int(Rules.section("alert")["explosion"]))
+	_startle(center, int(Rules.section("nature")["cow"]["blast"]))
 	var lighter := owner if owner != null else (_culprit if id == "keg" and is_instance_valid(_culprit) else null)
 	var blast := id if data.has("blast_diameter") else "tnt"
 	var wide := float(Rules.weapon(blast)["blast_diameter"]) if id != "nail" else float(Rules.weapon("tnt")["blast_diameter"])
@@ -5909,11 +6173,15 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 			props.append(grid.props[c])
 		if grid.floors.has(c):
 			props.append(grid.floors[c])
+		if _cow_at(c) != null:
+			_hurt_cow(_cow_at(c), Combat.roll(rng, data["damage"]), center)
+		_fell_crop(c, "cut")
 	for prop in props:
 		_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), center, 8.0)
 	_begin_batch()
 	for hit: Array in hits:
-		_hud.add_log(Lang.f("%s: räjähdys, %d vauriota", [hit[0].display_name, _lost(hit[0], hit[1], lighter)]))
+		if is_instance_valid(hit[0]) and _seen(hit[0]):
+			_hud.add_log(Lang.f("%s: räjähdys, %d vauriota", [hit[0].display_name, _lost(hit[0], hit[1], lighter)]))
 		if not is_instance_valid(hit[0]) or hit[0].hp <= 0:
 			continue
 		_blame(owner, id)
@@ -6137,6 +6405,7 @@ func _refresh_player_view() -> void:
 	for c in _wire_cells():
 		danger[c] = Color(1.0, 0.45, 0.1, 0.7)
 	_danger_overlay.show_tiles(danger)
+	_find_senses()
 	_refresh_hover()
 
 
@@ -6174,9 +6443,45 @@ func _process(_delta: float) -> void:
 	if c != _hover or over != _hover_unit or _on_lamp != lamp_before:
 		_hover = c
 		_hover_unit = over
+		var only: Unit = over if _senses.has(over) else null
+		if only != _sense_of:
+			_sense_of = only
+			_draw_senses()
 		_refresh_hover()
 	elif _arc.visible:
 		_arc.show_arc(player.muzzle(), Unit.cell_to_world(_hover), _arc.color())   # käsi voi vielä liikkua
+
+
+## Hiipijälle ruudut, joissa hänen näkemänsä viholliset huomaisivat hänet nyt. Sama sääntö kuin oikeassa havaitsemisessa.
+func _find_senses() -> void:
+	_senses.clear()
+	if player.sneaking:
+		for enemy in enemies:
+			if enemy.hp > 0 and not enemy.alert and _seen(enemy) and not enemy.data.get("thing", false):
+				_senses[enemy] = _sensed_by(enemy)
+	_sense_of = null
+	_draw_senses()
+
+
+func _sensed_by(enemy: Unit) -> Dictionary:
+	var out := {}
+	var reach := maxi(1, mini(EnemyAI.notice, maxi(EnemyAI.view, EnemyAI.lit_view)))
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
+			for z in 4:
+				var c := Vector3i(enemy.cell.x + x, enemy.cell.y + y, z)
+				if grid.standable(c) and not grid.props.has(c) and (_notices(enemy, c, player) or Combat.can_strike(grid, enemy.cell, c)):
+					out[c] = SENSE
+	return out
+
+
+## Hiiri vihollisen päällä näyttää vain hänen alueensa.
+func _draw_senses() -> void:
+	var tiles := {}
+	for enemy: Unit in _senses:
+		if _sense_of == null or _sense_of == enemy:
+			tiles.merge(_senses[enemy])
+	_sense_overlay.show_tiles(tiles)
 
 
 ## Näkyvät hahmot asettuvat suojaan lähintä nähtyä vastustajaa vasten (kohta 123). Vain ulkonäköä.
@@ -6276,6 +6581,11 @@ func _update_goal() -> void:
 		_hud.show_goal(text + quiet)
 		return
 	var d := Vector3(target.x - player.cell.x, 0, target.y - player.cell.y).rotated(Vector3.UP, -_rig.rotation.y)
+	# Väliaikainen oletus (kohta 149): piilossa olevasta näkyy vain suunta. rules.json: arrow_distance palauttaa matkan.
+	var who: Unit = grid.units.get(target)
+	if who != null and who.side == 1 and not _seen(who) and not Rules.section("alert")["arrow_distance"]:
+		_hud.show_goal(text + quiet, atan2(d.z, d.x))
+		return
 	_hud.show_goal(Lang.f("%s, %d ruutua%s", [text, Combat.distance(player.cell, target), quiet]), atan2(d.z, d.x))
 
 
@@ -6415,6 +6725,9 @@ func _cell_under_mouse() -> Vector3i:
 		for enemy in enemies:
 			if _seen(enemy):
 				heights[enemy.cell] = 1.8
+		for cow in _cows:
+			if _in_sight(cow.cell):
+				heights[cow.cell] = cow.height()
 		if weapon == "bandage":   # hahmoa saa klikata mistä kohdasta tahansa
 			for ours: Unit in [player] + friends:
 				if ours.hp > 0:
@@ -6461,7 +6774,7 @@ func _update_roofs() -> void:
 		grid.floors[f].node.visible = show_it
 		if grid.props.has(f):
 			grid.props[f].node.visible = show_it
-	for overlay: TileOverlay in [_danger_overlay, _exit_overlay, _range_overlay, _path_overlay]:
+	for overlay: TileOverlay in [_danger_overlay, _sense_overlay, _exit_overlay, _range_overlay, _path_overlay]:
 		overlay.refresh()
 	if not fires.is_empty():
 		_flames.refresh(_fire_shown)
@@ -6506,10 +6819,12 @@ func _refresh_hover() -> void:
 				hint += Lang.f("\nHyppy %d kerrosta alas: %d-%d vauriota!", [levels, limits[0] * levels, limits[1] * levels])
 		else:
 			cursor[_hover] = Color(0.9, 0.15, 0.1, 0.4)
-			if grid.units.has(_hover) and _seen(grid.units[_hover]):
+			if grid.units.has(_hover) and _seen(grid.units[_hover]) and (not grid.units[_hover].captive or _in_sight(_hover)):
 				hint = Lang.t(grid.units[_hover].display_name) + ("" if grid.units[_hover].side == 0 else Lang.t(", oikea nappi: tiedot"))
 			elif grid.props.has(_hover):
 				hint = grid.props[_hover].display_name
+			elif _cow_at(_hover) != null:
+				hint = _cow_text(_cow_at(_hover)) if _in_sight(_hover) else Lang.t("Liian kaukana")
 			elif grid.blocked.has(_hover):
 				hint = grid.blocked[_hover]
 			else:

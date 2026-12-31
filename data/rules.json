@@ -234,7 +234,7 @@
     "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Viholliset ovat vaikeampia kuin Helpolla" },
     "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Viholliset ovat vaikeampia kuin Normaalilla" }
   },
-  "alert": { "surprise": 5, "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
+  "alert": { "surprise": 5, "arrow_distance": false, "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {
     "chance": 0.3,
     "storm": { "name": "Hiekkamyrsky", "text": "näkyvyys 6 ruutua, laukaus kuuluu 7 ruutua", "sight": 6, "gunshot": 7 },
@@ -248,7 +248,7 @@
   },
   "challenge": { "chance": 0.35, "bonus": 0.5, "turns": 10 },
   "nature": {
-    "tower_area": 2.5, "herd_damage": [25, 45], "herd_run": 14, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "ambush_middle": 8, "ambush_start": [5, 12], "ambush_away": 18, "ambush_covers": 2, "lamp_sight": 5
+    "tower_area": 2.5, "herd_damage": [25, 45], "crop": { "see": 2, "rustle": 3, "max": 90, "spread": 0.8, "ghost_town": 0.4, "sheaves": [3, 5] }, "herd_run": 14, "cow": { "wander": 0.25, "run": 6, "shot": 6, "blast": 12, "scared": 2, "fire_sight": 4 }, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "ambush_middle": 8, "ambush_start": [5, 12], "ambush_away": 18, "ambush_covers": 2, "lamp_sight": 5
   },
   "elite": { "chance": 0.2, "enemies": 0.5, "perks": 2, "min_perks": 1, "attacks": 2, "reward": 0.5 },
   "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"], "base_perks": ["sitkea", "hp1"], "extra_kill": 0.3 },
@@ -415,6 +415,7 @@
     "hiekka": 400,
     "heina": 60,
     "lehdet": 20,
+    "liha": 240,
     "ruuti": 40
   },
   "cover_level_hp": { "half": 0.5, "full": 1.0 },
@@ -455,6 +456,8 @@
     "n": { "name": "Kaivo", "material": "kivi", "cover": "half", "hp": 300 },
     "t": { "name": "Hauta", "material": "kivi", "cover": "half", "hp": 200 },
     "g": { "name": "Kyltti", "material": "lankku", "cover": "half", "hp": 25 },
+    "y": { "name": "Viljalyhde", "material": "heina", "cover": "half", "hp": 40 },
+    "h": { "name": "Lehmä", "material": "liha", "cover": "half", "hp": 120 },
     "x": { "name": "Vesitorni", "material": "lankku", "cover": "full" }
   },
   "units": {

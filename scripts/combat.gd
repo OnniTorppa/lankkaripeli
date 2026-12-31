@@ -278,8 +278,18 @@ static func _props_near(grid: Grid, c: Vector3i, reach: int, level: int) -> Arra
 	return out
 
 
-## Esteet, joiden läpi linja voi kulkea. Käy vain linjan viereiset ruudut, joten kentän koko ei hidasta.
+## Korkean viljan ruudut linjalla, myös kummankin pään oma ruutu, joten näkyvyys on sama molempiin suuntiin.
+static func _crop_between(grid: Grid, from: Vector3i, to: Vector3i) -> int:
+	return _line_cells(grid.crop, from, to).filter(func(c: Vector3i) -> bool: return c == from or c == to or _passes(from, to, c)).size()
+
+
+## Esteet, joiden läpi linja voi kulkea.
 static func _line_props(grid: Grid, from: Vector3i, to: Vector3i) -> Array[Vector3i]:
+	return _line_cells(grid.props, from, to)
+
+
+## Listan ruudut linjan varrella. Käy vain linjan viereiset ruudut, joten kentän koko ei hidasta.
+static func _line_cells(list: Dictionary, from: Vector3i, to: Vector3i) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	var d := to - from
 	var steps := maxi(absi(d.x), absi(d.y))
@@ -291,7 +301,7 @@ static func _line_props(grid: Grid, from: Vector3i, to: Vector3i) -> Array[Vecto
 		for side in ([floori(minor), ceili(minor)] if floori(minor) != ceili(minor) else [floori(minor)]):
 			for z in range(mini(from.z, to.z), maxi(from.z, to.z) + 1):
 				var c := Vector3i(from.x + i * forward, from.y + side, z) if along_x else Vector3i(from.x + side, from.y + i * forward, z)
-				if grid.props.has(c):
+				if list.has(c):
 					out.append(c)
 	return out
 
@@ -352,6 +362,8 @@ static func _line_clear(grid: Grid, from: Vector3i, to: Vector3i, ignored: Vecto
 		for c: Vector3i in grid.smoke:
 			if c == from or c == to or _passes(from, to, c, edge):
 				return false
+	if not grid.crop.is_empty() and from.z == 0 and to.z == 0 and not is_adjacent(from, to) and _crop_between(grid, from, to) > int(Rules.section("nature")["crop"]["see"]):
+		return false
 	for c in _line_props(grid, from, to):
 		if c != ignored and grid.props[c].level == Prop.Level.FULL and _passes(from, to, c, edge):
 			return false

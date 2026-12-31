@@ -242,7 +242,7 @@ static func plain(value: Variant, units: Array = []) -> Variant:
 
 
 static func _ground(grid: Grid) -> Dictionary:
-	var out := {"size": grid.size, "ladders": grid.ladders.duplicate(), "hung": grid.hung.duplicate(), "deck": plain(grid.deck)}
+	var out := {"size": grid.size, "ladders": grid.ladders.duplicate(), "hung": grid.hung.duplicate(), "deck": plain(grid.deck), "crop": plain(grid.crop)}
 	for part: Array in [["props", grid.props], ["floors", grid.floors]]:
 		var list := {}
 		for c: Vector3i in part[1]:

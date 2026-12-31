@@ -3,7 +3,7 @@ extends RefCounted
 
 const Voxels := preload("res://scripts/voxels.gd")
 const N := Voxels.N
-const KINDS := "COVMDSUJXZwfbsckpvntgN-lrxj"
+const KINDS := "yCOVMDSUJXZwfbsckpvntgN-lrxj"
 
 const WOOD := Color("8a6440")
 const DARK := Color("5f4028")
@@ -23,6 +23,7 @@ static func build(kind: String, rng: RandomNumberGenerator, letter: String, link
 	match kind:
 		"C": _cactus(v, rng)
 		"O": _hay(v)
+		"y": _sheaf(v)
 		"V": _cart(v)
 		"M": _mine_cart(v)
 		"j":   # vaunujen välinen kytkin
@@ -197,6 +198,16 @@ static func _cactus(v: Dictionary, rng: RandomNumberGenerator) -> void:
 			v[p] = green.darkened(0.18) if absi(hash(p)) % 7 else Color("e6dcae")
 	if rng.randf() < 0.6:
 		_box(v, Vector3i(5, h, 5), Vector3i(2, 1, 2), Color("d8607a"))
+
+
+## Pystyyn sidottu viljalyhde.
+static func _sheaf(v: Dictionary) -> void:
+	for y in 14:
+		var wide := 3.9 - 1.9 * sin(clampf(y / 7.0, 0.0, 1.0) * PI / 2.0) if y <= 6 else 2.0 + (y - 6) * 0.38
+		for x in 12:
+			for z in 12:
+				if Vector2(x - 5.5, z - 5.5).length() <= wide and (y < 12 or (x + z + y) % 2 == 0):
+					v[Vector3i(x, y, z)] = Color("8a5f30") if y in [6, 7] else (Color("e9c65a") if y > 9 else Color("cda544")).darkened(absi(hash(Vector2i(x, z))) % 4 * 0.06)
 
 
 static func _hay(v: Dictionary) -> void:

@@ -171,6 +171,8 @@ static func _collapse() -> Array:
 		Lang.t("Katot, parvekkeet ja sillat lepäävät seinien ja tolppien varassa. Kun tuet tuhoutuvat, rakenne romahtaa."),
 		Lang.f("Romahduksen alle jäävä saa %s vauriota. Päällä seisova putoaa ja saa %s vauriota kerrosta kohti.", [_span(c["debris_damage"]), _span(c["fall_damage"])]),
 		Lang.t("Räjähteet, hakku ja norsupyssy kaatavat tukia nopeimmin."),
+		Lang.f("Lehmällä on %d HP. Jos siihen osuu, koko lauma murtaa aidan ja ryntää poispäin ampujasta. Tielle jäävä saa %s vauriota. Laukaus ja räjähdys säikäyttävät lähellä olevat lehmät.", [int(Rules.section("props")["h"]["hp"]), _span(Rules.section("nature")["herd_damage"])]),
+		Lang.f("Korkean viljan läpi näkee vain %d ruutua, katolta sen yli. Vilja ei suojaa osumilta. Siinä kävely kuuluu %d ruudun päähän, hiipiminen ei. Tuli ja räjähdys hävittävät viljan.", [int(Rules.section("nature")["crop"]["see"]), int(Rules.section("nature")["crop"]["rustle"])]),
 		Lang.t("Vesitornin voi kaataa rikkomalla sen. Vesi kaataa lähellä olevat maahan, vie heiltä yhden toiminnon ja sammuttaa tulet."),
 	]
 
@@ -185,6 +187,7 @@ static func _alert() -> Array:
 		Lang.f("Kun kukaan ei ole huomannut sinua, saat %+d osumiin ja liikut pidemmälle.", int(a["surprise"])),
 		Lang.t("Jos päätät vuorosi vihollisen viereen, hän huomaa sinut."),
 		Lang.f("Perkillä Hiipijä voit hiipiä [V]. Liikut silloin ruudun vähemmän, mutta viholliset huomaavat sinut perkin joka tasolla ruutua lähempää, ja %d ruutua lähempää, kun kädessä on lyömäase tai jousi.", int(Rules.section("abilities")["sneak_factor"])),
+		Lang.t("Hiipiessä näet punaisella ruudut, joissa näkyvissä olevat viholliset huomaisivat sinut juuri nyt."),
 		Lang.f("Vähintään %d pääkallon rosvoleirissä on hälytyskello. Kun joku huomaa sinut, hän voi juosta soittamaan sitä, ja silloin koko kenttä tietää sinusta. Voit pysäyttää juoksijan tai katkaista kellon narun.", int(a["bell_skulls"])),
 	]
 

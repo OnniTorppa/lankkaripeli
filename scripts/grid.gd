@@ -19,6 +19,7 @@ var hung: Dictionary = {}    # alapää -> ruutu, jossa tikkaat riippuvat, jos n
 var units: Dictionary = {}   # ruutu -> hahmo
 var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei anna suojaa
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
+var crop: Dictionary = {}    # korkea vilja: näkölinja kulkee vain parin ruudun läpi
 var hot: Dictionary = {}     # palavat ruudut tekoälyn vuorolla: niihin ei kävellä. Pelaajan vuorolla tyhjä
 var sight: Dictionary = {}   # näkyvyyden ja vaaran välimuisti (enemy_ai.gd, threat)
 var deck: Dictionary = {}    # junan lattia: Vector2i -> true. Tyhjä = maata on kaikkialla

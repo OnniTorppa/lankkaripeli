@@ -1561,5 +1561,12 @@
   "Seuraava sivu": "Next page",
   "Perkillä Hiipijä voit hiipiä [V]. Liikut silloin ruudun vähemmän, mutta viholliset huomaavat sinut perkin joka tasolla ruutua lähempää, ja %d ruutua lähempää, kun kädessä on lyömäase tai jousi.": "With the perk Sneak you can sneak [V]. You then move one tile less, but enemies notice you one tile closer for each level of the perk, and %d tiles closer when you hold a melee weapon or a bow.",
   "Vähintään %d pääkallon rosvoleirissä on hälytyskello. Kun joku huomaa sinut, hän voi juosta soittamaan sitä, ja silloin koko kenttä tietää sinusta. Voit pysäyttää juoksijan tai katkaista kellon narun.": "A bandit camp with at least %d skulls has an alarm bell. When someone notices you, they may run to ring it, and then the whole map knows about you. You can stop the runner or cut the bell rope.",
+  "Lehmällä on %d HP. Jos siihen osuu, koko lauma murtaa aidan ja ryntää poispäin ampujasta. Tielle jäävä saa %s vauriota. Laukaus ja räjähdys säikäyttävät lähellä olevat lehmät.": "A cow has %d HP. If it is hit, the whole herd breaks the fence and stampedes away from the shooter. Anyone in the way takes %s damage. Shots and explosions scare nearby cows.",
+  "Lehmä kuoli": "A cow died",
+  "%s %d / %d HP": "%s %d / %d HP",
+  "%s, vaurio %d-%d": "%s, damage %d-%d",
+  "Korkean viljan läpi näkee vain %d ruutua, katolta sen yli. Vilja ei suojaa osumilta. Siinä kävely kuuluu %d ruudun päähän, hiipiminen ei. Tuli ja räjähdys hävittävät viljan.": "You can see only %d tiles into tall grain, but over it from a roof. Grain gives no protection from hits. Walking in it can be heard %d tiles away, sneaking cannot. Fire and explosions destroy the grain.",
+  "Hiipiessä näet punaisella ruudut, joissa näkyvissä olevat viholliset huomaisivat sinut juuri nyt.": "While sneaking, red tiles show where the enemies you can see would notice you right now.",
+  "Viljalyhde": "Sheaf of grain",
   "Vesitornin voi kaataa rikkomalla sen. Vesi kaataa lähellä olevat maahan, vie heiltä yhden toiminnon ja sammuttaa tulet.": "You can bring down a water tower by breaking it. The water knocks down those nearby, takes one action from them and puts out fires."
 }

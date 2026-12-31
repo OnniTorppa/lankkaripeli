@@ -107,6 +107,8 @@ func _run() -> void:
 		"surprise": await _test_surprise()
 		"sneak": await _test_sneak()
 		"eyes": await _test_eyes()
+		"cows": await _test_cows()
+		"fields": await _test_fields()
 		"errands": await _test_errands()
 		"treasure": await _test_treasure()
 		"fire": await _test_fire()
@@ -1667,7 +1669,7 @@ func _test_combat() -> void:
 	log_wall.damage(70)
 	_check(log_wall.level == Prop.Level.NONE, "hirsiseinä yhteensä 360")
 	# Kohta 121: esinekohtaiset HP:t, muut materiaalista
-	var hps := {"W": 240, "T": 200, "J": 200, "U": 140, "s": 60, "M": 400, "R": 300, "n": 300, "t": 200, "K": 200, "p": 140, "I": 120, "L": 120, "V": 80, "c": 80, "Y": 70, "B": 60, "Z": 60, "b": 40, "k": 40, "O": 40, "f": 30, "g": 25,
+	var hps := {"W": 240, "T": 200, "J": 200, "U": 140, "s": 60, "M": 400, "R": 300, "n": 300, "t": 200, "K": 200, "p": 140, "I": 120, "L": 120, "V": 80, "c": 80, "Y": 70, "B": 60, "Z": 60, "b": 40, "k": 40, "O": 40, "f": 30, "g": 25, "h": 120, "y": 40,
 			"S": 1500, "X": 1000, "j": 750, "l": 750, "N": 500, "w": 200, "=": 100, "x": 100, "C": 30, "D": 20, "v": 10, "A": 10, "-": 10, "r": 10}
 	var wrong: Array = Rules.section("props").keys().filter(func(k: String) -> bool: return Prop.new(k, t).hp != float(hps.get(k, -1)))
 	_check(wrong.is_empty(), "suojien HP:t taulukon mukaan: %s" % [wrong])
@@ -7368,6 +7370,16 @@ func _test_eyes() -> void:
 	var said: Array = b._hud.history.duplicate()
 	b._say(foe, "testaa", "Hei")
 	_check(said == b._hud.history, "loki vaikenee piilossa olevasta")
+	# Vika 52: kelluvat tekstit ja loki eivät paljasta piilossa olevaa
+	var floats: int = b._effects.get_child_count()
+	said = b._hud.history.duplicate()
+	b._raise_alarm(foe)
+	b._give_injury(foe, "kasi")
+	b._float(foe, Vector3.ZERO, "-10", Color.RED)
+	_check(b._effects.get_child_count() == floats and said == b._hud.history, "huutomerkki, vaurio ja vamma eivät näy seinän läpi")
+	foe.injuries.clear()
+	foe.refresh_stats()
+	foe.alert = false
 	b.weapon = "revolver"
 	_check(not b._aim_info(foe.cell)["ok"], "seinän läpi ei voi tähdätä")
 	b.weapon = ""
@@ -7405,6 +7417,261 @@ func _test_eyes() -> void:
 	var fresh: int = await step.call(true, false)
 	var known: int = await step.call(true, true)
 	_check(calm < 11 and fresh < 11 and known == 11, "uusi vihollinen pysäyttää liikkeen, taistelussa jo nähty ei: %s" % [[calm, fresh, known]])
+
+
+## Kohta 148: lehmillä on HP ja oma tekoäly.
+func _test_cows() -> void:
+	Engine.time_scale = 8.0
+	var fresh := func() -> Node:
+		var made := await _open_battle("ranch", "kill", 74, {"difficulty": 1, "weapons": ["revolver", "shotgun"], "melee": "axe"})
+		made._errands = false
+		for e: Unit in made.enemies:
+			e.alert = false
+			e.last_breath_used = true
+			e.max_hp = 100000
+			e.hp = 100000
+		made.player.max_hp = 100000
+		made.player.hp = 100000
+		return made
+	var b: Node = await fresh.call()
+	var p: Unit = b.player
+	_check(b._cows.size() >= 2 and b._cows.all(func(c: Object) -> bool: return c.hp == 120.0 and b.grid.blocked.has(c.cell) and not b.grid.props.has(c.cell)), "lehmiä %d, 120 HP" % b._cows.size())
+	var herd: Dictionary = b._herds[0]
+	var pen: Rect2i = herd["pen"]
+	var inside := func(c: Vector3i) -> bool: return pen.grow(-1).has_point(Vector2i(c.x, c.y))
+	# Rauhassa: ruutu kerrallaan, aitauksessa pysyen
+	var moves := 0
+	var ok := true
+	for i in 40:
+		var old: Array = b._heads(herd).map(func(c: Object) -> Vector3i: return c.cell)
+		b._drive(b._heads(herd))
+		var now: Array = b._heads(herd).map(func(c: Object) -> Vector3i: return c.cell)
+		for k in old.size():
+			moves += int(old[k] != now[k])
+			ok = ok and Combat.plan(old[k] - now[k]).length() <= 1.0 and inside.call(now[k]) and b.grid.blocked.has(now[k])
+	_check(ok and moves > 5 and moves < 60, "rauhalliset lehmät siirtyvät %d kertaa 40 kierroksessa" % moves)
+	_check(b.grid.blocked.values().count("Lehmä") == b._cows.size(), "varatut ruudut täsmäävät")
+	# Säikähdys: kauemmas äänestä, aita kestää
+	var fences := func() -> int: return b.grid.props.values().filter(func(q: Object) -> bool: return q.kind == "f").size()
+	var posts: int = fences.call()
+	var noise := Vector3i(pen.position.x - 3, pen.position.y + pen.size.y / 2, 0)
+	var far := func() -> float: return b._heads(herd).map(func(c: Object) -> float: return Combat.plan(c.cell - noise).length()).reduce(func(a: float, c: float) -> float: return a + c)
+	var near_by: float = far.call()
+	b._startle(noise, 12)
+	await b._herd_turn()
+	await b._herd_turn()
+	_check(far.call() >= near_by and b._heads(herd).all(func(c: Object) -> bool: return c.scared == 0 and inside.call(c.cell)) and fences.call() == posts, "säikähtäneet siirtyvät kauimmaiseen laitaan: %.1f -> %.1f" % [near_by, far.call()])
+	# Tähtäys ja osuma
+	var cow: Object = b._heads(herd)[0]
+	var spot: Vector3i = b.NO_CELL
+	for c: Vector3i in b.grid.flood(cow.cell, 5.0)["cost"]:
+		if inside.call(c) and b.grid.is_free(c) and Combat.can_see(b.grid, c, cow.cell) and Combat.distance(c, cow.cell) >= 2:
+			spot = c
+	if spot == b.NO_CELL:
+		spot = b.grid.nearest_free(cow.cell)
+	_place(b, p, spot)
+	p.actions = 2
+	p.shots_left = 2
+	b._refresh_player_view()
+	b._rig.focus(Unit.cell_to_world(cow.cell), true)
+	await _wait(0.5)
+	b.weapon = "revolver"
+	b.mode = ""
+	var aim: Dictionary = b._aim_info(cow.cell)
+	_check(aim["ok"] and aim["targets"].is_empty() and "120 / 120" in aim["hint"], "lehmää voi tähdätä: %s" % aim["hint"])
+	await _shot("148_tahtays")
+	var foes: int = b.enemies.size()
+	var xp: Variant = Campaign.state.get("xp", 0)
+	_check(await b.try_attack(cow.cell) and cow.hp < 120.0 and cow.hp >= 80.0, "revolveri osuu lehmään: %d HP" % cow.hp)
+	_check(not herd in b._herds and fences.call() < posts and b._heads(herd).all(func(c: Object) -> bool: return not inside.call(c.cell) and b.grid.blocked.has(c.cell) and is_instance_valid(c.node)), "lauma murtaa aidan ja jää kentälle: %s" % [b._heads(herd).map(func(c: Object) -> Vector3i: return c.cell)])
+	await _wait(2.5)
+	_check(b._heads(herd).all(func(c: Object) -> bool: return c.node.position.distance_to(Unit.cell_to_world(c.cell)) < 0.1), "mallit ovat omissa ruuduissaan")
+	b._rig.focus(Unit.cell_to_world(cow.cell), true)
+	EnemyAI.view = 60
+	await _wait(0.5)
+	await _shot("148_karanneet")
+	# Karannut juoksee osumasta heti
+	var was: Vector3i = cow.cell
+	b._attacker = p
+	b._hurt_cow(cow, 10, was + Vector3i(0, 3, 0))
+	b._settle()
+	_check(cow.cell != was and Combat.plan(cow.cell - was).length() <= 6.0, "karannut juoksee osumasta: %s -> %s" % [was, cow.cell])
+	await _wait(1.5)
+	# Kuolema
+	was = cow.cell
+	b._attacker = p
+	b._hurt_cow(cow, 500, was + Vector3i(1, 0, 0))
+	b._settle()
+	await _wait(0.5)
+	_check(not cow in b._cows and b.grid.is_free(was) and is_instance_valid(cow.node) and b.enemies.size() == foes and Campaign.state.get("xp", 0) == xp and b.state != b.State.OVER, "kuollut lehmä jää maahan, ei estä kulkua eikä anna palkkiota")
+	await _shot("148_kuollut")
+	# Räjähdys, haulikko ja tuli
+	b = await fresh.call()
+	p = b.player
+	herd = b._herds[0]
+	cow = b._heads(herd)[0]
+	b.explode(cow.cell, "tnt", p)
+	await _wait(1.0)
+	_check(cow.hp < 120.0 and not herd in b._herds, "räjähdys osuu lehmään: %d" % cow.hp)
+	b = await fresh.call()
+	p = b.player
+	cow = b._cows[0]
+	var side: Vector3i = b.grid.nearest_free(cow.cell)
+	_place(b, p, side)
+	p.actions = 2
+	p.shots_left = 2
+	b._refresh_player_view()
+	b.weapon = "shotgun"
+	aim = b._aim_info(cow.cell)
+	_check(aim["ok"] and Lang.t("Lehmä") in aim["hint"] and await b.try_attack(cow.cell) and cow.hp < 120.0, "haulikko osuu lehmään: %s" % aim["hint"])
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	b = await fresh.call()
+	cow = b._cows[0]
+	was = cow.cell
+	b._kindle(was + Vector3i(1, 0, 0), null, 3, true)
+	b._drive(b._cows)
+	_check(Combat.plan(cow.cell - was - Vector3i(1, 0, 0)).length() > 1.0 and not b.fires.has(cow.cell), "lehmä pakenee tulta")
+	# Koko kierros
+	b.end_turn()
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(b.state == b.State.PLAYER and b.grid.blocked.values().count("Lehmä") == b._cows.size(), "kierros kulkee loppuun")
+
+
+## Kohdat 150 ja 151: pellot ja hiipijälle näkyvät havaintoalueet.
+func _test_fields() -> void:
+	Engine.time_scale = 8.0
+	var g := _grid({})
+	for x in range(6, 12):
+		for y in range(5, 15):
+			g.crop[Vector3i(x, y, 0)] = true
+	var out := Vector3i(4, 10, 0)
+	var seen: Array = range(6, 12).map(func(x: int) -> bool: return Combat.can_see(g, out, Vector3i(x, 10, 0)))
+	_check(seen == [true, true, false, false, false, false], "viljaan näkee kaksi ruutua: %s" % [seen])
+	_check(not Combat.can_see(g, out, Vector3i(14, 10, 0)) and Combat.can_see(g, Vector3i(8, 10, 0), Vector3i(9, 11, 0)), "pellon läpi ei näe, viereen näkee aina")
+	var same := true
+	for a: Vector3i in [out, Vector3i(5, 6, 0), Vector3i(8, 9, 0), Vector3i(13, 12, 0)]:
+		for x in 18:
+			for y in 18:
+				same = same and Combat.can_see(g, a, Vector3i(x, y, 0)) == Combat.can_see(g, Vector3i(x, y, 0), a)
+	_check(same, "vilja: näkyvyys on sama molempiin suuntiin")
+	g.floors[Vector3i(4, 10, 1)] = Prop.new("=", Vector3i(4, 10, 1))
+	g.sight.clear()
+	_check(Combat.can_see(g, Vector3i(4, 10, 1), Vector3i(10, 10, 0)), "katolta näkee viljan yli")
+	# Kentät
+	var tall := 0
+	var none := 0
+	var most := 0
+	var sheaves := 0
+	var fair := true
+	for i in range(1, 41):
+		var map := Maps.create("ranch", i, {"difficulty": 1 + i % 5})
+		var grid := Grid.new()
+		var spawns := Maps.fill(map, grid)
+		var high: int = map["crops"].values().count("tall")
+		tall += int(high > 0)
+		none += int(map["crops"].is_empty())
+		most = maxi(most, high)
+		sheaves += grid.props.values().filter(func(q: Object) -> bool: return q.kind == "y").size()
+		var cost := grid.routes_to(map["start"])
+		fair = fair and spawns.all(func(s: Array) -> bool: return cost.has(s[1])) and map["crops"].keys().all(func(c: Vector2i) -> bool: return Combat.distance(Vector3i(c.x, c.y, 0), map["start"]) >= 4 and not map["roads"].has(c))
+	var town := range(1, 61).filter(func(i: int) -> bool: return not Maps.create("ghost_town", i)["crops"].is_empty()).size()
+	_check(fair and tall >= 38 and none == 0 and most <= 90 and sheaves > 20, "karjatilat: korkeaa viljaa %d / 40, ilman peltoa %d, enintään %d ruutua, lyhteitä %d" % [tall, none, most, sheaves])
+	_check(town >= 12 and town <= 36, "aavekaupungeissa pelto %d / 60" % town)
+	_check(Maps.create("mine", 3)["crops"].is_empty(), "kaivoksella ei ole peltoa")
+	# Taistelussa
+	var b := await _open_battle("ranch", "kill", 74, {"difficulty": 2, "weapons": ["revolver", "bow"], "melee": "axe", "perks": ["taito", "taito", "taito", "hiipija", "hiipija"]})
+	var p: Unit = b.player
+	b._errands = false
+	EnemyAI.view = 12
+	EnemyAI.lit = {}
+	for e: Unit in b.enemies:
+		e.alert = false
+		e.last_breath_used = true
+	var field: Array = b.grid.crop.keys()
+	var middle: Vector3i = field[field.size() / 2]
+	b._rig.focus(Unit.cell_to_world(middle), true)
+	await _wait(0.8)
+	await _shot("150_pelto")
+	var foe: Unit = b.enemies[0]
+	_place(b, p, b.grid.nearest_free(middle))
+	b._refresh_player_view()
+	await _wait(0.6)
+	await _shot("150_viljassa")
+	# Kahina
+	_place(b, foe, b.grid.nearest_free(p.cell + Vector3i(3, 0, 0)))
+	foe.looks = Vector3i(1, 0, 0)
+	p.set_sneaking(true)
+	var steps: Array[Vector3i] = [middle]
+	b._rustle(steps)
+	var quiet: bool = not foe.alert
+	p.set_sneaking(false)
+	b._rustle(steps)
+	_check(quiet and foe.alert, "viljassa kävely kuuluu, hiipiminen ei")
+	# Räjähdys ja tuli
+	foe.alert = false
+	_place(b, foe, b.grid.nearest_free(Vector3i(3, 3, 0)))
+	_place(b, p, b.grid.nearest_free(Vector3i(5, 3, 0)))
+	b.explode(field[0], "tnt", p)
+	_check(not b.grid.crop.has(field[0]) and b._crops._cells[Vector2i(field[0].x, field[0].y)] == "cut", "räjähdys kaataa viljan")
+	var before: int = b.grid.crop.size()
+	b._kindle(middle, p, 3, false)
+	_check(not b.grid.crop.has(middle) and b.fires.has(middle), "palava ruutu ei enää peitä")
+	for i in 5:
+		await b._tick_fires()
+	_check(b.grid.crop.size() <= before - 5, "tuli leviää viljassa: %d -> %d" % [before, b.grid.crop.size()])
+	b._rig.focus(Unit.cell_to_world(middle), true)
+	await _wait(0.8)
+	await _shot("150_palo")
+	# Havaintoalueet
+	b = await _open_battle("ranch", "kill", 74, {"difficulty": 2, "weapons": ["revolver", "bow"], "melee": "axe", "perks": ["taito", "taito", "taito", "hiipija", "hiipija"]})
+	p = b.player
+	b._errands = false
+	EnemyAI.view = 12
+	EnemyAI.lit = {}
+	for e: Unit in b.enemies:
+		e.alert = false
+	foe = b.enemies[0]
+	_place(b, foe, b.grid.nearest_free(Vector3i(b.grid.size.x / 2, b.grid.size.y / 2, 0)))
+	var spot: Vector3i = b.NO_CELL
+	for c: Vector3i in b.grid.routes_to(foe.cell):
+		if c.z == 0 and b.grid.is_free(c) and Combat.distance(c, foe.cell) == 8 and Combat.can_see(b.grid, foe.cell, c):
+			spot = c
+	_place(b, p, spot)
+	foe.looks = Vector3i(signi(foe.cell.x - spot.x), signi(foe.cell.y - spot.y), 0)
+	b._refresh_player_view()
+	_check(b._senses.is_empty() and b._sense_overlay.multimesh.instance_count == 0, "ilman hiipimistä aluetta ei näy")
+	b._on_command("sneak")
+	var right: bool = b._senses.has(foe) and b._senses.keys().all(func(e: Unit) -> bool: return b._seen(e))
+	var wrong := 0
+	for x in b.grid.size.x:
+		for y in b.grid.size.y:
+			var c := Vector3i(x, y, 0)
+			if b.grid.standable(c) and not b.grid.props.has(c):
+				wrong += int(b._senses[foe].has(c) != (b._notices(foe, c, p) or Combat.can_strike(b.grid, foe.cell, c)))
+	_check(right and wrong == 0, "alue on sama kuin havaitsemissääntö, eroja %d" % wrong)
+	var wide: int = b._senses[foe].size()
+	b._rig.focus(foe.position, true)
+	await _wait(0.8)
+	await _shot("151_alueet")
+	b.weapon = "axe"
+	p.hold("axe")
+	b._refresh_player_view()
+	_check(b._senses[foe].size() < wide, "kirves pienentää aluetta: %d -> %d" % [wide, b._senses[foe].size()])
+	b.weapon = ""
+	foe.looks = -foe.looks
+	EnemyAI.view = 1
+	b._refresh_player_view()
+	_check(not b._senses.has(foe), "piilossa olevan alue ei näy")
+	EnemyAI.view = 12
+	b._on_command("sneak")
+	_check(b._sense_overlay.multimesh.instance_count == 0, "alue katoaa, kun hiipiminen loppuu")
+	# Nuoli ei kerro matkaa piilossa olevaan
+	EnemyAI.view = 1
+	b._update_goal()
+	var goal: String = b._hud._goal.text if "_goal" in b._hud else ""
+	EnemyAI.view = 60
+	b._update_goal()
+	_check(not Lang.t("ruutua") in goal, "nuoli ei kerro matkaa piilossa olevaan: %s" % goal)
 
 
 ## Kohta 131: tietämättömät viholliset kulkevat asioillaan.

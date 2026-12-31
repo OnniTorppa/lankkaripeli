@@ -65,9 +65,77 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 				extra = Rules.elite_count(builder.map["drawn"] + extra) - Rules.elite_count(builder.map["drawn"])
 			if extra > 0:
 				_add_foes(builder.map, extra, int(options.get("difficulty", 1)))
+			_sow(builder.map, kind, hash([map_seed, "pellot"]))
 			return builder.map
 	push_error("Kenttää %s %d ei saatu tehtyä" % [kind, map_seed])
 	return _from_file(TEST_PATH, "Testikenttä")
+
+
+## Pellot valmiiseen kenttään omilla nopilla, joten kentät pysyvät muuten ennallaan. Lyhteillä on aina tyhjää ympärillä, joten reitit eivät katkea.
+static func _sow(map: Dictionary, kind: String, dice_seed: int) -> void:
+	map["crops"] = {}
+	var rules: Dictionary = Rules.section("nature")["crop"]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = dice_seed
+	var amount := dice.randi_range(1, 2) if kind == "ranch" else int(kind == "ghost_town" and dice.randf() < float(rules["ghost_town"]))
+	if amount == 0:
+		return
+	var grid := Grid.new()
+	var people: Array = fill(map, grid).map(func(s: Array) -> Vector3i: return s[1])
+	var spots: Array = ([map["safe"]] if map.has("safe") else []) + ([map["target"]] if map.has("target") else []) + map.get("supplies", []) + grid.ladders.keys()
+	var good := {}
+	for x in range(2, grid.size.x - 2):
+		for y in range(2, grid.size.y - 2):
+			var c := Vector3i(x, y, 0)
+			var flat := Vector2i(x, y)
+			good[flat] = not map["layers"][0][y][x] in [",", "H"] and not grid.props.has(c) and not grid.blocked.has(c) and not grid.floors.has(c - Grid.BELOW) \
+					and not map["roads"].has(flat) and not map["rails"].has(flat) and Combat.distance(c, map["start"]) >= 4 \
+					and spots.all(func(s: Vector3i) -> bool: return Combat.plan(c - s).length() >= 2.0) \
+					and map["fires"].all(func(f: Vector2i) -> bool: return (f - flat).length() > 2.5) \
+					and map["pens"].all(func(pen: Rect2i) -> bool: return not pen.has_point(flat))
+	var tall: Array = range(amount).map(func(_i: int) -> bool: return dice.randf() < 0.5)
+	if kind == "ranch" and not true in tall:
+		tall[0] = true
+	var fields: Array[Rect2i] = []
+	var high := 0
+	for is_tall: bool in tall:
+		var best := Rect2i()
+		var best_share := 0.6
+		for i in 80:
+			var size := Vector2i(dice.randi_range(6, 10), dice.randi_range(6, 8))
+			var rect := Rect2i(Vector2i(dice.randi_range(2, grid.size.x - 2 - size.x), dice.randi_range(2, grid.size.y - 2 - size.y)), size)
+			if fields.any(func(f: Rect2i) -> bool: return f.grow(2).intersects(rect)):
+				continue
+			var share := 0.0
+			for x in size.x:
+				for y in size.y:
+					share += float(good.get(rect.position + Vector2i(x, y), false)) / rect.get_area()
+			if share > best_share:
+				best = rect
+				best_share = share
+			if best_share >= 0.92:
+				break
+		if best.size == Vector2i.ZERO:
+			continue
+		fields.append(best)
+		var cells: Array = []
+		for x in best.size.x:
+			for y in best.size.y:
+				var c := best.position + Vector2i(x, y)
+				if good.get(c, false) and (not is_tall or high < int(rules["max"])):
+					cells.append(c)
+					high += int(is_tall)
+					map["crops"][c] = "tall" if is_tall else "cut"
+		if is_tall:
+			continue
+		var left := dice.randi_range(int(rules["sheaves"][0]), int(rules["sheaves"][1]))
+		for i in 60:
+			var c: Vector2i = cells[dice.randi_range(0, cells.size() - 1)]
+			var at := Vector3i(c.x, c.y, 0)
+			if left > 0 and not at in people and range(25).all(func(k: int) -> bool: return not grid.props.has(at + Vector3i(k % 5 - 2, k / 5 - 2, 0))):
+				grid.props[at] = Prop.new("y", at)
+				map["layers"][0][c.y][c.x] = "y"
+				left -= 1
 
 
 ## Onko tehtävän kohteelle löytynyt paikka.
@@ -242,6 +310,9 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 	var layers: Array = map["layers"]
 	grid.size = size_of(map)
 	grid.deck = map.get("deck", {}).duplicate()
+	for c: Vector2i in map.get("crops", {}):
+		if map["crops"][c] == "tall":
+			grid.crop[Vector3i(c.x, c.y, 0)] = true
 	for level in layers.size():
 		for y in grid.size.y:
 			for x in grid.size.x:
