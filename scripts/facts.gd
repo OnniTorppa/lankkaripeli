@@ -102,6 +102,8 @@ static func _cover() -> Array:
 		Lang.t("Suojan takaa voit itse ampua normaalisti. Suoja ei auta lyöntejä vastaan."),
 		Lang.f("Joka toinen huti osuu suojaan (%d %%). Suojat hajoavat: laatikot ja aidat nopeasti, tukit hitaammin. Kivi ja metalli kestävät eniten.", _percent(c["miss_hits_cover_chance"])),
 		Lang.t("Räjähteet rikkovat suojat tehokkaimmin."),
+		Lang.f("Jos laukaus menee ohi eikä osu suojaan, se osuu %d %%:n todennäköisyydellä ensimmäiseen hahmoon tai esineeseen kohteen takana samalla linjalla. Myös viholliset voivat osua toisiinsa.", _percent(c["stray_chance"])),
+		Lang.f("Suljettu ovi katkaisee näkölinjan ja on korkea suoja (%d HP). Avaa tai sulje viereinen ovi ilmaiseksi klikkaamalla sitä. Ovi avautuu myös, kun kävelet siitä läpi.", int(Rules.section("props")["o"]["hp"])),
 	]
 
 
@@ -181,11 +183,13 @@ static func _alert() -> Array:
 	var a := Rules.section("alert")
 	return [
 		Lang.f("Vihollinen huomaa sinut edestä %d ruudun päästä, takaa %d ruudun päästä ja yöllä %d ruudun päästä. Hälytetty tai etsivä vihollinen näkee joka suuntaan.", [int(a["sight"]), int(a["back_sight"]), int(a["night_sight"])]),
-		Lang.t("Seinät ja täydet suojat katkaisevat näkölinjan sinulta ja vihollisilta. Ikkunasta ja oviaukosta näkee läpi, ja kulman takaa voi kurkistaa. Liike pysähtyy, kun huomaat uuden vihollisen."),
+		Lang.t("Seinät ja korkeat suojat katkaisevat näkölinjan sinulta ja vihollisilta. Ikkunasta ja oviaukosta näkee läpi, ja kulman takaa voi kurkistaa. Liike pysähtyy, kun huomaat uuden vihollisen."),
 		Lang.t("Jos vihollinen keskeyttää liikkeesi, saat kävellä loppumatkan ilman uutta toimintoa. Kävele se ennen muita tekoja."),
 		Lang.f("Laukaus kuuluu %d ruutua, räjähdys %d ja lyönti %d.", [int(a["gunshot"]), int(a["explosion"]), int(Rules.section("melee")["noise"])]),
 		Lang.f("Hälytys leviää %d ruudun päässä oleviin. Ruumis huomataan %d ruudun päästä, mutta voit raahata sen piiloon [U].", [int(a["spread"]), int(a["corpse_sight"])]),
 		Lang.f("Kun kukaan ei ole huomannut sinua, saat %+d osumiin ja liikut pidemmälle.", int(a["surprise"])),
+		Lang.t("Kun hyökkäät ennen kuin kukaan on huomannut sinua, yllätetyt viholliset eivät voi hyökätä ensimmäisellä vuorollaan. He juoksevat suojaan."),
+		Lang.f("Oven avaaminen kuuluu %d ruudun päähän, hiipiessä %d.", [int(a["door"]), int(a["door_sneak"])]),
 		Lang.t("Jos päätät vuorosi vihollisen viereen, hän huomaa sinut."),
 		Lang.f("Perkillä Hiipijä voit hiipiä [V]. Liikut silloin ruudun vähemmän, mutta viholliset huomaavat sinut perkin joka tasolla ruutua lähempää, ja %d ruutua lähempää, kun kädessä on lähitaisteluase tai jousi.", int(Rules.section("abilities")["sneak_factor"])),
 		Lang.t("Hiipiessä näet punaisella ruudut, joissa näkyvissä olevat viholliset huomaisivat sinut juuri nyt."),

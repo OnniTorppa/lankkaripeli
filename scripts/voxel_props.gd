@@ -3,7 +3,7 @@ extends RefCounted
 
 const Voxels := preload("res://scripts/voxels.gd")
 const N := Voxels.N
-const KINDS := "yCOVMDSUJXZwfbsckpvntgN-lrxj"
+const KINDS := "oyCOVMDSUJXZwfbsckpvntgN-lrxj"
 
 const WOOD := Color("8a6440")
 const DARK := Color("5f4028")
@@ -21,6 +21,7 @@ static func _box(v: Dictionary, from: Vector3i, dims: Vector3i, color: Color) ->
 static func build(kind: String, rng: RandomNumberGenerator, letter: String, links: Array) -> Dictionary:
 	var v := {}
 	match kind:
+		"o": _door(v, links)
 		"C": _cactus(v, rng)
 		"O": _hay(v)
 		"y": _sheaf(v)
@@ -54,6 +55,28 @@ static func build(kind: String, rng: RandomNumberGenerator, letter: String, link
 		"N": _giant(v)
 		"-": _rope_bridge(v, links)
 	return v
+
+
+## Lankkuovi: pystylaudat, vinotuki, saranat ja kahva molemmin puolin.
+static func _door(v: Dictionary, links: Array) -> void:
+	var along_x: bool = links.is_empty() or links[0].x != 0
+	var plank := Color("9a5f34")
+	for i in N:
+		for y in range(0, 27):
+			for d in range(4, 8):
+				var face: bool = d in [4, 7]
+				var color := plank.darkened(0.22) if i % 3 == 2 else plank.lightened(0.05 * float(i / 3 % 2))
+				if face:
+					var brace: bool = y in [3, 4, 22, 23] or (y > 4 and y < 22 and absi(i - roundi((y - 4) * 11.0 / 18.0)) <= 1)
+					if i == 9 and y in [12, 13]:
+						color = BRASS
+					elif i < 5 and y in [7, 19]:
+						color = IRON
+					elif brace:
+						color = DARK
+					else:
+						continue
+				v[Vector3i(i, y, d) if along_x else Vector3i(d, y, i)] = color
 
 
 ## Jättipuun runko kerroksen korkuisena.

@@ -131,6 +131,7 @@ func _run() -> void:
 		"esc": await _test_esc()
 		"music": await _test_music()
 		"breach": await _test_breach()
+		"doors": await _test_doors()
 		"slots": await _test_slots()
 		"looks": await _test_looks()
 		"town": await _test_town()
@@ -1844,7 +1845,7 @@ func _test_combat() -> void:
 	_check(log_wall.level == Prop.Level.NONE, "hirsiseinä yhteensä 360")
 	# Kohta 121: esinekohtaiset HP:t, muut materiaalista
 	var hps := {"W": 240, "T": 200, "J": 200, "U": 140, "s": 60, "M": 400, "R": 300, "n": 300, "t": 200, "K": 200, "p": 140, "I": 120, "L": 120, "V": 80, "c": 80, "Y": 70, "B": 60, "Z": 60, "b": 40, "k": 40, "O": 40, "f": 30, "g": 25, "h": 120, "y": 40,
-			"S": 1500, "X": 1000, "j": 750, "l": 750, "N": 500, "w": 200, "=": 100, "x": 100, "C": 30, "D": 20, "v": 10, "A": 10, "-": 10, "r": 10}
+			"S": 1500, "X": 1000, "j": 750, "l": 750, "N": 500, "w": 200, "=": 100, "x": 100, "C": 30, "D": 20, "v": 10, "A": 10, "-": 10, "r": 10, "o": 40}   # ovi: 40 * 1,5 = 60 HP, ei puolikasta vaihetta
 	var wrong: Array = Rules.section("props").keys().filter(func(k: String) -> bool: return Prop.new(k, t).hp != float(hps.get(k, -1)) * (1.5 if Rules.section("props")[k]["cover"] == "full" else 1.0))
 	_check(wrong.is_empty(), "suojien HP:t taulukon mukaan: %s" % [wrong])
 
@@ -8062,7 +8063,7 @@ func _test_eyes() -> void:
 	# Kohta 168: yhteinen HP, sama kestävyys kuin kahdella peräkkäisellä palkilla
 	var wrong := []
 	for kind: String in Rules.section("props"):
-		if Rules.section("props")[kind]["material"] == "liha":
+		if Rules.section("props")[kind]["material"] == "liha" or Rules.section("props")[kind].get("brittle", false):
 			continue
 		for hit: float in [7.0, 40.0, 95.0, 100.0, 333.0, 5000.0]:
 			var prop := Prop.new(kind, Vector3i.ZERO)
@@ -8410,7 +8411,7 @@ func _test_errands() -> void:
 			var began := Time.get_ticks_usec()
 			b._patrol()
 			slowest = maxi(slowest, Time.get_ticks_usec() - began)
-			await _until(func() -> bool: return b.enemies.all(func(e: Unit) -> bool: return e.position.distance_to(Unit.cell_to_world(e.cell)) < 0.05))
+			await _until(func() -> bool: return b._walkers[0] == 0 and b.enemies.all(func(e: Unit) -> bool: return e.position.distance_to(Unit.cell_to_world(e.cell)) < 0.05))
 			var moved := 0
 			for e: Unit in b.enemies:
 				moved += int(before[e] != e.cell)
@@ -9442,6 +9443,242 @@ func _test_music() -> void:
 
 
 ## Kohta 166: haulikkovihollinen ampuu korkean suojan rikki, kun häneen ei muuten osu.
+## Kohdat 171-176: yllätetyt, lamautus, näköperkit, ovet ja harhaluodit.
+func _test_doors() -> void:
+	Engine.time_scale = 8.0
+	# Kentät: ovet ovat seinien välissä, ja sama siemen antaa samat ovet
+	var total := 0
+	var shut := 0
+	var good := true
+	for kind: String in ["ghost_town", "ranch", "bandit_camp", "mine"]:
+		for map_seed in range(1, 4):
+			var map := Maps.create(kind, map_seed, {"difficulty": 2})
+			var g0 := Grid.new()
+			Maps.fill(map, g0)
+			for one: Array in map["hinges"]:
+				total += 1
+				shut += int(one[2])
+				var c: Vector3i = one[0]
+				var along := Vector3i(one[1][0].x, one[1][0].y, 0)
+				good = good and g0.standable(c) and not g0.props.has(c) and g0.props.has(c + along) and g0.props.has(c - along)
+	_check(good and total > 20 and shut > total / 2 and shut < total, "ovia on %d, kiinni %d" % [total, shut])
+	_check(Maps.create("ghost_town", 1, {"difficulty": 2})["hinges"] == Maps.create("ghost_town", 1, {"difficulty": 2})["hinges"], "sama siemen, samat ovet")
+	var b := await _open_battle("ranch", "kill", 74, {"difficulty": 2, "weapons": ["revolver", "shotgun"]})
+	var p: Unit = b.player
+	var g: Grid = b.grid
+	var foe: Unit = b.enemies[0]
+	b._errands = false
+	EnemyAI.view = 12
+	EnemyAI.lit = {}
+	for c: Vector3i in g.props.keys():
+		if is_instance_valid(g.props[c].node):
+			g.props[c].node.queue_free()
+	for c: Vector3i in g.doors:
+		if is_instance_valid(g.doors[c].node):
+			g.doors[c].node.queue_free()
+	g.props.clear()
+	g.doors.clear()
+	g.blocked.clear()
+	g.floors.clear()
+	g.crop.clear()
+	for cow: Prop in b._cows:
+		cow.node.hide()
+	b._cows.clear()
+	var gate := Vector3i(10, 10, 0)
+	var hang := func(closed: bool) -> void:
+		for y in range(0, g.size.y):
+			var post := Vector3i(10, y, 0)
+			if post != gate and not g.props.has(post):
+				g.props[post] = Prop.new("W", post, "", [Vector2i.UP, Vector2i.DOWN])
+				b.add_child(g.props[post].build_node())
+		if g.doors.has(gate):
+			g.doors[gate].node.queue_free()
+		var door := Prop.new("o", gate, "", [Vector2i(0, 1), Vector2i(1, 0)])
+		b.add_child(door.build_node())
+		g.doors[gate] = door
+		g.props.erase(gate)
+		if closed:
+			g.props[gate] = door
+		door.swing(0.0 if closed else 1.0)
+		g.changed()
+	var far := Vector3i(g.size.x - 2, g.size.y - 2, 0)
+	for e: Unit in b.enemies:
+		e.last_breath_used = true
+		e.perks = []
+		if e != foe:
+			_place(b, e, g.nearest_free(far))
+	var ready := func(at: Vector3i, there: Vector3i) -> void:
+		for e: Unit in b.enemies:
+			e.alert = false
+			e.known = {}
+			e.errand = {}
+			e.search = 0
+			e.ambushed = false
+			e.looks = Vector3i(-1, 0, 0)
+		_place(b, p, at)
+		_place(b, foe, there)
+		p.start_turn()
+		p.max_hp = 100000
+		p.hp = 100000
+		foe.max_hp = 5000
+		foe.hp = 5000
+		b._rest = {}
+		b._met = {}
+		b.weapon = ""
+		b.state = b.State.PLAYER
+		b._rig.focus(Unit.cell_to_world(gate), true)
+		b._refresh_player_view()
+		b._update_fog()
+	hang.call(true)
+	ready.call(Vector3i(9, 10, 0), Vector3i(18, 10, 0))
+	foe.looks = Vector3i(1, 0, 0)
+	_check(g.is_shut(gate) and not Combat.can_see(g, p.cell, foe.cell) and not b._seen(foe), "suljettu ovi katkaisee näkölinjan")
+	_check(Combat.cover_for(g, p.cell, Vector3i(14, 10, 0)).level == Prop.Level.FULL and g.props[gate].max_hp() == 60.0, "se on korkea suoja, 60 HP")
+	_check(not g.is_free(gate) and b._reach["cost"].has(gate) and b._reach["cost"].has(Vector3i(11, 10, 0)), "reitti kulkee oven läpi")
+	await _wait(0.4)
+	await _shot("175_ovi_kiinni")
+	_check(await b.try_door(gate) and p.actions == 2 and not g.is_shut(gate) and b._seen(foe), "viereisen oven avaaminen on ilmaista ja paljastaa takana olevan")
+	_check(not foe.alert, "9 ruudun päähän avaaminen ei kuulu")
+	await _wait(0.5)
+	await _shot("175_ovi_auki")
+	_check(await b.try_door(gate) and g.is_shut(gate) and not b._seen(foe), "saman oven voi sulkea")
+	ready.call(Vector3i(7, 10, 0), Vector3i(18, 10, 0))
+	_check(not await b.try_door(gate) and g.is_shut(gate), "kaukaa ovea ei voi avata")
+	# Hiiri: levyn klikkaus
+	ready.call(Vector3i(9, 10, 0), Vector3i(18, 10, 0))
+	b._mouse = b._rig.camera.unproject_position(Unit.cell_to_world(gate) + Vector3(0, 1.1, 0))
+	_check(b._door_under_mouse() == gate and b._cell_under_mouse() == gate, "hiiri löytää oven")
+	# Kävely oven läpi pysähtyy ovelle, kun vihollinen paljastuu
+	ready.call(Vector3i(6, 10, 0), Vector3i(17, 10, 0))
+	await b.try_move(Vector3i(13, 10, 0))
+	_check(p.cell == Vector3i(9, 10, 0) and not g.is_shut(gate) and b._rest.get("left", 0.0) > 2.0, "liike pysähtyy avatulle ovelle: %s %s" % [p.cell, b._rest])
+	hang.call(true)
+	ready.call(Vector3i(6, 10, 0), far + Vector3i(-3, 0, 0))
+	await b.try_move(Vector3i(12, 10, 0))
+	_check(p.cell == Vector3i(12, 10, 0) and not g.is_shut(gate), "tyhjään huoneeseen kävellään suoraan: %s" % p.cell)
+	_check(not p.cell == gate and b._can_shut(gate), "ovi jää auki")
+	# Ääni: 4 ruutua, hiipiessä 2
+	for sneaky: bool in [false, true]:
+		hang.call(true)
+		ready.call(Vector3i(9, 10, 0), Vector3i(13, 11, 0))
+		foe.looks = Vector3i(1, 0, 0)
+		p.sneaking = sneaky
+		b._swing_door(gate, true, p)
+		_check(foe.alert == not sneaky, "ovi kuuluu 3 ruudun päähän, hiipiessä ei: %s" % sneaky)
+		p.sneaking = false
+	# Vihollinen avaa oven
+	hang.call(true)
+	ready.call(Vector3i(6, 10, 0), Vector3i(12, 10, 0))
+	await b._move_unit(foe, [Vector3i(11, 10, 0), gate, Vector3i(9, 10, 0)] as Array[Vector3i], 0)
+	_check(foe.cell == Vector3i(9, 10, 0) and not g.is_shut(gate), "vihollinen kulkee ovesta: %s" % foe.cell)
+	hang.call(true)
+	ready.call(Vector3i(4, 2, 0), Vector3i(13, 10, 0))
+	await b._walk(foe, [Vector3i(12, 10, 0), Vector3i(11, 10, 0), gate, Vector3i(9, 10, 0)] as Array[Vector3i])
+	_check(not g.is_shut(gate) and foe.cell == Vector3i(9, 10, 0), "myös tietämätön vihollinen")
+	_place(b, foe, gate)
+	_check(not b._can_shut(gate), "ovea ei voi sulkea, kun joku seisoo aukossa")
+	# Hajoaminen
+	hang.call(true)
+	ready.call(Vector3i(9, 10, 0), Vector3i(18, 10, 0))
+	b._damage_prop(g.props[gate], 40, p.cell)
+	_check(g.is_shut(gate) and g.props[gate].level == Prop.Level.FULL, "20 HP:n ovi on yhä korkea suoja")
+	b._damage_prop(g.props[gate], 30, p.cell)
+	b._settle()
+	_check(not g.doors.has(gate) and not g.props.has(gate), "ovi hajoaa suoraan")
+	hang.call(false)
+	b.explode(Vector3i(9, 10, 0), "tnt", null)
+	_check(not g.doors.has(gate), "räjähdys hajottaa avoimen oven")
+
+	# 171: yllätetty ei hyökkää ensimmäisellä vuorollaan
+	g.props.erase(Vector3i(10, 9, 0))
+	g.props.erase(Vector3i(10, 11, 0))
+	for y in range(4, 17):
+		if g.props.has(Vector3i(10, y, 0)):
+			g.props[Vector3i(10, y, 0)].node.queue_free()
+			g.props.erase(Vector3i(10, y, 0))
+	g.props[Vector3i(15, 12, 0)] = Prop.new("B", Vector3i(15, 12, 0))
+	b.add_child(g.props[Vector3i(15, 12, 0)].build_node())
+	g.changed()
+	ready.call(Vector3i(8, 10, 0), Vector3i(15, 10, 0))
+	foe.looks = Vector3i(1, 0, 0)
+	foe.fill(foe.weapons[0])
+	p.fill("revolver")
+	b.weapon = "revolver"
+	await b.try_attack(foe.cell)
+	_check(foe.alert and foe.ambushed, "laukaus huomaamatta yllättää")
+	var mate: Unit = b.enemies[1]
+	_check(not mate.ambushed or mate.alert, "kuulematta jäänyt ei ole yllätetty")
+	var hp := p.hp
+	var loaded: int = foe.ammo[foe.weapons[0]]
+	await b._run_unit(foe)
+	_check(p.hp == hp and foe.ammo[foe.weapons[0]] == loaded and foe.cell != Vector3i(15, 10, 0), "yllätetty siirtyy eikä ammu: %s" % foe.cell)
+	_check(Combat.cover_for(g, foe.cell, p.cell) != null or not Combat.can_see(g, p.cell, foe.cell), "hän menee suojaan: %s" % foe.cell)
+	foe.ambushed = false
+	b.state = b.State.PLAYER
+	p.start_turn()
+	b.weapon = "revolver"
+	p.fill("revolver")
+	_place(b, foe, Vector3i(15, 10, 0))
+	await b.try_attack(foe.cell)
+	_check(not foe.ambushed, "hälytettyä ei voi yllättää uudestaan")
+
+	# 172: lamauttava tuli, myös korkean suojan takana
+	ready.call(Vector3i(8, 10, 0), Vector3i(11, 10, 0))
+	foe.alert = true
+	g.props[Vector3i(10, 10, 0)] = Prop.new("X", Vector3i(10, 10, 0))
+	b.add_child(g.props[Vector3i(10, 10, 0)].build_node())
+	g.changed()
+	var before := b._hit_info(foe, p, "revolver", false, "", 0)["total"] as int
+	p.effects = {"suppress": 1.0}
+	p.fill("shotgun")
+	hp = foe.hp
+	await b._fire_shotgun(p, "shotgun", foe.cell, 1, [foe])
+	_check(foe.hp == hp and foe.cowed == 1, "suoja pysäytti haulit, mutta vihollinen on lamautettu")
+	_check(b._hit_info(foe, p, "revolver", false, "", 0)["total"] == before - 3, "-3 osumiin")
+	await b._fire_shotgun(p, "shotgun", foe.cell, 1, [foe])
+	_check(b._hit_info(foe, p, "revolver", false, "", 0)["total"] == before - 3, "ei kasaudu")
+	b.show_info(foe)
+	await _wait(0.3)
+	await _shot("172_lamautettu")
+	b._hud.close_choice()
+	b.state = b.State.PLAYER
+	p.hp = 100000
+	b.end_turn()
+	await _until(func() -> bool: return b.state == b.State.PLAYER or b.state == b.State.OVER)
+	_check(foe.cowed == 0, "lamautus loppuu vihollisen vuoroon")
+	p.effects = {}
+
+	# 173 ja 174
+	_check(EnemyAI.sight(p, p.cell) == 12, "näkö 12")
+	p.effects = {"sight": 3.0}
+	_check(EnemyAI.sight(p, p.cell) == 15, "Tarkat silmät: 15")
+	p.effects = {}
+	var open := _grid({})
+	var plain: int = Combat.hit_info(open, Vector3i(0, 5, 0), Vector3i(12, 5, 0), false, {"weapon": "revolver"})["total"]
+	var keen: int = Combat.hit_info(open, Vector3i(0, 5, 0), Vector3i(12, 5, 0), false, {"weapon": "revolver", "far": 0.5})["total"]
+	_check(plain == -3 and keen == 0, "Kotkan silmät: -6 -> -3 (%d, %d)" % [plain, keen])
+
+	# 176: harhaluoti
+	var list := {Vector3i(9, 5, 0): 1, Vector3i(7, 5, 0): 1, Vector3i(3, 5, 0): 1, Vector3i(8, 8, 0): 1}
+	_check(Combat.beyond(list, open.size, Vector3i(0, 5, 0), Vector3i(5, 5, 0)) == [Vector3i(7, 5, 0), Vector3i(9, 5, 0)], "linjalla takana olevat lähin ensin")
+	ready.call(Vector3i(3, 6, 0), Vector3i(6, 6, 0))
+	_place(b, mate, Vector3i(9, 6, 0))
+	mate.max_hp = 5000
+	mate.hp = 5000
+	Rules.section("combat")["stray_chance"] = 1.0
+	b._stray(p, "revolver", foe.cell, p.stats("revolver"))
+	_check(mate.hp <= 4975 and mate.hp >= 4960 and foe.hp == 5000, "harhaluoti osuu takana olevaan: %d" % mate.hp)
+	mate.captive = true
+	hp = mate.hp
+	b._stray(p, "revolver", foe.cell, p.stats("revolver"))
+	_check(mate.hp == hp, "vankiin se ei osu")
+	mate.captive = false
+	Rules.section("combat")["stray_chance"] = 0.0
+	b._stray(p, "revolver", foe.cell, p.stats("revolver"))
+	_check(mate.hp == hp, "todennäköisyys 0: ei osu")
+	Rules.section("combat")["stray_chance"] = 0.25
+
+
 func _test_breach() -> void:
 	_test_paths()
 	Engine.time_scale = 8.0

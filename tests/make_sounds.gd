@@ -11,6 +11,10 @@ var _rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.has("ovi"):
+		_save("door", _door())
+		quit()
+		return
 	_tunes(args[1] if args.size() > 1 else "")
 	if args.has("musiikki"):
 		quit()
@@ -39,6 +43,7 @@ func _init() -> void:
 	_save("music", _music(), true)
 	_save("rumble", _rumble(3.4))
 	_save("cash", _cash())
+	_save("door", _door())
 	quit()
 
 
@@ -87,6 +92,18 @@ func _save(id: String, data: PackedFloat32Array, loop := false) -> void:
 		wav.loop_end = data.size()
 	var error := ResourceSaver.save(wav, "res://data/sounds/%s.res" % id, ResourceSaver.FLAG_COMPRESS)
 	print("%s: %.1f s, virhe %d" % [id, float(data.size()) / RATE, error])
+
+
+## Saranan narahdus ja kolahdus.
+func _door() -> PackedFloat32Array:
+	var out := _thud(0.5, 110.0, 0.3, 0.3)
+	var phase := 0.0
+	for i in out.size():
+		out[i] *= 0.5
+		var t := float(i) / RATE
+		phase += (190.0 + 130.0 * t + 35.0 * sin(t * 61.0)) / RATE
+		out[i] += (fmod(phase, 1.0) - 0.5) * sin(PI * minf(1.0, t / 0.42)) * (0.5 + 0.5 * sin(t * 140.0)) * 0.5
+	return out
 
 
 ## Laukaus tai räjähdys: terävä räsähdys, matala jysähdys ja kaiku.

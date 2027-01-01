@@ -2068,6 +2068,41 @@ Käyttäjä kysyi tavaroiden ajanmukaisista nimistä ja hyväksyi ehdotuksen: "V
 - Dynamiitti on pidempi kuin TNT: pienet napit ja pikapalkki tarkistetaan kuvista molemmilla kielillä.
 - Kielivartija tarkistaa tekstit.
 
+### 171-187. Käyttäjän 17 ideaa (hyväksytty 2.1.2027, aloituslupa annettu)
+**Käyttäjä antoi aloitusluvan kaikille kuudelle paketille 2.1.2027 ("kaikki").** Paketit tehdään järjestyksessä, ja jokainen julkaistaan erikseen testattuna. Sisällön hän hyväksyi samana päivänä: viisi tarkennusta (merkitty "käyttäjä") ja "kaikki muu ok". Kohdat, joissa lukee "oletus", ovat ideointisession tarkennuksia.
+
+**Paketti 1: pienet**
+- **171. Ambushed.** Kun pelaaja hyökkää huomaamattomana, viholliset, jotka eivät olleet huomanneet häntä, eivät voi hyökätä ensimmäisellä vuorollaan. He saavat liikkua suojaan, mutta eivät ampua, heittää tai lyödä. Nykyiset yllätysedut pysyvät.
+- **172. Suppressed**, haulikkoperkki. Vihollinen, jota kohti on ammuttu haulikolla, saa -3 osumiin seuraavan vuoronsa loppuun. Käyttäjä: pätee myös korkean suojan takana, "tärkein fakta on että vihollista päin on ammuttu". Vaurion ei siis tarvitse mennä läpi. Ei kasaudu. Koskee kaikkia kartiossa, myös avoimella (oletus). Paikka Hajonnan jälkeen (oletus).
+  - Vihollisen osumat pelaajaan (d20 + 3 >= 11): avoimella 65 -> 50 %, matalan suojan takana 40 -> 25 %, korkean takana 15 -> 0 %.
+- **173. Sharp Eyes.** +1 näköetäisyyttä, 3 tasoa: päivällä 12 -> 15, yöllä 8 -> 11.
+- **174. Eagle Eyes.** Puolittaa etäisyyden tarkkuusmiinuksen (revolveri 12 ruudusta -6 -> -3). Vaatii Sharp Eyesin.
+- **175. Ovet.** Suljettu ovi on näköeste ja korkea suoja, 60 HP, hajoaa suoraan ilman matalaa vaihetta. Käyttäjä: oven voi avata ilmaiseksi klikkaamalla sitä. Klikkaus toimii viereisestä ruudusta, sulkee myös, ja reitti oven läpi avaa sen (oletus). Viholliset avaavat ovia, ja avaaminen kuuluu 4 ruutuun (oletus).
+- **176. Hudit jatkavat matkaa.** Ohi mennyt laukaus osuu 25 %:n todennäköisyydellä ensimmäiseen kohteen takana samalla linjalla olevaan hahmoon tai esineeseen, täysi vaurio, kaikki puolet. Ei haulikoille, paitsi täyteisluodille. Pelastettava vanki ei voi kuolla harhaluotiin.
+
+**Paketti 2: varusteet yhdessä**
+- **177. Ammukset.** Käyttäjän oma malli: kaikissa aseissa lasketaan panokset, maksimi 10 x lipas, vihollisella 40-100 % maksimista. Saaliiksi pelaaja saa sen, mitä vihollisen lippaassa on kuollessa, ei hänen varastoaan.
+  - Hinnat / kpl (oletus): revolveri ja pistooli 2 $, haulikot 3 $, kivääri 4 $, norsupyssy 15 $, nuoli 2 $. Haulikko ja sahattu käyttävät samoja. Uusi hahmo saa 5 lipasta, ja vanha tallennus täytetään maksimiin. Lähitaistelu toimii aina.
+- **178. Heitettävien slotti.** Kaikki heitettävät yhdessä slotissa, enintään 3, taskuperkillä 5. Lajeja saa sekoittaa. Tehtävän lainadynamiitti ja lainalangat eivät vie tilaa. Vanhan tallennuksen ylimääräiset menevät varastoon (oletus). Puukot erikseen kuten nyt (oletus).
+- **179. Tuli- ja myrkkynuolet.** Kaupasta tai perkillä Craft Special Arrows (Valmistus, vaatii Polttopullon). Tulinuoli sytyttää yhden ruudun, myrkky 10 vauriota / vuoro 3 vuoroa.
+
+**Paketti 3: seuralaiset**
+- **180. Seuralaiset vain pelastetuista.** Kaupungista ei voi palkata. Pelastetut liikkuvat kaupungissa, satunnaiset perkit. Toveri-perkki antaa luvan ottaa yhden mukaan ilmaiseksi, Sheriffi toisen.
+  - Käyttäjä: jos pelaajalla ei ole seuralaisia, kartalla on vähintään yksi pelastustehtävä, mutta "ei missään nimessä kaikista missioista". Taattuja on siis yksi, muut arvotaan kuten nyt ja pelastuksia on yhtä aikaa enintään 2 (oletus). Vanhan tallennuksen toverit jäävät (oletus).
+- **181. Seuralaiset kehittyvät** kuten pelaaja. Perkit valitaan automaattisesti varusteiden mukaan. Koulutus-perkillä pelaaja valitsee uudet perkit.
+
+**Paketti 4: kentät**
+- **182. Luontokentät.** Leiri tiheän metsän keskellä, jokia ja järviä. Joen yli kahlataan 1 ruutu / toiminto tai mennään puu- tai kivisiltaa. Vesi sammuttaa palavan hahmon. Ensin metsä, joki ja sillat, kukkulat viimeisenä. Fps mitataan tiheässä metsässä.
+- **183. Moniosaiset kentät.** 2-3 osaa: helpompi alue ensin, siirtymänä kanjonin silta tai räjäytettävä luolan suuaukko ja tunnelikenttä. HP ja tavarat säilyvät, palkkio joka osasta, takaisin saa kääntyä. Räjäytykseen lainadynamiittia. Vaikeustaso vapaa.
+
+**Paketti 5**
+- **184. Näkyvät vammat, arvet ja raajat.** Vammat näkyvät kehossa ja jättävät kevyitä arpia (asetus päälle / pois). 100+ vauriota torsoon: 25 % menettää raajan (käsi x2, jalka x2), korvaa tavallisen vamman, enintään yksi taistelussa. Puinen korvike on huonompi kuin oma raaja. Koskee myös vihollisia. Lisäksi silmälappu, puuttuva korva, puuttuvat sormet, palanut iho, ontuminen ja verinen side.
+- **185. Plate Armour.** Pimeä kauppa, hyvin harvinainen ja kallis. -35 kaikesta vauriosta, vähintään 5 menee läpi. Hajoaa, kun on pysäyttänyt 150 vauriota, korjaus raudalla. -1 liike, -2 optimietäisyys ja näkö.
+- **186. Farmi vaatii materiaaleja.** Lankkuja, rautaa, kiviä ja nauloja, hinnat +25 %. Materiaalit menevät suoraan farmille. Niitä saa palkkiona ja kaupasta. Jo ostetut huoneet pysyvät (oletus).
+
+**Paketti 6**
+- **187. Partner mode ja coop.** Yksi pelaaja ohjaa kahta hahmoa tai kaksi pelaajaa kumpikin omaansa. Downed: 100 HP, ei voi tehdä mitään, makaa pidellen kylkeään, vuotaa 10 HP / vuoro (Vaikea 20), viholliset kohtelevat normaalisti. Nosto vie 2 toimintoa ja lääkärinlaukun tai 2 sidettä. Enemmän vihollisia. Ensin yksinpeli, sitten coop samalla koneella, verkkopeli viimeisenä.
+
 ## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)

@@ -31,6 +31,7 @@
     "fall_lost_turn": 2,
     "debris_damage": [15, 30],
     "miss_hits_cover_chance": 0.5,
+    "stray_chance": 0.25,
     "cover_angle_deg": 60
   },
   "weapons": {
@@ -234,7 +235,7 @@
     "normal": { "name": "Normaali", "perks": [1, 5], "cap": [1, 2, 3, 4, 5], "text": "Viholliset ovat vaikeampia kuin Helpolla" },
     "hard": { "name": "Vaikea", "perks": [3, 7], "cap": [3, 4, 5, 6, 7], "extra_foes": [1, 2, 3, 4, 5], "text": "Viholliset ovat vaikeampia kuin Normaalilla" }
   },
-  "alert": { "surprise": 5, "arrow_distance": false, "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
+  "alert": { "surprise": 5, "door": 4, "door_sneak": 2, "doors_shut": 0.75, "arrow_distance": false, "sight": 12, "back_sight": 4, "turn_every": 2, "gunshot": 14, "explosion": 22, "spread": 7, "corpse_sight": 6, "search_turns": 3, "search_area": 4, "patrol_step": 2, "guard_range": 6, "guard_skulls": 3, "bell_skulls": 3, "night_sight": 8, "night": [21, 5] },
   "weather": {
     "chance": 0.3,
     "storm": { "name": "Hiekkamyrsky", "text": "näkyvyys 6 ruutua, laukaus kuuluu 7 ruutua", "sight": 6, "gunshot": 7 },
@@ -273,7 +274,7 @@
     }
   },
   "abilities": {
-    "sneak_factor": 2, "shadow_kills": 1,
+    "sneak_factor": 2, "shadow_kills": 1, "suppress": -3,
     "dash_bonus": 1, "prone_shot": -2, "prone_near": 2, "rally_turns": 2, "regen_limit": 0.5, "scar_hp": 5, "scar_max": 20,
     "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2, "drag_pace": 0.5
   },
@@ -365,11 +366,14 @@
     "fan": { "foe": "revolver", "tree": "kill", "needs": "seuraava", "at": [0, 6], "group": "pistol", "name": "Pikasarja", "effects": { "fan": 1 }, "text": "Vain revolveri: kolme laukausta yhdellä toiminnolla, osumiin 0 / -2 / -4. Optimietäisyys puolittuu. Vain vartaloon." },
     "kallo5": { "foe": false, "tree": "kill", "needs": "seuraava", "at": [1, 6], "group": "pistol", "name": "Kallonmurtaja", "effects": { "pistooli_head_multiplier": 2 }, "text": "Vain pistooli: päähän 5x vaurio, normaalisti 3x." },
     "hajonta": { "foe": "shotgun", "tree": "kill", "needs": "voima", "at": [2.5, 2], "name": "Hajonta", "effects": { "shotgun_range": 1, "shotgun_spread": 0.25 }, "text": "Haulikoiden kantama +1. Matala suoja pysäyttää 50 % ja korkea 75 % vauriosta." },
+    "lamautus": { "foe": false, "tree": "kill", "needs": "hajonta", "at": [1.5, 3], "name": "Lamauttava tuli", "effects": { "suppress": 1 }, "text": "Vihollinen, jota kohti ammut haulikolla, saa -3 osumiin seuraavan vuoronsa loppuun. Toimii myös suojan läpi. Ei kasaudu." },
     "ruuti": { "foe": "shotgun", "tree": "kill", "needs": "hajonta", "at": [2.5, 3], "levels": 3, "name": "Kova ruuti", "effects": { "shotgun_damage": 0.05 }, "text": "+5 % vauriota haulikoilla joka tasolla." },
     "tyonto": { "foe": "shotgun", "tree": "kill", "needs": "ruuti", "at": [2.5, 4], "levels": 2, "name": "Työntö", "effects": { "shotgun_push": 1 }, "text": "Haulikon osuma enintään 2 ruudun päästä siirtää kohdetta 1 ruudun joka tasolla. Voi pudottaa reunalta." },
     "slamfire": { "foe": "shotgun", "tree": "kill", "needs": "tyonto", "at": [2.5, 5], "name": "Jatkolaukaus", "effects": { "slamfire": 1 }, "text": "Haulikon laukauksen jälkeen seuraava haulikon laukaus on ilmainen, kerran vuorossa." },
     "jarkytys": { "foe": "haulikko", "tree": "kill", "needs": "slamfire", "at": [2, 6], "group": "shotgun", "name": "Järkytys", "effects": { "shock": 1 }, "text": "Haulikon molempien piippujen osuma vie kohteelta yhden toiminnon. Ei koske sahattua haulikkoa." },
     "juoksu": { "foe": false, "tree": "kill", "needs": "slamfire", "at": [3, 6], "group": "shotgun", "name": "Juoksuammunta", "effects": { "run_shot": 1 }, "text": "Sahattu haulikko: liikkeen jälkeen yksi laukaus samalla toiminnolla, kerran vuorossa." },
+    "tarkat": { "foe": false, "tree": "kill", "needs": "voima", "at": [3.75, 2], "levels": 3, "name": "Tarkat silmät", "effects": { "sight": 1 }, "text": "Näet 1 ruudun kauemmas joka tasolla, päivällä ja yöllä." },
+    "kotka": { "foe": false, "tree": "kill", "needs": "tarkat", "at": [3.75, 3], "name": "Kotkan silmät", "effects": { "far": 0.5 }, "text": "Optimietäisyyden ylittämisestä tuleva vähennys osumiin puolittuu." },
     "pitka": { "foe": "rifle", "tree": "kill", "needs": "voima", "at": [5, 2], "name": "Tarkka tähtäys", "effects": { "rifle_range": 2, "rifle_aim": 1 }, "text": "Kivääreillä ja jousella +2 optimietäisyyttä. Vuoron ensimmäisessä päälaukauksessa ei ole lisänoppaa, vain -2." },
     "kauko": { "foe": "rifle", "tree": "kill", "needs": "pitka", "at": [5, 3], "levels": 2, "name": "Kaukokatse", "effects": { "rifle_range": 1 }, "text": "Kivääreillä ja jousella +1 optimietäisyyttä joka tasolla." },
     "raateleva": { "foe": "kivaari", "tree": "kill", "needs": "kauko", "at": [5, 4], "name": "Raateleva luoti", "effects": { "kivaari_damage": 0.1, "kivaari_injury": 0.4 }, "text": "Kivääri tekee 10 % enemmän vauriota ja antaa vamman 75 %:n todennäköisyydellä." },
@@ -458,6 +462,7 @@
     "r": { "name": "Hälytyskellon naru", "material": "kangas", "cover": "half", "hp": 10 },
     "n": { "name": "Kaivo", "material": "kivi", "cover": "half", "hp": 300 },
     "t": { "name": "Hauta", "material": "kivi", "cover": "half", "hp": 200 },
+    "o": { "name": "Ovi", "material": "lankku", "cover": "full", "hp": 60, "brittle": true },
     "g": { "name": "Kyltti", "material": "lankku", "cover": "half", "hp": 25 },
     "y": { "name": "Viljalyhde", "material": "heina", "cover": "half", "hp": 40 },
     "h": { "name": "Lehmä", "material": "liha", "cover": "half", "hp": 120 },

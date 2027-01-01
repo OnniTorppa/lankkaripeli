@@ -14,6 +14,7 @@ const MAX_SPAN := 6   # näin pitkän välin lattia kantaa kahden tuen välissä
 var size: Vector2i
 var props: Dictionary = {}   # ruutu -> Prop
 var floors: Dictionary = {}  # ruutu (kerros 1+) -> Prop, jonka päällä seistään
+var doors: Dictionary = {}   # ruutu -> ovi (Prop). Suljettu ovi on myös esteissä, avoin ei (kohta 175)
 var ladders: Dictionary = {} # alapää -> yläpää
 var hung: Dictionary = {}    # alapää -> ruutu, jossa tikkaat riippuvat, jos ne eivät ole alapään kohdalla
 var units: Dictionary = {}   # ruutu -> hahmo
@@ -59,7 +60,12 @@ func standable(c: Vector3i) -> bool:
 
 
 func is_free(c: Vector3i) -> bool:
-	return _passable(c, false)
+	return not props.has(c) and _passable(c, false)
+
+
+## Suljettu ovi: reitti kulkee siitä läpi, mutta siihen ei voi pysähtyä avaamatta.
+func is_shut(c: Vector3i) -> bool:
+	return doors.has(c) and props.has(c)
 
 
 ## Halvimmat reitit ruudusta start. Palauttaa {cost: ruutu->hinta, from: ruutu->edellinen, jump: ruutu->kerrokset}.
@@ -250,4 +256,4 @@ func _reaches(f: Vector3i, d: Vector3i, held: Dictionary) -> bool:
 
 
 func _passable(c: Vector3i, ignore_units: bool) -> bool:
-	return c.z >= 0 and standable(c) and not props.has(c) and not blocked.has(c) and not hot.has(c) and (ignore_units or not units.has(c))
+	return c.z >= 0 and standable(c) and (not props.has(c) or doors.has(c)) and not blocked.has(c) and not hot.has(c) and (ignore_units or not units.has(c))

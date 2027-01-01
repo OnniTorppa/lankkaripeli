@@ -153,6 +153,8 @@ static func hit_info(grid: Grid, from: Vector3i, target: Vector3i, headshot: boo
 			disadvantage += int(stats.get("hidden", false))
 		else:
 			level += 1
+	if stats.get("cowed", 0) != 0:
+		mods.append(["lamautus", int(stats["cowed"])])
 	if stats.get("lying", false):
 		mods.append(["maasta", int(Rules.section("abilities")["prone_shot"])])
 	if level != Prop.Level.NONE:
@@ -173,9 +175,11 @@ static func hit_info(grid: Grid, from: Vector3i, target: Vector3i, headshot: boo
 	elif from.z < target.z:
 		mods.append(["ylöspäin", (target.z - from.z) * int(rules["height_penalty"])])
 	if not melee:
-		var over := maxi(distance(from, target) - optimal_range(id, from, stats), int(weapon.get("optimal_min", 0)) - distance(from, target))
-		if over > 0:
-			mods.append(["etäisyys", over * int(weapon["penalty_per_tile"])])
+		var far := distance(from, target) - optimal_range(id, from, stats)
+		var near := int(weapon.get("optimal_min", 0)) - distance(from, target)
+		var penalty := int(far * float(weapon["penalty_per_tile"]) * (1.0 - float(stats.get("far", 0.0)))) if far > 0 and far >= near else maxi(near, 0) * int(weapon["penalty_per_tile"])
+		if penalty != 0:
+			mods.append(["etäisyys", penalty])
 	var total := 0
 	for mod: Array in mods:
 		total += mod[1]
@@ -201,6 +205,18 @@ static func passes_through(grid: Grid, from: Vector3i, a: Vector3i, c: Vector3i)
 		return false
 	var far := from + (a - from) * ceili(float(distance(from, c) + 1) / maxf(1.0, distance(from, a)))
 	return _passes(from, far, c) if from.z == a.z and c.z == a.z else false
+
+
+## Listan ruudut, joihin kohteen at ohi lentävä luoti osuisi, lähin ensin (kohta 176).
+static func beyond(list: Dictionary, size: Vector2i, from: Vector3i, at: Vector3i) -> Array[Vector3i]:
+	if from.z != at.z or from == at:
+		return []
+	var far := from + (at - from) * ceili(float(maxi(size.x, size.y)) / maxi(absi(at.x - from.x), absi(at.y - from.y)))
+	var away := plan(at - from).length()
+	var out := _line_cells(list, from, far).filter(func(c: Vector3i) -> bool: return c != at and plan(c - from).length() > away and _passes(from, far, c))
+	out.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return plan(a - from).length() < plan(b - from).length())
+	return out
+
 
 ## Maassa makaaminen ei auta läheltä avoimessa maastossa.
 static func _prone_helps(cover: Prop, from: Vector3i, target: Vector3i, defence: Dictionary) -> bool:

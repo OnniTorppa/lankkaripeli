@@ -66,6 +66,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 			if extra > 0:
 				_add_foes(builder.map, extra, int(options.get("difficulty", 1)))
 			_sow(builder.map, kind, hash([map_seed, "pellot"]))
+			_hang_doors(builder.map, hash([map_seed, "ovet"]))
 			return builder.map
 	push_error("Kenttää %s %d ei saatu tehtyä" % [kind, map_seed])
 	return _from_file(TEST_PATH, "Testikenttä")
@@ -139,6 +140,22 @@ static func _sow(map: Dictionary, kind: String, dice_seed: int) -> void:
 				grid.props[at] = Prop.new("y", at)
 				map["layers"][0][c.y][c.x] = "y"
 				left -= 1
+
+
+## Ovet talojen oviaukkoihin omilla nopilla: [ruutu, [seinän suunta, suunta sisälle], kiinni]. Ladon aukko jää auki.
+static func _hang_doors(map: Dictionary, dice_seed: int) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = dice_seed
+	var out: Array = []
+	for one: Array in map.get("openings", []):
+		var c: Vector3i = one[0]
+		var along := Vector2i(absi(one[1].y), absi(one[1].x))
+		var shut := dice.randf() < float(Rules.section("alert")["doors_shut"])
+		var rows: Array = map["layers"][c.z]
+		if rows[c.y][c.x] == ("," if c.z == 0 else "=") and at(rows, c.x + along.x, c.y + along.y) in ["W", "I"] and at(rows, c.x - along.x, c.y - along.y) in ["W", "I"] \
+				and c != map.get("safe", Vector3i.MIN) and c != map.get("target", Vector3i.MIN) and not out.any(func(o: Array) -> bool: return o[0] == c):
+			out.append([c, [along, -one[1]], shut])
+	map["hinges"] = out
 
 
 ## Onko tehtävän kohteelle löytynyt paikka.
@@ -804,8 +821,13 @@ class Builder:
 						if r.has_point(spot) and not corner and rng.randf() < 0.85:
 							put(spot, "I", level)
 					step += 2
+		var openings: Array = map.get_or_add("openings", [])
+		if role != "barn":
+			for level in (2 if tall else 1):
+				openings.append([Vector3i(sides[front].x, sides[front].y, level), front])
 		if rng.randf() < 0.5:
 			put(sides[-front], ",")   # takaovi
+			openings.append([Vector3i(sides[-front].x, sides[-front].y, 0), -front])
 		_furnish(r, role, front)
 		if options.get("porch", false) or tall:
 			_porch(r, front, tall)

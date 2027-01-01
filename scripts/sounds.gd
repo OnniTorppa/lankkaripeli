@@ -4,7 +4,7 @@ extends Node3D
 
 const Rules := preload("res://scripts/rules.gd")
 const Settings := preload("res://scripts/settings.gd")
-const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "rumble": -14.0, "cash": -12.0,
+const LOUD := {"step": -20.0, "turn": -16.0, "miss": -10.0, "door": -10.0, "swing": -8.0, "reload": -8.0, "hit": -4.0, "quiet": -8.0, "explosion": 4.0, "wind": -26.0, "train": -18.0, "music": -18.0, "rumble": -14.0, "cash": -12.0,
 	"battle1": -22.0, "battle2": -22.0, "battle3": -22.0, "battle_boss": -22.0}
 const SONGS := ["battle1", "battle2", "battle3"]   # tavallisen taistelun kappaleet
 const FADE := 2.0   # sekuntia

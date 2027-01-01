@@ -92,6 +92,8 @@ var kits := 0                  # lääkärinlaukut
 var healed := 0                # taistelussa parannetut vammat
 var turn_actions := 0          # toiminnot vuoron alussa
 var prone := false
+var ambushed := false          # yllätettiin: ei hyökkää seuraavalla vuorollaan (kohta 171)
+var cowed := 0                 # Lamauttava tuli: omia vuoroja, joilla osuminen on huonompi (kohta 172)
 var exposed := false           # ampui maasta tällä kierroksella
 var rally_turns := 0           # Suojan tuhoutuminen: jäljellä olevat vuorot
 var last_breath_used := false
@@ -422,6 +424,9 @@ func stats(weapon: String, mode := "", extra := 0) -> Dictionary:
 		out[key] = total if key in ["crit", "damage", "injury"] else int(total)
 	if side == 1:
 		out["hit"] += int(foe_rules.get("hit", 0))
+	out["far"] = stat("far")
+	if cowed > 0:
+		out["cowed"] = int(Rules.section("abilities")["suppress"])
 	var tuned := Rules.mods(weapon)
 	for key: String in ["damage", "injury"]:
 		out[key] += tuned.get(key, 0) / 100.0

@@ -65,6 +65,8 @@ func max_hp() -> float:
 
 ## Suoja on matala, kun HP on enintään tämän verran.
 func half_hp() -> float:
+	if Rules.section("props")[kind].get("brittle", false):
+		return 0.0   # ovi hajoaa suoraan
 	return _own_hp if _cover == "half" else _own_hp * float(Rules.section("cover_level_hp")["half"])
 
 
@@ -75,12 +77,12 @@ func level_hp() -> float:
 
 ## Kuinka korkealta estettä voi klikata.
 func height() -> float:
-	return 2.25 if supports() else 0.9
+	return 2.25 if supports() or kind == "o" else 0.9
 
 
 ## Kannattaako este yllään olevaa lattiaa.
 func supports() -> bool:
-	return level == Level.FULL or kind in ["I", "K"]
+	return (level == Level.FULL and kind != "o") or kind in ["I", "K"]
 
 
 ## Esteen alareunan paikka maailmassa. Lattian yläpinta on kerroksen korkeudella.
@@ -130,7 +132,7 @@ func shade() -> PackedVector3Array:
 					slab[Vector3i(x, 1, z)] = true
 			_floor_shade = Voxels.shade_faces(slab)
 		return _floor_shade
-	if not _shared or kind in INDOOR or kind in FLOORS:
+	if not _shared or kind in INDOOR or kind in FLOORS or kind == "o":
 		return PackedVector3Array()
 	# Seinien muunnelmat eroavat vain väreiltään, joten niille riittää yksi varjo.
 	var key := "%s%s%s" % [kind, letter, links] if kind in ["W", "I"] else "%s%s%s%s" % [kind, letter, links, Vector2i(posmod(cell.x, 3), posmod(cell.y, 3)) if kind != "X" else Vector2i(posmod(cell.x + cell.y, 2), 0)]
@@ -145,6 +147,23 @@ func cast_own_shadow(own: bool) -> void:
 		node.get_child(0).visible = own
 	elif not (kind in INDOOR or kind in FLOORS):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if own else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Ovi kääntyy saranoillaan. part: 0 = kiinni, 1 = auki. links = [seinän suunta, suunta sisälle].
+func swing(part: float) -> void:
+	var along := Vector3(links[0].x, 0, links[0].y)
+	var hinge := along * -0.5
+	var side := -1.0 if links[0].x * links[1].y - links[0].y * links[1].x > 0 else 1.0
+	node.basis = Basis(Vector3.UP, side * part * PI / 2.0)
+	node.position = _origin() + Vector3(0.5, 0.0, 0.5) + hinge - node.basis * hinge
+
+
+## Ovilevyn tila hiirtä varten.
+func leaf_box(open: bool) -> AABB:
+	var along := Vector3(links[0].x, 0, links[0].y)
+	var way := Vector3(links[1].x, 0, links[1].y) if open else along
+	var from := _origin() + Vector3(0.5, 0.0, 0.5) + along * -0.5
+	return AABB(from, Vector3.ZERO).expand(from + way).grow(0.12).merge(AABB(from + Vector3(0, 2.1, 0), Vector3.ZERO))
 
 
 ## Muutama muunnelma kutakin estettä riittää, joten isokin kenttä latautuu nopeasti.

@@ -230,6 +230,7 @@ var _batch := 0                        # samaan aikaan osuvat vauriot: loppu kat
 var _check_due := false
 var _loan_used := 0
 var _unaware: Array = []               # lyönnin tai heiton alussa tietämättömät viholliset
+var _acting: Unit = null                # vihollinen, jonka vuoro on kesken
 var _sneak := false                    # kukaan ei ollut hälytettynä sen alussa
 var _shadows := 0                      # Varjotappajan toiminnot tällä vuorolla
 var _errands := true                   # testi voi pysäyttää vihollisten arjen
@@ -270,6 +271,8 @@ var _dropped: Array[Dictionary] = []   # maassa olevat puukot: {cell, knife, nod
 var _kegs: Array[Vector3i] = []  # ruutitynnyrit, jotka räjähtävät seuraavaksi
 var _attacker: Unit              # kuka ampui viimeksi, null = räjähdys tai romahdus
 ## Keskeytyneen liikkeen loppumatka (kohta 167): "left" = ruutuja jäljellä, "free" = niistä jo maksetut, "price" = lopun hinta. Tyhjä = ei ole.
+var _hover_door := NO_CELL              # viereinen ovi hiiren alla
+var _walkers: Array = [0]                # montako tietämätöntä vihollista on matkalla
 var _rest: Dictionary = {}
 var _move_cost: Dictionary = {}  # hinnat kaikkiin ruutuihin, myös niihin joihin ei voi pysähtyä
 var _hover := NO_CELL
@@ -402,6 +405,14 @@ func _build_map(map: Dictionary) -> void:
 				_planks[c] = true
 		_ground.setup(grid.size, kinds, Maps.Biomes.of(map["biome"]))
 	_ladder_nodes = Maps.add_models(grid, self)
+	for one: Array in map.get("hinges", []):
+		var door := Prop.new("o", one[0], "", one[1])
+		add_child(door.build_node())
+		grid.doors[one[0]] = door
+		if one[2]:
+			grid.props[one[0]] = door
+		door.swing(0.0 if one[2] else 1.0)
+	grid.changed()
 	for spawn: Array in spawns:
 		match spawn[0]:
 			"P": player = _spawn("player", spawn[1], Voxels.person(player_look(Campaign.state.get("person", {}) if not mission.is_empty() else practice.get("person", {}))), PLAYER_COLOR)
@@ -921,7 +932,12 @@ func _run_enemy_turn() -> void:
 	for enemy: Unit in awake:
 		if enemy.hp <= 0:
 			continue  # kuoli esimerkiksi romahduksessa ennen vuoroaan
+		_acting = enemy
 		await _run_unit(enemy)
+		_acting = null
+		if is_instance_valid(enemy):
+			enemy.ambushed = false
+			enemy.cowed = maxi(0, enemy.cowed - 1)
 		if state == State.OVER:
 			return
 	await _tick_tnt()
@@ -1050,8 +1066,8 @@ func _look_out() -> Array:
 
 
 func _glimpsed(c: Vector3i) -> bool:
-	var glow := EnemyAI.lit_view if EnemyAI.lit.has(c) else 0
 	for one: Array in _watchers:
+		var glow := EnemyAI.lit_view + int(one[2].stat("sight")) if EnemyAI.lit.has(c) else 0
 		if Combat.distance(one[0], c) <= maxi(one[1], glow) and Combat.can_see(grid, one[0], c):
 			return true
 	return false
@@ -1270,6 +1286,7 @@ func _raise_alarm(enemy: Unit, news := {}) -> void:
 ## Tietämättömät: yksi ryhmästä kiertää reittiään, muut pysyvät paikallaan. Ruumiin löytänyt etsii. Kaikki yhtä aikaa.
 func _patrol() -> void:
 	var walking := [0]   # montako on vielä matkalla
+	_walkers = walking
 	var free := [maxi(1, enemies.size() / 2) - enemies.filter(func(e: Unit) -> bool: return not e.alert and _under_way(e)).size(), 1]
 	var order: Array = enemies.filter(_is_chief) + enemies.filter(func(e: Unit) -> bool: return not _is_chief(e))   # pomo valitsee ensin
 	for enemy: Unit in order:
@@ -1509,6 +1526,8 @@ func _run_unit(unit: Unit) -> void:
 	var healed := unit.start_turn(_foes_left())
 	unit.revealed = turn_number < unit.shown_until
 	unit.watch = {}
+	if unit.ambushed:
+		unit.shots_left = 0
 	if healed > 0 and _seen(unit):
 		_effects.text(unit.position, Lang.f("+%d HP", healed), Color("8fe070"))
 	if await _leave_fire(unit):
@@ -1537,6 +1556,9 @@ func _run_unit(unit: Unit) -> void:
 		await _beat(unit, 0.6)
 	if unit.bolting:
 		await _bolt(unit)
+		return
+	if unit.ambushed:
+		await _take_shock(unit)
 		return
 	var remembers := unit.side == 1 and _smart(unit, "memory")
 	if remembers:
@@ -2441,7 +2463,7 @@ func _stay() -> void:
 ## Vikaraportti toistaa taistelun näistä.
 func _note(what: String, target: Variant = null) -> void:
 	deeds.append([turn_number, player.cell, weapon, mode, what, target])
-	if not what in ["liike", "näppäin"]:
+	if not what in ["liike", "näppäin", "ovi"]:
 		_rest = {}   # muu teko päättää keskeytyneen liikkeen
 
 
@@ -2481,20 +2503,107 @@ func _meets(c: Vector3i) -> bool:
 		return e.hp > 0 and not _seen(e) and (_is_quiet() or not _met.has(e)) and EnemyAI.sees(player, c, e.cell) and Combat.can_see(grid, c, e.cell))
 
 
+# --- Ovet (kohta 175) ---
+
+func _at_door(c: Vector3i) -> bool:
+	return grid.doors.has(c) and Combat.can_strike(grid, player.cell, c)
+
+
+## Ovea ei voi sulkea, jos aukossa on joku tai jotain.
+func _can_shut(c: Vector3i) -> bool:
+	return not grid.units.has(c) and not fires.has(c) and _cow_at(c) == null and not (_dropped + _bags + _bodies + _corpses + tnt_list).any(func(item: Dictionary) -> bool: return item["cell"] == c)
+
+
+## Kuinka kauas pelaajan avaama ovi kuuluu.
+func _creak() -> int:
+	return int(Rules.section("alert")["door_sneak" if player.sneaking else "door"])
+
+
+## Pelaaja avaa tai sulkee viereisen oven. Ei maksa toimintoa.
+func try_door(c: Vector3i) -> bool:
+	if state != State.PLAYER or not _at_door(c) or not (grid.is_shut(c) or _can_shut(c)):
+		return false
+	_note("ovi", c)
+	_swing_door(c, grid.is_shut(c), player)
+	_finish_player_action()
+	return true
+
+
+func _swing_door(c: Vector3i, open: bool, who: Unit) -> void:
+	var door: Prop = grid.doors[c]
+	if open:
+		grid.props.erase(c)
+	else:
+		grid.props[c] = door
+	grid.changed()
+	door.node.create_tween().tween_method(door.swing, 0.0 if open else 1.0, 1.0 if open else 0.0, 0.25)
+	_sounds.play("door", Unit.cell_to_world(c))
+	if who.side == 0:
+		_noise(c, _creak() if who == player else int(Rules.section("alert")["door"]), who)
+	elif not _in_sight(c) and Combat.distance(player.cell, c) <= player.hears(int(Rules.section("alert")["door"])):
+		_effects.text(Unit.cell_to_world(c), Lang.t("Ovi narahti"), Color("ffe0b0"))
+
+
+## Ovi, jonka levyn päällä hiiri on.
+func _door_under_mouse() -> Vector3i:
+	if weapon != "" or state != State.PLAYER:
+		return NO_CELL
+	var origin := _rig.camera.project_ray_origin(_mouse)
+	var direction := _rig.camera.project_ray_normal(_mouse)
+	var best := NO_CELL
+	var best_distance := INF
+	for c: Vector3i in grid.doors:
+		var door: Prop = grid.doors[c]
+		if not is_instance_valid(door.node) or not door.node.visible or not (grid.is_shut(c) or _at_door(c)):
+			continue
+		var point: Variant = door.leaf_box(not grid.is_shut(c)).intersects_ray(origin, direction)
+		if point != null and origin.distance_to(point) < best_distance:
+			best = c
+			best_distance = origin.distance_to(point)
+	return best
+
+
+## Kohta reitillä, johon liike pysähtyy: joku huomaa pelaajan tai pelaaja näkee uuden vihollisen. Matkan ovet avataan kokeeksi,
+## koska niiden takaa voi paljastua joku. Palauttaa reitin pituuden.
+func _stop_on_way(path: Array[Vector3i]) -> int:
+	var quiet := _is_quiet()
+	var tried: Array[Vector3i] = []
+	var out := path.size()
+	for i in path.size() - 1:
+		var next := path[i + 1]
+		var heard := false
+		if grid.is_shut(next):
+			tried.append(next)
+			grid.props.erase(next)
+			grid.changed()
+			heard = quiet and enemies.any(func(e: Unit) -> bool: return Combat.distance(e.cell, next) <= e.hears(_creak()))
+		if heard or (quiet and enemies.any(func(e: Unit) -> bool: return _notices(e, path[i], player))) or (grid.is_free(path[i]) and _meets(path[i])):
+			out = i + 1
+			break
+	for c in tried:
+		grid.props[c] = grid.doors[c]
+	if not tried.is_empty():
+		grid.changed()
+	return out
+
+
 ## Pelaajan liike. Palauttaa false, jos ruutuun ei pääse.
 func try_move(target: Vector3i) -> bool:
 	if state != State.PLAYER or target == player.cell or not _reach["cost"].has(target):
 		return false
 	_note("liike", target)
 	var path := Grid.path_to(_reach, target)
-	# Liike pysähtyy siihen ruutuun, jossa joku huomaa pelaajan tai pelaaja huomaa uuden vihollisen.
-	var quiet := _is_quiet()
+	if grid.is_shut(path[0]):   # ovi aukeaa ennen ensimmäistä askelta
+		var calm := _is_quiet()
+		_swing_door(path[0], true, player)
+		if _meets(player.cell) or (calm and not _is_quiet()):
+			_finish_player_action()
+			return true
 	var wanted := target
-	for i in path.size() - 1:
-		if (quiet and enemies.any(func(e: Unit) -> bool: return _notices(e, path[i], player))) or (grid.is_free(path[i]) and _meets(path[i])):
-			target = path[i]
-			path = path.slice(0, i + 1)
-			break
+	var steps := _stop_on_way(path)
+	var gate := path[steps] if steps < path.size() and grid.is_shut(path[steps]) else NO_CELL
+	path = path.slice(0, steps)
+	target = path[-1]
 	var cost := _move_price(target)
 	var rest := _rest_after(wanted, target, cost)
 	_rest = {}
@@ -2505,6 +2614,8 @@ func try_move(target: Vector3i) -> bool:
 	var pull := _pull_body(path)
 	await _move_unit(player, path, cost)
 	_drop_behind(from, path, pull)
+	if gate != NO_CELL and player.cell == target and player.hp > 0 and grid.is_shut(gate):
+		_swing_door(gate, true, player)
 	_rustle(path.slice(0, path.find(player.cell) + 1))
 	_pick_up(path.slice(0, path.find(player.cell) + 1))
 	_run_shot = player.stat("run_shot") > 0.0 and not _run_used
@@ -4618,7 +4729,7 @@ func _prop_hint(prop: Prop, limits: Array) -> String:
 		return Lang.f("%s, vaurio %d-%d", [_cow_text(prop), limits[0], limits[1]])
 	return Lang.f("Kohteena suoja: %s, %s suoja %d / %d HP, vaurio %d-%d", [prop.display_name,
 			"korkea" if prop.level == Prop.Level.FULL else "matala", ceili(prop.hp), prop.max_hp(), limits[0], limits[1]]) \
-			+ ("\n" + Lang.f("Matala suoja, kun HP on enintään %d", prop.half_hp()) if prop.level == Prop.Level.FULL else "")
+			+ ("\n" + Lang.f("Matala suoja, kun HP on enintään %d", prop.half_hp()) if prop.level == Prop.Level.FULL and prop.half_hp() > 0.0 else "")
 
 
 # --- Toimintojen toteutus (pelaaja ja viholliset) ---
@@ -4626,6 +4737,14 @@ func _prop_hint(prop: Prop, limits: Array) -> String:
 ## Matka, jota pelaaja ei näe, kulkee ilman odotusta.
 func _walk(unit: Unit, path: Array[Vector3i]) -> void:
 	await _stay()
+	for i in path.size():
+		if grid.is_shut(path[i]):
+			if i > 0:
+				await _walk(unit, path.slice(0, i))
+			if grid.is_shut(path[i]):
+				_swing_door(path[i], true, unit)
+			await _walk(unit, path.slice(i))
+			return
 	if unit.side == 1 and not _seen(unit) and not path.any(_in_sight):
 		unit.warp(path)
 		await get_tree().process_frame   # muuten koko vuoro laskettaisiin yhdessä ruudussa
@@ -4642,7 +4761,7 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 		unit.set_prone(false)   # tikkaita alas
 	if unit.aiming != null:
 		_stop_aiming(unit)
-	if fires.is_empty() and tnt_list.all(func(tnt: Dictionary) -> bool: return not tnt["wire"]) and _foes(unit).all(func(foe: Unit) -> bool: return foe.watch.is_empty()):
+	if fires.is_empty() and not path.any(grid.is_shut) and tnt_list.all(func(tnt: Dictionary) -> bool: return not tnt["wire"]) and _foes(unit).all(func(foe: Unit) -> bool: return foe.watch.is_empty()):
 		grid.units.erase(unit.cell)
 		grid.units[path[-1]] = unit
 		if unit.side == 0:
@@ -4655,6 +4774,10 @@ func _move_unit(unit: Unit, path: Array[Vector3i], cost: int) -> void:
 	var singed := false   # yksi heitto liikettä kohti
 	for next in path:
 		var step: Array[Vector3i] = [next]
+		if grid.is_shut(next):
+			_swing_door(next, true, unit)
+			if state == State.OVER or unit.hp <= 0:
+				return
 		grid.units.erase(unit.cell)
 		grid.units[next] = unit
 		if unit.side == 0:
@@ -4732,8 +4855,47 @@ func _mark_unaware(who: Unit) -> void:
 
 
 func _forget_unaware() -> void:
+	if _sneak:
+		_ambush(_unaware)
 	_unaware = []
 	_sneak = false
+
+
+## Viholliset, jotka pelaajan hyökkäys voi yllättää: kukaan ei vielä tiedä hänestä.
+func _nappers(owner: Variant) -> Array:
+	return enemies.duplicate() if is_instance_valid(owner) and owner == player and _is_quiet() else []
+
+
+## Hyökkäyksestä hälyttyneet eivät ehdi hyökätä ensimmäisellä vuorollaan (kohta 171).
+func _ambush(who: Array) -> void:
+	for enemy: Variant in who:
+		if is_instance_valid(enemy) and enemy.hp > 0 and enemy.alert and not enemy.data.get("thing", false):
+			enemy.ambushed = true
+
+
+## Yllätetyn vuoro: suojaan tai pois näkyvistä, sitten lataus tai haavojen hoito.
+func _take_shock(unit: Unit) -> void:
+	_say(unit, Lang.t("yllätettiin, ei ehdi hyökätä"), Lang.t("Yllätetty!"), Color("ffd040"))
+	if _seen(unit):
+		_rig.focus(unit.position)
+	await _beat(unit, 0.5)
+	if unit.side == 1 and _smart(unit, "memory"):
+		_look(unit)
+	var target := _pick_target(unit)
+	var eyes: Array = unit.known.values().map(func(k: Dictionary) -> Vector3i: return k["cell"]) if target == null else _eyes(unit, _aim_at(unit, target))
+	if not eyes.is_empty() and not unit.prone and unit.actions > 0:
+		var danger := _danger_for(unit)
+		var hide := EnemyAI.can_hide(grid, unit, eyes, danger)
+		var path := EnemyAI.best_path(grid, unit, eyes[0], danger, {"flee": not hide, "hide": hide, "eyes": eyes})
+		if not path.is_empty():
+			if _in_sight(path[-1]):
+				_rig.focus(Unit.cell_to_world(path[-1]))
+			await _move_unit(unit, path, 1 if grid.flood(unit.cell, unit.move_range)["cost"].has(path[-1]) else unit.actions)
+			await _beat(unit, 0.25)
+	if unit.hp > 0 and state != State.OVER:
+		await _recover(unit)
+	if unit.hp > 0 and state != State.OVER and not eyes.is_empty() and unit.pose == "":
+		unit.face(eyes[0])
 
 
 func _off_guard(target: Unit) -> bool:
@@ -4825,10 +4987,36 @@ func _fire_gun(shooter: Unit, target: Unit, id: String, headshot := false, how :
 			_damage_prop(cover, roundi(Combat.roll(rng, _limits(kind, stats)) * _prop_factor(kind, cover)), shooter.cell)
 		else:
 			_hud.add_log(Lang.join("", [result["line"], "huti"]))
+			_stray(shooter, kind, at, stats)
 	_forget_unaware()
 	_settle()
 	_end_batch()
 	await _pause(0.3 if how == "fan" else 0.6)
+
+
+## Ohi mennyt luoti voi osua ensimmäiseen kohteen takana olevaan hahmoon tai esineeseen (kohta 176). Vankia se ei satuta.
+func _stray(shooter: Unit, id: String, at: Vector3i, stats: Dictionary) -> void:
+	if rng.randf() >= float(Rules.section("combat")["stray_chance"]):
+		return
+	var list := grid.props.duplicate()
+	for cow in _cows:
+		list[cow.cell] = cow
+	for c: Vector3i in grid.units:
+		if grid.units[c] != shooter and grid.units[c] != _prisoner and not grid.units[c].captive:
+			list[c] = grid.units[c]
+	var line := Combat.beyond(list, grid.size, shooter.cell, at)
+	if line.is_empty():
+		return
+	var hit: Variant = list[line[0]]
+	var damage := Combat.roll(rng, _limits(id, stats))
+	_effects.tracer(Unit.cell_to_world(at) + Vector3(0, 1.1, 0), Unit.cell_to_world(line[0]) + Vector3(0, 0.8, 0))
+	_blame(shooter, id)
+	if hit is Unit:
+		if _seen(hit):
+			_hud.add_log(Lang.f("Harhaluoti osui: %s, %d vauriota", [hit.display_name, _lost(hit, damage, shooter, "torso")]))
+		_hurt(hit, damage, false, "torso", float(stats["injury"]))
+	else:
+		_damage_prop(hit, roundi(damage * _prop_factor(id, hit)), shooter.cell)
 
 
 ## Läpi meni ja Sirpalekuula.
@@ -4888,6 +5076,9 @@ func _fire_shotgun(shooter: Unit, id: String, aim: Vector3i, barrels: int, targe
 	_begin_batch()
 	for i in targets.size():
 		var target: Unit = targets[i]
+		if shooter.stat("suppress") > 0.0 and target.hp > 0:
+			target.cowed = 2 if target == _acting else maxi(target.cowed, 1)
+			_float(target, Vector3(0, 0.45, 0), Lang.t("Lamautettu"), Color("b8d8ff"))
 		var sharp := stats if shooter != player or not _off_guard(target) else stats.merged({"crit": float(stats["crit"]) + _ambush_crit(id)}, true)
 		var crit := shares[i] > 0.0 and rng.randf() < Combat.crit_chance(id, shooter.cell, target.cell, barrels == 2, sharp)
 		var damage := Combat.roll(rng, limits) * (int(Rules.section("combat")["crit_multiplier"]) if crit else 1)
@@ -5486,6 +5677,8 @@ func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0, quie
 			grid.floors.erase(prop.cell)
 			return
 		grid.props.erase(prop.cell)
+		if grid.doors.get(prop.cell) == prop:
+			grid.doors.erase(prop.cell)
 		if not quiet:
 			_hud.add_log(Lang.f("%s tuhoutui", prop.display_name))
 		if prop.kind == "D":
@@ -5534,9 +5727,14 @@ func _settle() -> void:
 		for p: Vector3i in loose_props:
 			_shed(grid.props[p])
 			grid.props.erase(p)
+			grid.doors.erase(p)
 		loose = grid.unsupported()
 		if loose.is_empty():
 			break
+	for c: Vector3i in grid.doors.keys():
+		if not grid.standable(c):   # avoin ovi, jonka lattia katosi
+			_shed(grid.doors[c])
+			grid.doors.erase(c)
 	for foot: Vector3i in grid.ladders.keys():
 		var top: Vector3i = grid.ladders[foot]
 		if not grid.standable(foot) or not grid.floors.has(top) or not (grid.props.has(top + Grid.BELOW) or grid.on_branch(top)):
@@ -5718,6 +5916,7 @@ func _update_smoke() -> void:
 
 ## Tuli polttaa heti ja uudestaan seuraavan kierroksen lopusta alkaen.
 func _ignite(center: Vector3i, owner: Unit, cells: Array[Vector3i] = []) -> void:
+	var nappers := _nappers(owner)
 	if cells.is_empty():
 		cells = Combat.blast_cells(grid, center, "fire")
 	for c in cells:
@@ -5725,6 +5924,7 @@ func _ignite(center: Vector3i, owner: Unit, cells: Array[Vector3i] = []) -> void
 	_flames.refresh(_fire_shown)
 	_noise(center, int(Rules.section("melee")["noise"]))
 	_burn(cells, owner)
+	_ambush(nappers)
 
 
 ## fresh: juuri syttynyt ruutu poltti jo, joten saman kierroksen lopussa se ei polta uudestaan.
@@ -6343,6 +6543,7 @@ func _tick_tnt() -> void:
 
 func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	var data: Dictionary = Rules.section("weapons")[id]
+	var nappers := _nappers(owner)
 	_noise(center, int(Rules.section("alert")["explosion"]))
 	_startle(center, int(Rules.section("nature")["cow"]["blast"]))
 	var lighter := owner if owner != null else (_culprit if id == "keg" and is_instance_valid(_culprit) else null)
@@ -6367,6 +6568,8 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 			hits.append([grid.units[c], roundi(damage)])
 		if grid.props.has(c):
 			props.append(grid.props[c])
+		elif grid.doors.has(c):
+			props.append(grid.doors[c])
 		if grid.floors.has(c):
 			props.append(grid.floors[c])
 		if _cow_at(c) != null:
@@ -6383,6 +6586,7 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 		_blame(owner, id)
 		tally["own_tnt"] += int(hit[0] == player and id == "tnt" and owner == player)
 		_hurt(hit[0], hit[1])
+	_ambush(nappers)
 	_settle()
 	_end_batch()
 	for lamp: Dictionary in _scenery.lamps.duplicate():
@@ -6651,8 +6855,12 @@ func _process(_delta: float) -> void:
 	var lamp_before := _on_lamp
 	var c := _cell_under_mouse()
 	var over := _enemy_under_mouse() if state == State.PLAYER and weapon == "" else null
-	if c != _hover or over != _hover_unit or _on_lamp != lamp_before:
+	var gate := _door_under_mouse()
+	if not _at_door(gate):
+		gate = NO_CELL
+	if c != _hover or over != _hover_unit or _on_lamp != lamp_before or gate != _hover_door:
 		_hover = c
+		_hover_door = gate
 		_hover_unit = over
 		var only: Unit = over if _senses.has(over) else null
 		if only != _sense_of:
@@ -6826,7 +7034,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			if weapon == "":
+			if weapon == "" and _at_door(_door_under_mouse()):
+				try_door(_door_under_mouse())
+			elif weapon == "":
 				try_move(_cell_under_mouse())
 			else:
 				try_attack(_cell_under_mouse())
@@ -6916,6 +7126,10 @@ func show_info(unit: Unit) -> void:
 			items.append(Lang.f("%s %d", item))
 	if not items.is_empty():
 		lines.append(Lang.t("Mukana: ") + Lang.join(", ", items))
+	if unit.ambushed:
+		lines.append(Lang.t("Yllätetty: ei hyökkää seuraavalla vuorollaan"))
+	if unit.cowed > 0:
+		lines.append(Lang.f("Lamautettu: %d osumiin", int(Rules.section("abilities")["suppress"])))
 	lines.append(Lang.t("Taistelee puolellasi") if unit.side == 0 else Lang.t("On huomannut sinut") if unit.alert and not (unit.informed and unit.known.is_empty()) else Lang.t("Etsii sinua") if unit.alert else Lang.t("Etsii sinua") if unit.search > 0 else Lang.t("Ei tiedä sinusta, kiertää reittiä") if unit.errand.get("kind", "") == "lap" else Lang.t("Ei tiedä sinusta, liikkeellä") if _under_way(unit) else Lang.t("Ei tiedä sinusta"))
 	_hud.show_choice(unit.display_name, Lang.join("\n", lines), [])
 
@@ -6924,6 +7138,9 @@ func _cell_under_mouse() -> Vector3i:
 	var origin := _rig.camera.project_ray_origin(_mouse)
 	var direction := _rig.camera.project_ray_normal(_mouse)
 	_on_lamp = false
+	var gate := _door_under_mouse()
+	if gate != NO_CELL and grid.is_shut(gate):
+		return gate
 	if player.ammo.has(weapon) and mode != "watch":
 		for lamp in _scenery.lamps:
 			if AABB(lamp["at"] - Vector3.ONE * 0.28, Vector3.ONE * 0.56).intersects_ray(origin, direction) != null and _in_sight(lamp["cell"]) and _is_shown(lamp["cell"]):
@@ -6989,6 +7206,8 @@ func _update_roofs() -> void:
 		grid.floors[f].node.visible = show_it
 		if grid.props.has(f):
 			grid.props[f].node.visible = show_it
+		if grid.doors.has(f):
+			grid.doors[f].node.visible = show_it
 	for overlay: TileOverlay in [_danger_overlay, _sense_overlay, _exit_overlay, _range_overlay, _path_overlay]:
 		overlay.refresh()
 	if not fires.is_empty():
@@ -7017,6 +7236,9 @@ func _refresh_hover() -> void:
 			_arc.show_arc(player.muzzle(), Unit.cell_to_world(_hover), aim["color"])
 		hint = aim["hint"]
 		cursor = aim["tiles"]
+	elif _hover_door != NO_CELL and grid.doors.has(_hover_door):
+		cursor[_hover_door] = Color(1, 1, 1, 0.4)
+		hint = Lang.t("Avaa ovi") if grid.is_shut(_hover_door) else Lang.t("Sulje ovi") if _can_shut(_hover_door) else Lang.t("Jokin on oviaukossa")
 	elif _hover != NO_CELL and _hover != player.cell:
 		if _reach["cost"].has(_hover):
 			for c in Grid.path_to(_reach, _hover):
