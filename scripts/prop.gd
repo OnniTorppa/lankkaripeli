@@ -1,6 +1,6 @@
 extends RefCounted
 ## Este, joka antaa suojaa ja koostuu voxeleista.
-## Kun HP loppuu, suoja laskee yhden tason ja ylimääräinen vaurio jatkuu.
+## Korkealla suojalla on yksi yhteinen HP (kohta 168): kun se laskee matalan suojan HP:hen, suoja on matala.
 ## Voxeleita irtoaa osumakohdasta samassa suhteessa kuin HP:tä kuluu.
 
 const Rules := preload("res://scripts/rules.gd")
@@ -33,6 +33,7 @@ var level: int
 var hp: float
 var voxels: Dictionary = {}
 var node: MeshInstance3D
+var on_rails := false        # kaivosvaunun pyörät ovat kiskojen päällä
 
 var material: String          # rules.json "materials"
 var _own_hp: float           # HP alkuperäisellä tasolla (rules.json "hp", muuten materiaalista)
@@ -59,10 +60,17 @@ func _init(prop_kind: String, at: Vector3i, sign_letter := "", linked: Array = [
 
 
 func max_hp() -> float:
-	match level:
-		Level.FULL: return _own_hp
-		Level.HALF: return _own_hp if _cover == "half" else _own_hp * Rules.section("cover_level_hp")["half"]
-	return 0.0
+	return _own_hp + (0.0 if _cover == "half" else half_hp())
+
+
+## Suoja on matala, kun HP on enintään tämän verran.
+func half_hp() -> float:
+	return _own_hp if _cover == "half" else _own_hp * float(Rules.section("cover_level_hp")["half"])
+
+
+## Kuinka paljon vauriota nykyinen taso vielä kestää.
+func level_hp() -> float:
+	return hp - half_hp() if level == Level.FULL else hp
 
 
 ## Kuinka korkealta estettä voi klikata.
@@ -77,18 +85,14 @@ func supports() -> bool:
 
 ## Esteen alareunan paikka maailmassa. Lattian yläpinta on kerroksen korkeudella.
 func _origin() -> Vector3:
-	return Vector3(cell.x, cell.z * LEVEL_HEIGHT - (2.0 * Voxels.SIZE if kind in FLOORS else 0.0), cell.y)
+	return Vector3(cell.x, cell.z * LEVEL_HEIGHT + (2.0 * Voxels.SIZE if on_rails else 0.0) - (2.0 * Voxels.SIZE if kind in FLOORS else 0.0), cell.y)
 
 
 ## Palauttaa true, jos suojan taso muuttui.
 func damage(amount: float) -> bool:
 	var before := level
-	while level > Level.NONE and amount >= hp:
-		amount -= hp
-		level -= 1
-		hp = max_hp()
-	if level > Level.NONE:
-		hp -= amount
+	hp = maxf(0.0, hp - amount)
+	level = mini(level, Level.NONE if hp <= 0.0 else Level.HALF if hp <= half_hp() else Level.FULL)
 	return level != before
 
 
@@ -204,7 +208,7 @@ func carve(impact: Vector3) -> Array:
 					_remove(v, removed)
 		_level_voxels = voxels.size()
 
-	var keep := roundi(_level_voxels * lerpf(MIN_LEFT, 1.0, hp / max_hp()))
+	var keep := roundi(_level_voxels * lerpf(MIN_LEFT, 1.0, level_hp() / (_own_hp if level == Level.FULL else half_hp())))
 	if voxels.size() > keep:
 		var local := (impact - _origin()) / Voxels.SIZE
 		var order: Array[Vector2] = []  # x = etäisyys, y = voxelin indeksi

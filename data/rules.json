@@ -220,7 +220,7 @@
     "adjacent": 45,
     "flee": 5, "throw_if_worse": 0.4, "throw_chance": 0.35, "foe_fuse": [2, 4], "heal_below": 0.6, "prone_turns": 2, "watch_chance": 0.6,
     "smart": { "memory": 0, "retreat": 0, "careful": 1, "reload": 1, "finish": 1, "step": 1, "danger": 1 },
-    "hide": 60, "careful_cover": 0.6, "finish_kill": 1.0, "finish_hurt": 0.3, "step_min": 0.4, "step_gain": 0.15, "watch_fear": 0.5, "hunt_widen": 2
+    "hide": 60, "careful_cover": 0.6, "finish_kill": 1.0, "finish_hurt": 0.3, "step_min": 0.4, "step_gain": 0.15, "watch_fear": 0.5, "hunt_widen": 2, "breach_shots": 3, "breach": 15
   },
   "difficulty": {
     "1": { "enemies": [1, 2], "snipers": 0, "shotguns": 0.35, "dynamite": [0, 0], "medic": [0, 0], "elephant": 0, "tier1": 0, "injured": true },
@@ -254,7 +254,7 @@
   "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"], "base_perks": ["sitkea", "hp1"], "extra_kill": 0.3 },
   "nemesis": { "at": [[0.32, 0.72], [0.68, 0.72]], "level0": 3, "renew_days": 6, "bounty": 100, "bounty_kill": 100, "crimes": 5, "hunt": 0.2, "hunt_skulls": 3,
     "petty": ["varasti karjaa", "huijasi korteissa", "varasti hevosen", "poltti ladon", "ryösti postivaunut", "pakeni vankilasta", "jätti saluunan laskun maksamatta", "möi väärää lääkettä"],
-    "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3 },
+    "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3, "least_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": [40, 80, 140, 220, 340], "kills_per_point": 12,
     "rewards": [80, 140, 230, 360, 550], "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,

@@ -238,21 +238,26 @@ static func _cart(v: Dictionary) -> void:
 		_wheel(v, x, 4, 6, 4, DARK)
 
 
+## Kulkee x-suuntaan: pyörät kiskojen kohdalla z 3 ja 8 (tuft "rail_x"). Allas levenee vasta pyörien yläpuolella, jotta ne näkyvät.
 static func _mine_cart(v: Dictionary) -> void:
+	var long := {}   # rakennetaan pitkä sivu z-suunnassa ja käännetään lopuksi
+	_box(long, Vector3i(4, 2, 0), Vector3i(4, 3, 12), IRON)
+	for z: int in [2, 9]:
+		for x: int in [3, 8]:
+			_wheel(long, x, 2, z, 2, STEEL)
+	_box(long, Vector3i(3, 5, 1), Vector3i(6, 1, 10), IRON)
 	for z in 12:
-		_box(v, Vector3i(2, 2, z), Vector3i(8, 1, 1), IRON)
-		for x: int in [1, 10]:
-			_box(v, Vector3i(x, 3, z), Vector3i(1, 7, 1), IRON if z % 5 == 0 else STEEL.darkened(0.3))
+		for x: int in [2, 9]:
+			_box(long, Vector3i(x, 5, z), Vector3i(1, 5, 1), IRON if z % 5 == 0 else STEEL.darkened(0.3))
 		if z in [0, 11]:
-			_box(v, Vector3i(1, 3, z), Vector3i(10, 7, 1), STEEL.darkened(0.35))
-	for x in range(2, 10):
+			_box(long, Vector3i(2, 5, z), Vector3i(8, 5, 1), STEEL.darkened(0.35))
+	for x in range(3, 9):
 		for z in range(1, 11):
 			var tall := absi(hash(Vector2i(x / 2, z / 2))) % 4
-			_box(v, Vector3i(x, 3, z), Vector3i(1, 5 + tall, 1),
+			_box(long, Vector3i(x, 6, z), Vector3i(1, 2 + tall, 1),
 					BRASS if absi(hash(Vector2i(x, z))) % 9 == 0 else STONE.darkened(tall * 0.1))
-	for x: int in [1, 10]:
-		for z: int in [2, 9]:
-			_wheel(v, x, 2, z, 2, IRON)
+	for p: Vector3i in long:
+		v[Vector3i(p.z, p.y, p.x)] = long[p]
 
 
 static func _keg(v: Dictionary) -> void:

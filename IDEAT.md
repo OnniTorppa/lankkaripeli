@@ -467,7 +467,7 @@ Nyt pelaaja näkee kaikki viholliset koko kentältä, ja vain vihollisten huomaa
 ### 42. Nemesis: tappajasi jää henkiin
 **Kohta 79 korvaa tästä HP:n, perkit ja säännön yhdestä nemesiksestä.** Muut säännöt pätevät.
 - Vihollinen, joka tappoi hahmon, saa nimen ja kantaa hahmon parasta asetta (enintään tier III, kohta 137) seuraavassa seikkailussa.
-- Hän ilmestyy samalla pääkallotasolla, jolla hahmo kuoli. Tehtävä merkitään karttaan, esim. "Bob Virtasen tappaja".
+- Hän ilmestyy samalla pääkallotasolla, jolla hahmo kuoli. (Muutettu 1.1.2027: aina vähintään 3 pääkalloa, kohta 165.) Tehtävä merkitään karttaan, esim. "Bob Virtasen tappaja".
 - Hän käyttää pomon tekoälyä.
 - Jos hän karkaa kentältä, hänet voi kohdata uudestaan toisessa kentässä.
 - 100 HP, yksi tappoperkki yli pääkallorajan. Voitto palauttaa aseen. Yksi nemesis kerrallaan.
@@ -1878,7 +1878,7 @@ Käyttäjä: "ettei suomessa olisi englanninkielisiä lainauksia" ja ehdotuslist
 | Mr. ja Mrs. hautakivissä ja nimissä | Herra ja Rouva |
 
 - Englanninkielisessä pelissä nimet pysyvät ennallaan, paitsi Fanhammer on **Fan the Hammer**.
-- **Molotov** (englanti) ja **Machete** (suomi) jäävät.
+- **Machete** (suomi) jää. **Molotov** jäi aluksi englanniksi, mutta kohta 170 vaihtoi sen (1.1.2027).
 - Vain näkyvät tekstit muuttuvat. Perkkien, puiden ja asetusten tunnukset sekä tallennukset pysyvät samoina, ja vanhat tallennukset toimivat (oletus).
 - Pidemmän sanan pitää mahtua paikalleen. Ahtaassa paikassa saa käyttää lyhyempää muotoa, esim. kentällä MATALA ja KORKEA (oletus).
 
@@ -1960,6 +1960,113 @@ Käyttäjä: "tehdään pelin nimeksi One last bounty". Kirjoitusasu **One Last 
 - **Päivän haaste pysyy samana:** `daily.gd` rivin 37 siemen "länkkäripeli " ei muutu.
 - GitHub-projektin nimeksi vaihtuu `one-last-bounty` (käyttäjä 1.1.2027: "Vaihdetaan"). Vanhat linkit ohjautuvat uuteen, joten vanhalla nimellä ei saa luoda uutta projektia.
 - Haku 1.1.2027: samannimistä peliä ei löytynyt. Lähimmät ovat Bounty of One (Steam), One More Bounty (itch.io) ja The Last Bounty Hunter.
+
+### 163. Kaivosvaunu poikittain kiskoilla (käyttäjän ilmoittama vika 1.1.2027)
+Käyttäjä lähetti kuvan: "minecartit on väärin". Kiskot kulkevat aina x-suunnassa (`rail_x`), ja vaunu liikkuu x-suunnassa. Mallissa (`voxel_props.gd` `_mine_cart`) pyörät ovat kuitenkin x-sivuilla eli vaunu osoittaa z-suuntaan.
+
+- Vaunu käännetään 90 astetta: pyörät pitkillä sivuilla, pitkä sivu ja kulkusuunta kiskojen mukaan.
+- Pyörät ovat kiskojen päällä: sama leveys kuin kiskoilla, eivät kiskojen ulkopuolella eivätkä maan sisällä.
+- Vain ulkoasu. Ruutu, suoja, HP ja työntäminen eivät muutu.
+- Korjaus tarkistetaan kuvasta kaivoskentällä, myös työnnön aikana ja TNT kyydissä.
+
+### 164. Asekauppa on englanniksi Weapon store (hyväksytty 1.1.2027)
+Käyttäjä: "ase kaupan ei pitäisi olla gun store vaan weapon store".
+
+- "Gun store" -> "Weapon store" kaikissa teksteissä (`en.json` rivit 755, 1108, 1112 ja 1525), lauseen sisällä "weapon store".
+- Gunsmith eli aseseppä pysyy (oletus). Suomi ei muutu.
+
+### 165. Kostotehtävät ovat 3-5 pääkalloa (hyväksytty 1.1.2027)
+Käyttäjä: "revenge missiot pitää olla 3-5 pääkallon vaikeuksisia". Ennen tehtävän vaikeus oli sama kuin kentässä, jossa hahmo kuoli, eli myös 1 tai 2.
+
+- Koskee tehtävää "Kosta: tapa ..." (`objective` "nemesis", `campaign.gd` `_rival_mission`).
+- Kuolema 1-2 pääkallossa -> kostotehtävä 3. Kuolema 3, 4 tai 5 pääkallossa -> sama taso kuin ennen (oletus).
+- Alaraja 3 tulee `rules.json`-tiedostoon kohtaan "nemesis".
+- Tappajan laukaukset (kaksi vuorossa 3 pääkallosta alkaen), perkit, vihollismäärä, palkkio ja XP tulevat uuden tason mukaan kuten muissakin tehtävissä.
+- Merkittävän bossin haara pysyy 1, 2, 3, 4 ja 5: neljä ensimmäistä ovat välitehtäviä, ja itse kosto on 5 (oletus).
+- Koskee myös kesken olevia seikkailuja: kartalla jo oleva 1-2 pääkallon kostotehtävä nousee 3:een, kun tallennus ladataan (oletus).
+- Tehtävä pysyy vapaaehtoisena.
+
+### 166. Haulikkovihollinen ampuu täyden suojan rikki (hyväksytty 1.1.2027)
+Käyttäjä: "hänellä oli haulikko mutta ei ampunut koska olin full coverin takan haulikko äijjien pitäisi silti ampua, jotta saavat suojaa putoamaan muuten se on liian helppoa manuuverata ympäri suojaa ja vain ammuskella".
+
+Syy: `EnemyAI.shot_value` antaa haulikolle osuuden, joka menee suojan läpi. Full coverin takana se on 0, joten `can_shoot` on false eikä hän ammu koskaan, vaikka laukaus vaurioittaisi suojaa.
+
+- Haulikkovihollinen, joka näkee pelaajan ja on kantaman sisällä, ampuu hänen full coveriaan, kun suoraa laukausta ei ole.
+- **Järjestys** (oletus): 1) jos hän pääsee tällä vuorolla paikkaan, josta laukaus vahingoittaa pelaajaa, hän tekee sen. 2) Muuten hän ampuu suojaa. 3) Jos hän on liian kaukana, hän lähestyy kantaman päähän.
+- **Molemmat piiput suojaan** (oletus), jos ladattuna on kaksi: 80-110 vauriota. Muuten yksi, 40-60. Lataus maksaa toiminnon kuten nyt. Puu (200 HP) putoaa half coveriksi 2-3 laukauksella, hirsiseinä (240) kolmella ja hylly (60) yhdellä.
+- **Ei tuhlaa kestävään:** jos suoja ei putoaisi tasoa kolmella laukauksella (kallio, kassakaappi), hän kiertää kuten ennen (oletus). Raja `rules.json`-tiedostoon kohtaan "ai".
+- Kun suoja on pudonnut half coveriksi, nykyiset säännöt pätevät: 25 % vauriosta menee läpi ja loput kuluttavat suojaa.
+- Ei ammu suojaa, jos perääntyy, on TNT:n vaara-alueella tai ei tiedä, missä pelaaja on. Täyteinen ja muut erikoislaukaukset menevät edelle.
+- Loki kertoo, mihin hän ampuu, esim. "Haulikkorosvo ampuu suojaa". Kielivartija tarkistaa tekstin.
+- Koskee kaikkia haulikon käyttäjiä: haulikkorosvo, Rautaleuka ja hänen jenginsä, nimetyt, nemesis, farmarit ja toverit. Toveri ei ammu, jos pelaaja on kartiossa (kuten ennen).
+- **Mittaus:** sama botti ja samat kentät ennen ja jälkeen, Normaali 1-3 pääkalloa. Muutos tekee peliä vaikeammaksi, joten voitto- ja kuolemaprosentti raportoidaan ennen kuin muita lukuja muutetaan.
+
+### 167. Keskeytyneen liikkeen saa kävellä loppuun (hyväksytty 1.1.2027)
+Käyttäjä: "jos olen liikkumassa coverin taakse kuusi askelta ja vihollinen huomaa minut neljännellä askeleella niin minun pitäisi saada astua ne kaksi askelta ilman että joudun käyttämään toista apta".
+
+Nyt `try_move` katkaisee polun ruutuun, jossa joku huomaa pelaajan tai pelaaja näkee uuden vihollisen. Toiminto on silloin jo maksettu, mutta loppu liikkeestä häviää. Lisäksi vauhti puolittuu, kun joku on huomannut pelaajan.
+
+- Liike pysähtyy yhä samassa kohdassa, jotta pelaaja ehtii reagoida. Kulkematta jäänyt matka jää käyttöön: suunniteltu matka miinus kuljettu matka. Esimerkissä 6 - 4 = 2 ruutua.
+- **Hinta on sama kuin alkuperäisessä liikkeessä.** Jo maksetun toiminnon loppumatka on ilmainen. Jos alkuperäinen liike olisi maksanut 2 toimintoa ja vasta yksi on maksettu, loput suunnitellusta matkasta maksaa enintään sen toisen. Matka lasketaan sillä vauhdilla, jolla liike alkoi.
+- Suunnan saa vaihtaa: loppumatkan voi kävellä mihin tahansa ruutuun, johon se riittää, esim. lähempään suojaan (oletus).
+- Loppumatka häviää, kun pelaaja tekee jotain muuta (ampuu, lataa, käyttää esineen) tai lopettaa vuoron (oletus). Ensin siis askeleet, sitten laukaus.
+- **Vuoro ei saa loppua itsestään,** jos toiminnot ovat 0 mutta loppumatkaa on jäljellä.
+- Jos liike keskeytyy uudestaan, sama sääntö koskee jäljellä olevaa matkaa. Overwatch ja muut vaarat toimivat loppumatkalla normaalisti.
+- Ei koske liikettä, jonka vamma, putoaminen, ansa tai overwatch-osuma pysäytti (oletus). Maahan menneellä loppumatkaa ei ole.
+- Ilmaiset ruudut näkyvät maassa kuten tavallinen liikealue, ja hahmon yllä lukee hetken esim. "2 ruutua jäljellä". Kielivartija tarkistaa tekstin.
+- Koskee sekä huomaamatonta kävelyä että taistelua, jossa näkyviin tulee uusi vihollinen.
+
+### 168. Full coverilla yksi yhteinen HP (hyväksytty 1.1.2027)
+Käyttäjä: "lisätään halfcoverien hpt nykyisiin fulcovereihin ja kun sen hp tippuu halfcoverin hpseen niin silloin se lasketaan half coveriksi".
+
+Nyt full coverilla on kaksi peräkkäistä HP-palkkia (`prop.gd` `damage`): ensin täysi HP, sitten puolikkaan HP, joka on 50 % täydestä. Ylimenevä vaurio jatkuu jo seuraavaan. Uudessa säännössä ne ovat yksi luku.
+
+| Suoja | HP yhteensä | Half cover, kun HP on enintään |
+|---|---|---|
+| Hylly | 90 (60 + 30) | 30 |
+| Kuollut puu | 210 (140 + 70) | 70 |
+| Puu ja mänty | 300 (200 + 100) | 100 |
+| Hirsiseinä | 360 (240 + 120) | 120 |
+| Jättipuu | 750 (500 + 250) | 250 |
+| Kallio | 1500 (1000 + 500) | 500 |
+| Kassakaappi | 2250 (1500 + 750) | 750 |
+
+- Sama kaava muille esteille, jotka putoavat fullista halfiin (teltta 15 / 5, vesitorni 150 / 50). Lattiat ja riippusilta pysyvät ennallaan, jos niillä ei ole half-tasoa (oletus).
+- **Kestävyys ei muutu:** sama vauriomäärä pudottaa suojan halfiksi ja sama tuhoaa sen kokonaan. Vain luku, joka pelaajalle näkyy, on yksi ja laskee alusta loppuun hyppäämättä.
+- Esimerkki: puu 300 HP, haulikko tekee 95 -> 205, 95 -> 110, 95 -> 15. Puu on half coveria kolmannesta laukauksesta alkaen.
+- Kohdistettaessa näkyy "korkea suoja 205 / 300 HP" ja raja, jossa siitä tulee matala (oletus). Kielivartija tarkistaa tekstin.
+- Alun perin half-tasoiset suojat eivät muutu. Voxelien irtoaminen, kantaminen ja räjähdysten 10x vaurio pysyvät ennallaan.
+- Kohdan 166 kolmen laukauksen raja lasketaan vauriosta, joka vielä tarvitaan half-rajaan.
+
+### 169. Karkaava pomo käyttää liikkumiseen vain puolet toiminnoistaan (hyväksytty 1.1.2027)
+Käyttäjä: "kun pomot haluavat lähteä karkuun he saava käyttää vain puolet apsta liikkumiseen pois koska muuten ne on melkein mahdotonta napata".
+
+Nyt karkaava pomo (`battle.gd` `_slip_away`, alle 30 % HP) juoksee kaikilla toiminnoillaan: 2 x 3 = 6 ruutua vuorossa. Pelaaja liikkuu taistelussa saman verran, joten hän ei ehdi sekä seurata että ampua.
+
+- Liikkumiseen menee puolet vuoron toiminnoista, alaspäin pyöristettynä mutta vähintään 1. Kahdella toiminnolla matka on siis 3 ruutua. Pelaaja pysyy perässä yhdellä toiminnolla ja ampuu toisella.
+- **Toinen puoli** (oletus): pomo ampuu, jos hän näkee vastustajan ja laukauksesta on hyötyä, muuten lataa tai sitoo haavansa. Hän ei käytä sitä liikkumiseen. Ylös nouseminen maasta kuluu tästä puolesta.
+- Ensin liike, sitten muu teko (oletus). Reunalle päässyt karkaa heti kuten ennen.
+- Koskee pomoja, jotka voivat karata kentältä: nemesis ja nimetyt, myös junassa.
+- Ei muuta (oletus): tarinapomojen vetäytyminen suojaan, valkoisen liinan pakenijat, 30 % HP-raja ja karkaamisten enimmäismäärä.
+- Osuus `rules.json`-tiedostoon kohtaan "nemesis".
+- **Mittaus:** kuinka suuri osa karkaamaan lähteneistä pomoista pääsee pakoon ennen ja jälkeen, samat kentät ja sama botti.
+
+### 170. Ajanmukaiset nimet neljälle tavaralle (hyväksytty 1.1.2027)
+Käyttäjä kysyi tavaroiden ajanmukaisista nimistä ja hyväksyi ehdotuksen: "Vaihdetaan kaikki".
+
+| Nyt (suomi / englanti) | Uusi (suomi / englanti) |
+|---|---|
+| Polttopullo / Molotov | Polttopullo / Fire Bottle |
+| TNT / TNT | Dynamiitti / Dynamite |
+| Alkoholi / Alcohol | Viski / Whiskey |
+| Leikkaussarja / Surgery Kit | Lääkärinlaukku / Doctor's Bag |
+
+- Koskee kaikkia näkyviä tekstejä: kauppa, reseptit, perkit, opas, loki, muistikirja ja tehtävät. Myös "Kotitekoinen TNT" on "Kotitekoinen dynamiitti" / "Homemade Dynamite". Taivutusmuodot korjataan (TNT:tä -> dynamiittia).
+- Korvaa kohdan 155 päätöksen, jossa Molotov jäi englanniksi. Machete jää.
+- Whiskey kirjoitetaan e:llä, koska kyse on amerikkalaisesta viskistä, vaikka pelin englanti on muuten brittiläistä (oletus).
+- Koodin tunnukset (`tnt`, `fire`, `alcohol`, `kits`), luvut ja tallennukset eivät muutu (oletus).
+- Dynamiitti on pidempi kuin TNT: pienet napit ja pikapalkki tarkistetaan kuvista molemmilla kielillä.
+- Kielivartija tarkistaa tekstit.
 
 ## Harkinnassa
 

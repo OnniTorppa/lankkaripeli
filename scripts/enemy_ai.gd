@@ -222,6 +222,21 @@ static func shot_value(grid: Grid, unit: Unit, c: Vector3i, player: Vector3i, re
 	return Combat.hit_info(grid, c, player, false, stats.merged(defence))["chance"]
 
 
+## Korkea suoja, jonka haulikko voi ampua pois kohteen edestä (kohta 166). null = ei yllä, tai suoja kestäisi liikaa.
+static func breach(grid: Grid, unit: Unit, c: Vector3i, target: Vector3i, stats: Dictionary) -> Prop:
+	var gun: String = unit.weapons[0]
+	var weapon := Rules.weapon(gun)
+	if not weapon.has("cone_deg") or Combat.distance(c, target) > Combat.shotgun_range(c, stats) + 1 or not Combat.can_see(grid, c, target):
+		return null
+	var cover := Combat.cover_for(grid, target, c)
+	if cover == null or cover.level != Prop.Level.FULL or not Combat.in_cone(grid, c, cover.cell, cover.cell, stats):
+		return null
+	var damage: Array = weapon["damage_both"]
+	var each := (float(damage[0]) + float(damage[1])) / 2.0 * (1.0 + float(stats["damage"])) * Combat.shotgun_share(grid, c, cover.cell, cover.cell, stats)
+	each *= float(weapon.get("metal_multiplier" if cover.material == "metalli" else "prop_multiplier", 1.0))
+	return cover if each * float(Rules.section("ai")["breach_shots"]) >= cover.level_hp() else null
+
+
 ## Ampujan lukemat ja kohteen puolustus.
 static func aim_data(grid: Grid, unit: Unit, player: Vector3i) -> Array:
 	var target: Unit = grid.units.get(player)
@@ -311,7 +326,7 @@ static func new_perch(grid: Grid, unit: Unit, player: Vector3i, danger: Dictiona
 
 ## Reitti parhaaseen ruutuun yhdellä toiminnolla. Tyhjä = nykyinen paikka on paras.
 ## mind = opitut käytökset (kohta 111): "flee" = perääntyykö, "hide" = vain suojaan tai piiloon ja koko vuoron matka,
-## "careful" = suojasta suojaan, "eyes" = kaikkien nähtyjen vastustajien ruudut, "watched" = heidän vartioimansa ruudut.
+## "breach" = voiko ampua kohteen suojaa, "careful" = suojasta suojaan, "eyes" = kaikkien nähtyjen vastustajien ruudut, "watched" = heidän vartioimansa ruudut.
 static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictionary, mind := {}) -> Array[Vector3i]:
 	var ai := Rules.section("ai")
 	var to_player: Dictionary = grid.routes_to(player)
@@ -341,6 +356,8 @@ static func best_path(grid: Grid, unit: Unit, player: Vector3i, danger: Dictiona
 			score += (30.0 + 100.0 * shot) * (1.0 - 0.6 * scared)
 			if c.z > player.z:
 				score += float(ai["high_ground"])
+		elif mind.get("breach", false) and breach(grid, unit, c, player, ready[0]) != null:
+			score += float(ai["breach"])   # täältä voi ampua suojan rikki: ei tarvitse tulla lähemmäs
 		elif not retreating:
 			score -= eagerness * minf(to_player.get(c, 100.0), 100.0)
 		score -= float(ai["threat"]) * scared * exposure(grid, c, eyes)

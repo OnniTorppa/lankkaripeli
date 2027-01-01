@@ -332,6 +332,7 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 					spawns.append([here, c])
 				elif not here in [",", "=", "H", "-"]:
 					grid.props[c] = Prop.new(here, c, map["signs"].get(c, "") if here in ["W", "g"] else "", _links(layers[level], x, y), tone)
+					grid.props[c].on_rails = here == "M" and level == 0 and map["rails"].has(Vector2i(x, y))
 	var unsure := {}   # tikkaat kahden rakennuksen välissä: alapää -> mahdolliset yläpäät
 	for level in layers.size():
 		for y in grid.size.y:

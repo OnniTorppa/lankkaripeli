@@ -269,6 +269,8 @@ var _spare: Array = []   # varastoon menevät puukot, kun mukana on lyömäase
 var _dropped: Array[Dictionary] = []   # maassa olevat puukot: {cell, knife, node, own}
 var _kegs: Array[Vector3i] = []  # ruutitynnyrit, jotka räjähtävät seuraavaksi
 var _attacker: Unit              # kuka ampui viimeksi, null = räjähdys tai romahdus
+## Keskeytyneen liikkeen loppumatka (kohta 167): "left" = ruutuja jäljellä, "free" = niistä jo maksetut, "price" = lopun hinta. Tyhjä = ei ole.
+var _rest: Dictionary = {}
 var _move_cost: Dictionary = {}  # hinnat kaikkiin ruutuihin, myös niihin joihin ei voi pysähtyä
 var _hover := NO_CELL
 var _mouse := Vector2(-1, -1)
@@ -859,7 +861,11 @@ func _finish_player_action() -> void:
 	if state == State.OVER:
 		return
 	_spot()
-	if player.actions <= 0 and not player.weapons.any(_can_use) and Rules.section("turn")["auto_end_when_no_actions"]:
+	if not _rest.is_empty():
+		_find_reach()
+		if _reach["cost"].size() < 2:
+			_rest = {}   # loppumatka ei riitä mihinkään
+	if player.actions <= 0 and _rest.is_empty() and not player.weapons.any(_can_use) and Rules.section("turn")["auto_end_when_no_actions"]:
 		await _pause(0.5)
 		_run_enemy_turn()
 	else:
@@ -875,6 +881,7 @@ func end_turn() -> void:
 func _run_enemy_turn() -> void:
 	_begin_busy(State.ENEMY)
 	player.actions = 0
+	_rest = {}
 	_hud.show_hint(Lang.t("[Space] pohjassa: nopeuta"))
 	if not player.watch.is_empty():
 		_range_overlay.show_tiles(_watch_tiles(player.watch["weapon"], player.watch["aim"]))
@@ -1685,13 +1692,18 @@ func _run_unit(unit: Unit) -> void:
 					await _move_unit(unit, away, unit.actions)
 			unit.actions = 0
 			break
+		var breaks: bool = not can_shoot and unit.shots_left > 0 and spotted and not fleeing and not _shies(unit) and Rules.weapon(gun).has("cone_deg")
 		var path: Array[Vector3i] = []
 		if not (moved and can_shoot) and (not unit.prone or _under_rock(unit)) and not (can_shoot and not fleeing and _shies(unit)):
-			var mind := {"flee": fleeing, "hide": fleeing and _smart(unit, "retreat"), "careful": not spotted and _smart(unit, "careful")}
+			var mind := {"flee": fleeing, "hide": fleeing and _smart(unit, "retreat"), "careful": not spotted and _smart(unit, "careful"), "breach": breaks}
 			if _smart(unit, "danger"):
 				mind["eyes"] = eyes
 				mind["watched"] = _watched_by(unit)
 			path = EnemyAI.best_path(grid, unit, aim, danger, mind)
+		if breaks and not danger.has(unit.cell) and (moved or unit.actions < 2 or path.is_empty() or not _hits_from(unit, path[-1], target)) and await _ai_breach(unit, gun, target):
+			fired = true
+			await _beat(unit, 0.25)
+			continue
 		if moved and not can_shoot and _ai_wants_watch(unit, gun, aim):
 			unit.actions = 0
 			unit.watch = {"weapon": gun, "aim": aim, "seen": {}}
@@ -1895,6 +1907,23 @@ func _watched_by(unit: Unit) -> Dictionary:
 		if foe.hp > 0 and not foe.watch.is_empty() and _spies(unit, foe.cell):
 			out.merge(_watch_tiles(foe.watch["weapon"], foe.watch["aim"], foe))
 	return out
+
+
+## Voiko kohdetta vahingoittaa ruudusta c: laukaus tai rynnäköijän isku.
+func _hits_from(unit: Unit, c: Vector3i, target: Unit) -> bool:
+	return EnemyAI.shot_value(grid, unit, c, target.cell) > 0.0 or (unit.data.get("rush", false) and Combat.can_strike(grid, c, target.cell))
+
+
+## Haulikko ampuu kohteen korkean suojan rikki, kun häneen ei osu (kohta 166). Palauttaa true, jos ampui.
+func _ai_breach(unit: Unit, gun: String, target: Unit) -> bool:
+	var stats := unit.stats(gun)
+	var cover := EnemyAI.breach(grid, unit, unit.cell, target.cell, stats)
+	if cover == null or unit.ammo[gun] <= 0 or (unit.side == 0 and Combat.in_cone(grid, unit.cell, cover.cell, player.cell, stats)):
+		return false
+	unit.actions = unit.actions - 1 if unit.shots_left > 1 else 0
+	_say(unit, Lang.t("ampuu suojaa"))
+	await _fire_shotgun(unit, gun, cover.cell, mini(2, unit.ammo[gun]), _cone_targets(unit, gun, cover.cell))
+	return true
 
 
 ## Paras tapa ampua: kaksi asetta tai Fanhammer, jos niistä on enemmän hyötyä.
@@ -2412,6 +2441,8 @@ func _stay() -> void:
 ## Vikaraportti toistaa taistelun näistä.
 func _note(what: String, target: Variant = null) -> void:
 	deeds.append([turn_number, player.cell, weapon, mode, what, target])
+	if not what in ["liike", "näppäin"]:
+		_rest = {}   # muu teko päättää keskeytyneen liikkeen
 
 
 ## Viljassa kulkeminen kahisee, hiipiminen ei.
@@ -2458,12 +2489,15 @@ func try_move(target: Vector3i) -> bool:
 	var path := Grid.path_to(_reach, target)
 	# Liike pysähtyy siihen ruutuun, jossa joku huomaa pelaajan tai pelaaja huomaa uuden vihollisen.
 	var quiet := _is_quiet()
+	var wanted := target
 	for i in path.size() - 1:
 		if (quiet and enemies.any(func(e: Unit) -> bool: return _notices(e, path[i], player))) or (grid.is_free(path[i]) and _meets(path[i])):
 			target = path[i]
 			path = path.slice(0, i + 1)
 			break
 	var cost := _move_price(target)
+	var rest := _rest_after(wanted, target, cost)
+	_rest = {}
 	_begin_busy()
 	var level := player.cell.z
 	var jump: int = _reach["jump"].get(target, 0)
@@ -2479,6 +2513,10 @@ func try_move(target: Vector3i) -> bool:
 	if jump > 0 and player.cell == target and player.hp > 0:
 		_fall_damage(player, jump, Lang.t("hyppäsi"))
 		await _pause(0.4)
+	elif player.cell == target and player.hp > 0 and not player.prone and not player.fallen and float(rest.get("left", 0.0)) >= 0.99:
+		_rest = rest
+		var tiles := floori(float(rest["left"]) + 0.01)
+		_effects.text(player.position + Vector3(0, 0.5, 0), Lang.t("1 ruutu jäljellä") if tiles == 1 else Lang.f("%d ruutua jäljellä", tiles), Color("ffd890"))
 	_finish_player_action()
 	return true
 
@@ -3759,7 +3797,30 @@ func _bonus_at(c: Vector3i) -> float:
 
 func _move_price(c: Vector3i) -> int:
 	var distance: float = maxf(0.1, _move_cost[c] - _bonus_at(c))
-	return clampi(player.action_cost(distance, _own_pace()), 1, maxi(1, player.actions))
+	var price := clampi(player.action_cost(distance, _own_pace()), 1, maxi(1, player.actions))
+	if _on_rest(c):
+		return 0 if _move_cost[c] <= _rest["free"] + 0.001 else mini(price, _rest["price"])
+	return price
+
+
+## Riittääkö keskeytyneen liikkeen loppumatka ruutuun.
+func _on_rest(c: Vector3i) -> bool:
+	return not _rest.is_empty() and _move_cost[c] <= _rest["left"] + 0.001
+
+
+## Loppumatka, kun matkalla ruutuun wanted pysähdytään ruutuun stop ja siitä maksetaan paid. Kutsu ennen liikettä.
+func _rest_after(wanted: Vector3i, stop: Vector3i, paid: int) -> Dictionary:
+	var gone: float = _move_cost[stop]
+	if _on_rest(wanted):
+		var price := int(_rest["price"])
+		var left: float = _rest["left"] - gone
+		return {"left": left, "free": left if paid > 0 or price == 0 else _rest["free"] - gone, "price": 0 if paid > 0 else price}
+	if wanted == stop:
+		return {}
+	var left: float = _move_cost[wanted] - gone
+	var unpaid := maxi(0, _move_price(wanted) - paid)
+	var ready: float = paid * player.move_range * _own_pace() - gone
+	return {"left": left, "free": left if unpaid == 0 else clampf(maxf(ready, float(_rest.get("free", 0.0)) - gone), 0.0, left), "price": unpaid}
 
 
 ## Mihin pelaaja pääsee. Pidennetyllä liikkeellä voi pysähtyä vain suojaan tai vihollisen viereen.
@@ -3767,10 +3828,11 @@ func _find_reach() -> void:
 	var stuck := player.prone and not _under_rock(player)
 	var budget := 0.0 if stuck else player.move_range * _own_pace() * player.actions
 	var bonus := 0.0 if player.prone else maxf(_dash_bonus(), _charge_bonus())
-	_reach = grid.flood(player.cell, budget + bonus, false, true)
+	var rest := 0.0 if stuck else float(_rest.get("left", 0.0))
+	_reach = grid.flood(player.cell, maxf(budget + bonus, rest), false, true)
 	_move_cost = _reach["cost"].duplicate()
 	for c: Vector3i in _move_cost:
-		if _move_cost[c] > budget + 0.001 and _move_cost[c] > budget + _bonus_at(c) + 0.001:
+		if _move_cost[c] > rest + 0.001 and _move_cost[c] > budget + 0.001 and _move_cost[c] > budget + _bonus_at(c) + 0.001:
 			_reach["cost"].erase(c)
 
 
@@ -4518,7 +4580,8 @@ func _prop_hint(prop: Prop, limits: Array) -> String:
 	if prop is Cow:
 		return Lang.f("%s, vaurio %d-%d", [_cow_text(prop), limits[0], limits[1]])
 	return Lang.f("Kohteena suoja: %s, %s suoja %d / %d HP, vaurio %d-%d", [prop.display_name,
-			"korkea" if prop.level == Prop.Level.FULL else "matala", ceili(prop.hp), prop.max_hp(), limits[0], limits[1]])
+			"korkea" if prop.level == Prop.Level.FULL else "matala", ceili(prop.hp), prop.max_hp(), limits[0], limits[1]]) \
+			+ ("\n" + Lang.f("Matala suoja, kun HP on enintään %d", prop.half_hp()) if prop.level == Prop.Level.FULL else "")
 
 
 # --- Toimintojen toteutus (pelaaja ja viholliset) ---
@@ -6486,7 +6549,7 @@ func _refresh_player_view() -> void:
 	if weapon == "":
 		for c: Vector3i in _reach["cost"]:
 			if c != player.cell:
-				tiles[c] = ONE_ACTION if _move_price(c) == 1 else TWO_ACTIONS
+				tiles[c] = ONE_ACTION if _move_price(c) <= 1 else TWO_ACTIONS
 		# Aukko alueessa paljastaisi piilossa olevan.
 		var hidden: Array = enemies.filter(func(e: Unit) -> bool: return not _seen(e)).map(func(e: Unit) -> Vector3i: return e.cell)
 		hidden += _cows.filter(func(cow: Cow) -> bool: return not _in_sight(cow.cell)).map(func(cow: Cow) -> Vector3i: return cow.cell)

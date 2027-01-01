@@ -82,6 +82,11 @@ static func _update_old_save() -> void:
 		for mission: Dictionary in state["missions"] + [state["mission"], state["mission"].get("road", {})]:
 			if int(mission.get("reward", 0)) > 0 and Rules.section("objectives").has(mission.get("objective", "")):
 				mission["reward"] = base_reward(mission["objective"], int(mission["difficulty"]))
+	for mission: Dictionary in state["missions"]:   # kohta 165: kosto on vähintään 3 pääkalloa myös vanhassa tallennuksessa
+		var least := int(Rules.section("nemesis")["least_skulls"])
+		if mission.get("objective", "") == "nemesis" and int(mission["difficulty"]) < least:
+			mission["difficulty"] = least
+			mission["reward"] = base_reward("nemesis", least)
 	if not state.has("late"):   # vanha tallennus: tarinan eteneminen kertoo, onko vaikea tehtävä jo voitettu
 		var first: int = Rules.section("story")["skulls"].find_custom(func(n: float) -> bool: return n >= float(Rules.section("tiers")["shop_skulls"]))
 		state["late"] = state.get("story", {}).values().any(func(step: Dictionary) -> bool: return step.get("won", false) or int(step["done"]) > first)
@@ -906,7 +911,7 @@ static func _rival_mission(rng: RandomNumberGenerator, places: Array, foe: Dicti
 			var step := _new_mission(rng, "info" if done == last - 1 else _roll_objective(rng), int(Rules.section("nemesis")["branch"][done]), places, at)
 			step["rival"] = foe["name"]
 			return step
-	var mission := _new_mission(rng, "nemesis", int(Rules.section("nemesis")["branch"][-1]) if foe.get("major", false) else int(foe["skulls"]), places, at)
+	var mission := _new_mission(rng, "nemesis", int(Rules.section("nemesis")["branch"][-1]) if foe.get("major", false) else maxi(int(foe["skulls"]), int(Rules.section("nemesis")["least_skulls"])), places, at)
 	mission["boss"] = foe["name"]
 	mission["place"] = foe["name"]
 	return mission
