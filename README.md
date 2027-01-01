@@ -12,7 +12,7 @@ Peli on kehityksessä, mutta pelattavissa.
 
 ## Kokeile peliä
 
-Lataa uusin zip-paketti [Releases-sivulta](https://github.com/OnniTorppa/one-last-bounty/releases/latest)
+Lataa uusin zip-paketti [julkaisusivulta](https://github.com/OnniTorppa/one-last-bounty/releases/latest)
 ja pura se (Windows).
 
 ## Ominaisuudet
