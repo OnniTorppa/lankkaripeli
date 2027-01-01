@@ -1591,7 +1591,12 @@ static func graves() -> Array:
 	if not FileAccess.file_exists(grave_path):
 		return []
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(grave_path))
-	return parsed if parsed is Array else []
+	if not parsed is Array:
+		return []
+	for grave: Variant in parsed:   # kohta 170: vanhan haudan teksti nykyisellä nimellä
+		if grave is Dictionary and str(grave.get("killer", "")).ends_with("TNT"):
+			grave["killer"] = "Oma dynamiitti" if grave["killer"] == "Oma TNT" else str(grave["killer"]).trim_suffix("TNT") + "dynamiitti"
+	return parsed
 
 
 ## Kuolleen tai eläkkeellä olevan hahmon tiedot muistelua varten. Tavarat ovat samat kuin lopussa.

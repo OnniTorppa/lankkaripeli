@@ -153,7 +153,7 @@ static func _bombs() -> Array:
 				Lang.f(", %d-%d vauriota%s", [int(item["damage"][0]), int(item["damage"][1]), Lang.t(" vuorossa") if item.has("turns") else ""]) if item.has("damage") else Lang.t(", estää näkemisen"),
 				Lang.f(", kestää %d vuoroa", int(item["turns"])) if item.has("turns") else ""]))
 	return out + [
-		Lang.f("TNT räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
+		Lang.f("Dynamiitti räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
 		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
 		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),
 		Lang.f("Polttopullon osuma tai tuleen jääminen sytyttää hahmon. Tulen läpi tai vierestä kulkeva syttyy %d %%:n todennäköisyydellä.", [_percent(Rules.section("burning")["ground"])]),
@@ -211,7 +211,7 @@ static func _foes() -> Array:
 		Lang.t("Rosvolla on revolveri ja haulikkorosvolla haulikko, joka on vaarallinen lähellä."),
 		Lang.t("Vihollinen ampuu haulikolla korkean suojasi rikki, jos hän ei muuten osu sinuun."),
 		Lang.t("Tarkka-ampujalla on poncho ja kivääri. Hän pysyy kaukana ja usein korkealla."),
-		Lang.t("Dynamiittirosvolla on oranssi huivi. Hän heittää TNT:tä."),
+		Lang.t("Dynamiittirosvolla on oranssi huivi. Hän heittää dynamiittia."),
 		Lang.t("Puoskarilla on laukku. Hän parantaa muita rosvoja."),
 		Lang.t("Norsunmetsästäjän ase on hidas, mutta sen osuma on tappava."),
 		Lang.f("Vihollinen voi perääntyä, kun HP:ta on alle %d %%. Hän hoitaa haavansa ja palaa. Viimeiset %d vihollista eivät peräänny.", [_percent(Rules.section("ai")["retreat_below_hp"]), int(Rules.section("ai")["flight"]["least_foes"])]),
@@ -225,7 +225,7 @@ static func _health() -> Array:
 		Lang.f("Side parantaa %d HP ja maksaa toiminnon. Valitse side [6] ja klikkaa itseäsi tai vieressä olevaa toveria.", int(Rules.section("shop")["bandages"]["heal"])),
 		Lang.f("Saluunan huone antaa täydet HP:t. Heinissä nukkuminen on ilmaista ja antaa %d HP.", int(Rules.section("campaign")["rough_heal"])),
 		Lang.f("Yksi vähintään %d vaurion osuma jättää vamman %d %%:n todennäköisyydellä.", [int(injury["threshold"]), _percent(injury["chance"])]),
-		Lang.f("Vamma ei parane nukkumalla. Lääkäri parantaa sen hintaan %d $, ja leikkaussarjalla voit hoitaa sen itse.", Campaign.doctor_price()),
+		Lang.f("Vamma ei parane nukkumalla. Lääkäri parantaa sen hintaan %d $, ja lääkärinlaukulla voit hoitaa sen itse.", Campaign.doctor_price()),
 	]
 	for id: String in Rules.section("injuries"):
 		out.append(Lang.f("%s: %s.", [Rules.section("injuries")[id]["name"], Rules.section("injuries")[id]["text"]]))
@@ -266,12 +266,12 @@ static func _town() -> Array:
 		Lang.f("Saluuna: huone yöksi (%d $) ja toverien palkkaus. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
 		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),
 		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),
-		Lang.t("Lääkäri: parantaa vammat ja myy siteitä ja leikkaussarjoja."),
+		Lang.t("Lääkäri: parantaa vammat ja myy siteitä ja lääkärinlaukkuja."),
 		Lang.t("Etsintäkuulutukset: vapaana olevat pomot ja heidän palkkionsa."),
 		Lang.t("Farmi: tie kaupungin itäpäästä. Rakennettu huone auttaa koko seikkailun ajan."),
 		Lang.t("Hautausmaa: kaatuneet hahmosi."),
 		Lang.f("Asehyllyt vaihtuvat joka vuorokausi. Loppunut tarvike täydentyy %d-%d päivässä.", [days.min(), days.max()]),
-		Lang.f("Myydessä saat %d %% hinnasta. Savupommista, polttopullosta ja leikkaussarjasta saat vähemmän.", _percent(Rules.section("melee")["sell_part"])),
+		Lang.f("Myydessä saat %d %% hinnasta. Savupommista, polttopullosta ja lääkärinlaukusta saat vähemmän.", _percent(Rules.section("melee")["sell_part"])),
 	]
 
 

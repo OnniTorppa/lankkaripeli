@@ -213,7 +213,7 @@ func _person() -> void:
 		left.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
 	left.add_child(Ui.label(Lang.f("Voitettuja tehtäviä %d\nTappoja %d\nParantuneita vammoja %d", ["wins", "kills", "healed"].map(Campaign.number)), 20))
 	left.add_child(Ui.label(Lang.t("Tarvikkeet"), 21, Ui.GOLD))
-	left.add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d\nLeikkaussarjoja %d", ["cloth", "powder", "iron", "alcohol", "kits"].map(Campaign.number)), 19))
+	left.add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Viski %d\nLääkärinlaukkuja %d", ["cloth", "powder", "iron", "alcohol", "kits"].map(Campaign.number)), 19))
 	if not _read_only:
 		left.add_child(Ui.row([Ui.button(Lang.t("Vaihda hiukset ja vaatteet") if Campaign.state.get("person", {}).has("look") else Lang.t("Muokkaa koko ulkonäköä (vain kerran)"), asked.emit.bind("wardrobe"), true, 18)]))
 	var right := _column(1)
@@ -324,7 +324,7 @@ func _gun(id: String, buttons: Array) -> VBoxContainer:
 
 func _craft() -> void:
 	var columns := [_column(0, Lang.t("Valmistus")), _column(1)]
-	columns[0].add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Alkoholi %d", ["cloth", "powder", "iron", "alcohol"].map(Campaign.number)), 19))
+	columns[0].add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Viski %d", ["cloth", "powder", "iron", "alcohol"].map(Campaign.number)), 19))
 	var recipes: Array = Rules.section("recipes").keys()
 	for i in recipes.size():
 		var id: String = recipes[i]

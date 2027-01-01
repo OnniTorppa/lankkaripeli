@@ -1971,7 +1971,7 @@ func _ai_treat(unit: Unit, value: float) -> bool:
 		unit.refresh_stats()
 		unit.heal(Campaign.kit_heal(unit.max_hp, unit.effects, unit.injuries))
 		_stop_wound(unit)
-		_say(unit, Lang.t("hoitaa vammansa"), Lang.t("Leikkaussarja"), Color("8fe070"))
+		_say(unit, Lang.t("hoitaa vammansa"), Lang.t("Lääkärinlaukku"), Color("8fe070"))
 		return true
 	if unit.bandages > 0 and unit.hp < unit.max_hp * float(Rules.section("ai")["heal_below"]):
 		unit.bandages -= 1
@@ -2368,7 +2368,7 @@ func _killer() -> String:
 	match _weapon_used:
 		"fall": return "Putosi liian korkealta"
 		"debris": return "Jäi romahduksen alle"
-		"tnt": return "Oma TNT" if _attacker == null or _attacker == player else "%s, TNT" % _attacker.display_name
+		"tnt": return "Oma dynamiitti" if _attacker == null or _attacker == player else "%s, dynamiitti" % _attacker.display_name
 		"fire": return "Paloi tuleen"
 		"nail": return "Naulapommi"
 		"keg": return "Ruutitynnyri"
@@ -2590,7 +2590,7 @@ func choose_injury() -> void:
 	for id: String in player.injuries:
 		var injury: Dictionary = Rules.section("injuries")[id]
 		options.append([Lang.f("%s (%s)", [injury["name"], Rules.injury_text(id, player.injuries)]), try_kit.bind(id)])
-	_hud.show_choice(Lang.t("Leikkaussarja"), Lang.t("Minkä vamman hoidat? Maksaa 2 toimintoa."), options)
+	_hud.show_choice(Lang.t("Lääkärinlaukku"), Lang.t("Minkä vamman hoidat? Maksaa 2 toimintoa."), options)
 
 
 ## Leikkaussarja parantaa valitun vamman ja osan HP:stä.
@@ -3082,14 +3082,14 @@ func _lesson() -> bool:
 				_set_step(3)
 				player.tnt = int(rules["tnt"])
 				player.show_tnt()
-				_hud.add_log(Lang.t("Lainasit naapurin TNT:t"))
+				_hud.add_log(Lang.t("Lainasit naapurin dynamiitit"))
 		3:
 			if grid.routes_to(_target).has(player.cell):
 				_set_step(4)
 			elif player.tnt <= 0 and tnt_list.is_empty():
 				player.tnt = int(rules["tnt"])
 				player.show_tnt()
-				_hud.add_log(Lang.t("Löysit lisää TNT:tä"))
+				_hud.add_log(Lang.t("Löysit lisää dynamiittia"))
 		4:
 			return Combat.distance(player.cell, _target) <= 1
 	return false
@@ -3617,21 +3617,27 @@ func _stand_up(unit: Unit) -> void:
 func _slip_away(unit: Unit) -> bool:
 	var on_edge := _by_drop if _train != null else func(c: Vector3i) -> bool: return c.z == 0 and (c.x == 0 or c.y == 0 or c.x == grid.size.x - 1 or c.y == grid.size.y - 1)
 	if not on_edge.call(unit.cell):
-		if _escape(unit, on_edge).is_empty():
+		# Kohta 169: liikkumiseen menee vain osa toiminnoista, jotta karkaavan ehtii saada kiinni.
+		var moves := maxi(1, floori(unit.actions * float(Rules.section("nemesis")["escape_actions"])))
+		if _escape(unit, on_edge, moves).is_empty():
 			return false
 		_stand_up(unit)
+		moves = mini(moves, unit.actions)
 		if not unit.retreat_shown:
 			unit.retreat_shown = true
 			_float(unit, Vector3.ZERO, Lang.t("Karkuun!"), Color("ffd040"))
 			if _seen(unit):
 				_hud.add_log(Lang.f("%s yrittää karata kentän reunalle!" if _train == null else "%s yrittää hypätä junasta!", unit.display_name))
 			await _pause(0.4)
-		var path := _escape(unit, on_edge)
+		var path := _escape(unit, on_edge, moves)
 		if not path.is_empty():
 			if _in_sight(path[-1]):
 				_rig.focus(Unit.cell_to_world(path[-1]))
-			await _move_unit(unit, path, unit.actions)
-	if state == State.OVER or unit.hp <= 0 or not on_edge.call(unit.cell):
+			await _move_unit(unit, path, moves)
+	if state == State.OVER or unit.hp <= 0:
+		return true
+	if not on_edge.call(unit.cell):
+		await _parting_act(unit)
 		return true
 	if _train != null:
 		_off_train(unit, Lang.t("hyppäsi junasta"))
@@ -3646,6 +3652,37 @@ func _slip_away(unit: Unit) -> bool:
 	_slipped = true
 	_finish("fail")
 	return true
+
+
+## Karkaavan loput toiminnot: laukaus, jos siitä on hyötyä, muuten lataus tai haavojen hoito. Ei liiku enää.
+func _parting_act(unit: Unit) -> void:
+	while unit.actions > 0 and unit.hp > 0 and state != State.OVER:
+		_look(unit)
+		var target := _pick_target(unit)
+		if target != null and not unit.pal.is_empty() and unit.pal["gun"] != "":
+			_best_gun_first(unit, target)
+		if unit.weapons.is_empty():
+			return
+		var gun: String = unit.weapons[0]
+		unit.hold(gun)
+		var value := 0.0 if target == null else EnemyAI.shot_value(grid, unit, unit.cell, target.cell)
+		if value > 0.0 and unit.ammo[gun] > 0 and unit.shots_left > 0 and unit.actions >= int(Rules.weapon(gun).get("actions", 1)) \
+				and unit.fired.get(gun, 0) < int(Rules.weapon(gun).get("max_shots", 99)):
+			unit.actions = unit.actions - int(Rules.weapon(gun).get("actions", 1)) if unit.shots_left > 1 else 0
+			await _ai_shoot(unit, gun, target)
+		elif unit.ammo[gun] == 0 or (unit.ammo[gun] < unit.capacity(gun) and unit.bandages + unit.kits <= 0):
+			unit.actions -= 1
+			unit.reload(gun)
+			_sounds.play("reload", unit.position)
+			_say(unit, Lang.t("lataa aseen"), Lang.t("Lataa"))
+		elif not _ai_treat(unit, 0.0):
+			if unit.ammo[gun] >= unit.capacity(gun):
+				return
+			unit.actions -= 1
+			unit.reload(gun)
+			_sounds.play("reload", unit.position)
+			_say(unit, Lang.t("lataa aseen"), Lang.t("Lataa"))
+		await _beat(unit, 0.4)
 
 
 ## Voiko ruudusta hypätä junan viereen maahan?
@@ -5627,7 +5664,7 @@ func _throw_item(thrower: Unit, c: Vector3i, kind := "tnt", fuse := 0) -> void:
 		thrower.hold(thrower.weapons[0])
 	var node := Voxels.build(Voxels.dynamite() if kind in ["tnt", "trap"] else Voxels.bomb(kind))
 	var label := Label3D.new()
-	label.text = {"tnt": Lang.t("LANKA") if fuse < 0 else "TNT", "nail": Lang.t("NAULAPOMMI"), "trap": Lang.t("LANKA")}.get(kind, "")
+	label.text = {"tnt": Lang.t("LANKA") if fuse < 0 else Lang.t("Dynamiitti"), "nail": Lang.t("NAULAPOMMI"), "trap": Lang.t("LANKA")}.get(kind, "")
 	label.modulate = Color("ff5040")
 	label.font_size = 40
 	label.outline_size = 14
@@ -6200,7 +6237,8 @@ func _threats(unit: Unit) -> Array:
 
 ## Tämän vuoron matka lähimpään ruutuun, josta pääsee pois (out), niin ettei matkalla käydä lähempänä ketään tunnettua vastustajaa.
 ## Jos sellaista reittiä ei ole, valitaan se, jolla vastustajat pysyvät kauimpana. Tyhjä = reitti veisi vastustajan viereen tai sitä ei ole.
-func _escape(unit: Unit, out: Callable) -> Array[Vector3i]:
+func _escape(unit: Unit, out: Callable, moves := -1) -> Array[Vector3i]:
+	var budget := unit.move_range * (unit.actions if moves < 0 else moves)
 	var none: Array[Vector3i] = []
 	var eyes := _threats(unit)
 	var reach := grid.flood(unit.cell, INF)
@@ -6212,11 +6250,11 @@ func _escape(unit: Unit, out: Callable) -> Array[Vector3i]:
 		grid.hot = before
 		var free := _best_exit(unit, clear, out, {})
 		if free != unit.cell:
-			return _within(clear, free, unit.move_range * unit.actions)
+			return _within(clear, free, budget)
 	var goal := _best_exit(unit, reach, out, near)
 	if goal == unit.cell or near.get(goal, INF) <= 1.5:
 		return none
-	return _within(reach, goal, unit.move_range * unit.actions)
+	return _within(reach, goal, budget)
 
 
 func _best_exit(unit: Unit, reach: Dictionary, out: Callable, near: Dictionary) -> Vector3i:
@@ -6534,7 +6572,7 @@ func _refresh_player_view() -> void:
 		"parry": "" if player.stat("parry") <= 0.0 else Lang.f("[P] Torjunta %s", (Lang.t("päällä") if player.parry_on else "pois")),
 		"douse": Lang.t("[B] Sammuta") if player.burning > 0 else "",
 		"sneak": "" if player.stat("sneak") <= 0.0 else Lang.f("[V] Hiivi: %s", (Lang.t("päällä") if player.sneaking else "pois")),
-		"kit": Lang.t("[7] Leikkaussarja") if player.kits > 0 else "",
+		"kit": Lang.t("[7] Lääkärinlaukku") if player.kits > 0 else "",
 		"prone": "" if not _can_lie() or (player.prone and _under_rock(player)) else (Lang.t("[X] Nouse") if player.prone else Lang.t("[X] Maihin")),
 		"reload": Lang.f("[R] Lataa %s", (Rules.weapon(reload_id)["name"].to_lower() if reload_id != "" else "")),
 	}, {

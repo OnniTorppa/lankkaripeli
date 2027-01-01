@@ -837,6 +837,7 @@ func _test_campaign() -> void:
 	Campaign.finish({"outcome": "death"})
 	_check(Campaign.graves().size() == 1 and Campaign.resume() and not Campaign.state["mission"].is_empty(), "vapaa tallennus: tehtävän voi yrittää uudelleen, hautaa ei synny itsestään")
 	Campaign.bury("Oma TNT", {})
+	_check(Campaign.graves()[-1]["killer"] == "Oma dynamiitti", "vanhan haudan teksti käyttää uutta nimeä")
 	_check(Campaign.graves().size() == 2 and not Campaign.has_save(), "vapaan tallennuksen hahmon voi haudata")
 	Campaign.start(false)
 	for i in 30:
@@ -3116,7 +3117,7 @@ func _test_foes() -> void:
 		_check(b._ai_wants_tnt(a, p, 0.0, {}) == (reach == 3), "Heittokäsi %d: heittää 7 ruudun päähän %s" % [reach, reach == 3])
 	var before := p.hp
 	b.explode(p.cell, "tnt", a)
-	_check(p.hp < before and b._killer() != "Oma TNT" or b._attacker == null, "vihollisen TNT satuttaa")
+	_check(p.hp < before and b._killer() != "Oma dynamiitti" or b._attacker == null, "vihollisen TNT satuttaa")
 
 	setup.call("hunter", {}, Vector3i(8, 14, 0), Vector3i(8, 8, 0))
 	await b._run_unit(a)
@@ -7222,6 +7223,34 @@ func _test_fixes() -> void:
 	_check(b._stop_at_wire(walker, road).size() < road.size(), "partio pysähtyy lankaan kesken matkan")
 	b.tnt_list[0]["node"].free()
 	b.tnt_list.clear()
+
+	# Kohta 169: karkaava pomo liikkuu puolella toiminnoista ja ampuu, lataa tai hoitaa itseään lopuilla.
+	var boss: Unit = b.enemies[1]
+	b.player.max_hp = 100000
+	b.player.hp = 100000
+	boss.max_hp = 100
+	boss.hp = 20
+	boss.bandages = 0
+	boss.kits = 0
+	boss.alert = true
+	for empty: bool in [true, false]:
+		_place(b, boss, b.grid.nearest_free(Vector3i(b.grid.size.x / 2, b.grid.size.y / 2, 0)))
+		_place(b, b.player, b.grid.nearest_free(boss.cell + Vector3i(0, 4, 0)))
+		b._update_fog()
+		boss.start_turn()
+		boss.actions = 2
+		var gun: String = boss.weapons[0]
+		boss.ammo[gun] = 0 if empty else boss.capacity(gun)
+		var from: Vector3i = boss.cell
+		var away: float = b.grid.flood(from, INF, true)["cost"].get(boss.cell, 0.0)
+		var slipped: bool = await b._slip_away(boss)
+		away = b.grid.flood(from, INF, true)["cost"].get(boss.cell, 0.0)
+		_check(slipped and away > 0.0 and away <= boss.move_range + 0.01, "karkaava liikkui %s ruutua kahdesta toiminnosta" % away)
+		if empty:
+			_check(boss.ammo[gun] > 0 and boss.actions == 0, "sitten hän lataa: %s" % boss.ammo)
+		else:
+			var clear: bool = EnemyAI.shot_value(b.grid, boss, boss.cell, b.player.cell) > 0.0
+			_check((boss.ammo[gun] < boss.capacity(gun)) == clear, "sitten hän ampuu, jos näkee: %s, %s" % [clear, boss.ammo])
 
 	# Saarrettu nemesis taistelee.
 	var held: Unit = b.enemies[0]

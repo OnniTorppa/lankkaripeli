@@ -14,8 +14,8 @@ signal command(id: String)
 ## Näppäinohje palstoittain: [[otsikko, [[näppäin, selitys, vain tehtävässä / vain harjoituksessa], ...]], ...]
 const HELP: Array = [
 	[["Taistelu", [["Vasen hiiri", "liiku tai ammu"], ["Oikea hiiri", "vihollisen tiedot tai peru"], ["1 ja 2", "yhden käden aseet"], ["3", "kahden käden ase"],
-		["4", "lähitaistelu, uudelleen: seuraava puukko"], ["5", "TNT ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
-		["6", "side"], ["7", "leikkaussarja"], ["B", "sammuta itsesi, kun palat"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "valikko: asetukset ja lopetus"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
+		["4", "lähitaistelu, uudelleen: seuraava puukko"], ["5", "dynamiitti ja muut heitettävät"], ["R", "lataa ase"], ["H", "vaihda tapaa tai viivettä"],
+		["6", "side"], ["7", "lääkärinlaukku"], ["B", "sammuta itsesi, kun palat"], ["G", "tee tehtävän teko tai pakene"], ["M", "vihellä hevonen, kerran", true], ["U", "raahaa ruumista tai päästä irti"], ["Esc", "valikko: asetukset ja lopetus"], ["Välilyönti", "päätä vuoro"], ["", "pohjassa vihollisen vuorolla: 3x nopeus"]]]],
 	[["Perkit", [["O", "Vartio"], ["V", "Hiipiminen päälle tai pois"], ["X", "Maihinmeno"], ["P", "Torjunta päälle tai pois"], ["K", "Heittokoukku"], ["Y", "Kädet ylös!"], ["J", "Kaksintaistelu"], ["L", "Läpäisevät luodit"]]],
 		["Kamera ja näkymä", [["WASD, nuolet", "siirrä kameraa"], ["Q ja E", "käännä kameraa"], ["Rulla", "zoomaa"], ["C", "takaisin pelaajaan"], ["F", "katot näkyviin tai piiloon"], ["T", "kello +3 h, vain valaistus"], ["Nuoli ylhäällä", "suunta kohteeseen. Ilman matkaa: vihollinen on piilossa"]]],
 		["Peli", [["F1", "tämä ohje"], ["Tab", "muistikirja", true], ["F2", "äänet päälle tai pois"], ["F8", "tallenna vikaraportti"], ["F5", "sama kenttä alusta", false], ["N", "uusi kenttä", false], ["F10", "päävalikko"], ["F11", "koko näyttö tai ikkuna"]]]],

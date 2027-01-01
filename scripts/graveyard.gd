@@ -304,7 +304,7 @@ static func story(grave: Dictionary) -> String:
 		Lang.f("Lempiase: %s", favourite(grave)),
 		Lang.f("Osumatarkkuus: %s", (Lang.t("ei yhtään yritystä") if shots == 0 else Lang.f("%d %% (%d / %d), päähän %d", [roundi(100.0 * n.call("hits") / shots), n.call("hits"), shots, n.call("heads")]))),
 		Lang.f("Kovin osuma %d vauriota, pisin osuma %d ruutua", [n.call("hardest"), n.call("longest")]),
-		Lang.f("Vammoja %d, paossa kadonneita puukkoja %d, osui omaan TNT:hen %d kertaa", [n.call("injuries"), n.call("knives_lost"), n.call("own_tnt")]),
+		Lang.f("Vammoja %d, paossa kadonneita puukkoja %d, osui omaan dynamiittiin %d kertaa", [n.call("injuries"), n.call("knives_lost"), n.call("own_tnt")]),
 	]
 	return Lang.join("\n", lines)
 

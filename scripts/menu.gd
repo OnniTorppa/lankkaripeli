@@ -137,7 +137,7 @@ func choose_prologue(person: Dictionary, ironman: bool) -> void:
 		play_prologue(person, ironman)
 		return
 	var box := _open(Lang.t("Prologi"), 640, Callable())
-	box.add_child(Ui.offer(Lang.t("Farmin palo"), Lang.t("Opettaa liikkeen, suojan, ampumisen ja TNT:n noin viidessä minuutissa."), Ui.button(Lang.t("Pelaa"), play_prologue.bind(person, ironman))))
+	box.add_child(Ui.offer(Lang.t("Farmin palo"), Lang.t("Opettaa liikkeen, suojan, ampumisen ja dynamiitin noin viidessä minuutissa."), Ui.button(Lang.t("Pelaa"), play_prologue.bind(person, ironman))))
 	box.add_child(Ui.offer(Lang.t("Ohita prologi"), Lang.t("Suoraan kaupunkiin."), Ui.button(Lang.t("Ohita"), begin.bind(person, ironman))))
 	box.add_child(Ui.button(Lang.t("Takaisin"), create.bind(person, choose_prologue.bind(ironman))))
 

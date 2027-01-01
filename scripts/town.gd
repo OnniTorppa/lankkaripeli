@@ -390,7 +390,7 @@ func _refresh() -> void:
 		if _board != null:
 			_board.queue_free()
 		_board = Board.add_to(self, _sheets)
-	_status.text = Lang.f("%s, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nTNT %d   Siteitä %d", [
+	_status.text = Lang.f("%s, päivä %d%s\n%d $   HP %d / %d   Taso %d (%d / %d XP)\nDynamiitti %d   Siteitä %d", [
 		Lang.t("Kotifarmi") if _at_farm else Lang.t("Pölylaakso"), Campaign.number("day"), Lang.t("   Yksi elämä") if s["ironman"] else "", Campaign.number("money"), Campaign.number("hp"), Campaign.max_hp(),
 		Campaign.number("level"), Campaign.number("xp"), Campaign.xp_needed(), Campaign.number("tnt"), Campaign.number("bandages")])
 	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0

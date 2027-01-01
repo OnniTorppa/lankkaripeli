@@ -58,7 +58,7 @@
     "herd": { "name": "Karjalauma" },
     "cart": { "name": "Kaivosvaunu" },
     "keg": { "name": "Ruutitynnyri", "blast_diameter": 5, "fire_chance": 0.2, "clear": 3, "damage": [60, 100], "behind_cover_multiplier": 0.5, "material_multiplier": 6 },
-    "tnt": { "name": "TNT", "class": "throw", "tags": ["tnt"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "fuse_turns": [1, 4], "behind_cover_multiplier": 0.5, "material_multiplier": 10 }
+    "tnt": { "name": "Dynamiitti", "class": "throw", "tags": ["tnt"], "throw_range": 5, "blast_diameter": 3, "damage": [80, 140], "fuse_turns": [1, 4], "behind_cover_multiplier": 0.5, "material_multiplier": 10 }
   },
   "tiers": { "names": ["", " I", " II", " III"], "price": [1, 2, 3, 3], "chance": [0.88, 0.10, 0.02], "early_chance": [0.90, 0.10, 0], "late_skulls": 4, "shop_skulls": 3, "early_max": 1, "broken_part": 0.1, "repair_part": 0.5, "reroll": 75, "upgrade_part": 0.5, "for_sale": 3 },
   "mods": {
@@ -169,7 +169,7 @@
     "person": { "group": "defend", "bonus": 1.5, "ward": "civilian", "text": "Suojele matkalaista 10 vuoroa tai tapa kaikki", "goal": "Suojele matkalaista" },
     "guard": { "group": "defend", "bonus": 1.6, "ward": "vault", "kinds": ["ghost_town"], "text": "Suojele pankin holvia 10 vuoroa tai tapa kaikki", "goal": "Suojele holvia" },
     "hanging": { "group": "rescue", "bonus": 1.6, "kinds": ["bandit_camp", "ghost_town", "ranch"], "deadline": 12, "text": "Pelasta tuomittu ennen vuoroa 13 ja tuo hänet lähtöpaikalle", "label": "Tuomittu", "act": "Vapauta tuomittu", "goal": "Pelasta tuomittu" },
-    "demolition": { "group": "destroy", "bonus": 1.4, "kinds": ["mine", "bandit_camp"], "tnt": 3, "text": "Räjäytä sillan 4 merkittyä tukea ja palaa lähtöpaikalle. Saat lainaksi 3 TNT:tä", "label": "Tuki", "goal": "Tuhoa sillan tuet" },
+    "demolition": { "group": "destroy", "bonus": 1.4, "kinds": ["mine", "bandit_camp"], "tnt": 3, "text": "Räjäytä sillan 4 merkittyä tukea ja palaa lähtöpaikalle. Saat lainaksi 3 dynamiittia", "label": "Tuki", "goal": "Tuhoa sillan tuet" },
     "ambush": { "group": "ambush", "bonus": 1.3, "traps": [2, 3, 3, 4, 4], "text": "Väijytä rosvot: sinulla on 4 vuoroa aikaa ennen kuin he saapuvat. Saat lainaksi %d ansalankaa", "goal": "Valmistele väijytys" },
     "farmers": { "group": "faction", "bonus": 1.1, "ally": "farmer", "kinds": ["ranch"], "text": "Auta farmareita rosvoja vastaan", "goal": "Taistele farmareiden rinnalla" },
     "sheriff": { "group": "faction", "bonus": 1.1, "ally": "deputy", "kinds": ["ghost_town"], "text": "Auta sheriffiä pankkirosvoja vastaan", "goal": "Taistele sheriffin rinnalla" }
@@ -179,7 +179,7 @@
       { "at": [17, 13], "text": "Farmi palaa! Klikkaa sinistä ruutua\nja kävele merkille", "label": "Kävele tähän" },
       { "at": [18, 16], "text": "Joku tulee. Mene juottokaukalon\ntaakse suojaan", "label": "Suoja" },
       { "at": [24, 16], "text": "Suoja vaikeuttaa rosvon osumista.\nValitse revolveri [1] ja klikkaa rosvoa.\n[Space] päättää vuoron", "label": "Rosvo" },
-      { "at": [28, 6], "text": "Kultakala jäi vajaan! Mene lähemmäs,\nvalitse TNT [5] ja heitä se seinän viereen.\nKävele kauas ja päätä vuoro [Space]", "label": "Kultakala" },
+      { "at": [28, 6], "text": "Kultakala jäi vajaan! Mene lähemmäs,\nvalitse dynamiitti [5] ja heitä se seinän viereen.\nKävele kauas ja päätä vuoro [Space]", "label": "Kultakala" },
       { "at": [28, 6], "text": "Seinä aukesi. Hae kultakala", "label": "Kultakala" }
     ],
     "tnt": 3, "enemy_hp": 40,
@@ -254,7 +254,7 @@
   "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"], "base_perks": ["sitkea", "hp1"], "extra_kill": 0.3 },
   "nemesis": { "at": [[0.32, 0.72], [0.68, 0.72]], "level0": 3, "renew_days": 6, "bounty": 100, "bounty_kill": 100, "crimes": 5, "hunt": 0.2, "hunt_skulls": 3,
     "petty": ["varasti karjaa", "huijasi korteissa", "varasti hevosen", "poltti ladon", "ryösti postivaunut", "pakeni vankilasta", "jätti saluunan laskun maksamatta", "möi väärää lääkettä"],
-    "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "max_escapes": 3, "double_shot_skulls": 3, "least_skulls": 3 },
+    "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "escape_actions": 0.5, "max_escapes": 3, "double_shot_skulls": 3, "least_skulls": 3 },
   "campaign": {
     "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": [40, 80, 140, 220, 340], "kills_per_point": 12,
     "rewards": [80, 140, 230, 360, 550], "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
@@ -278,20 +278,20 @@
     "kit_actions": 2, "kit_heal": 0.2, "plate_part": 0.5, "ap_steel": 3, "wire_sight": 4, "hook_action": 1, "horse_turns": 2, "drag_pace": 0.5
   },
   "shop": {
-    "tnt": { "name": "TNT", "price": 40, "max": 5, "stock": 3, "restock_days": 2, "text": "Rikkoo suojat, tuet ja kassakaapit." },
+    "tnt": { "name": "Dynamiitti", "price": 40, "max": 5, "stock": 3, "restock_days": 2, "text": "Rikkoo suojat, tuet ja kassakaapit." },
     "smoke": { "name": "Savupommi", "price": 30, "sell": 8, "max": 2, "stock": 1, "restock_days": 3, "text": "Halkaisija 5. Estää näkemisen 2 vuoroa." },
     "fire": { "name": "Polttopullo", "price": 45, "sell": 13, "max": 2, "stock": 1, "restock_days": 4, "text": "Halkaisija 3, 15-25 vauriota vuorossa. Tuli leviää puurakenteita pitkin." },
     "cloth": { "name": "Kangas", "price": 6, "max": 10, "stock": 4, "restock_days": 1, "text": "Siteiden valmistukseen." },
     "powder": { "name": "Ruuti", "price": 10, "max": 10, "stock": 4, "restock_days": 1, "text": "Räjähteiden ja luotien valmistukseen." },
-    "iron": { "name": "Rauta", "price": 15, "max": 10, "stock": 2, "restock_days": 1, "text": "Leikkaussarjan, levyn ja luotien valmistukseen." },
-    "alcohol": { "name": "Alkoholi", "price": 20, "max": 5, "stock": 1, "restock_days": 2, "text": "Leikkaussarjan ja polttopullon valmistukseen." },
+    "iron": { "name": "Rauta", "price": 15, "max": 10, "stock": 2, "restock_days": 1, "text": "Lääkärinlaukun, levyn ja luotien valmistukseen." },
+    "alcohol": { "name": "Viski", "price": 20, "max": 5, "stock": 1, "restock_days": 2, "text": "Lääkärinlaukun ja polttopullon valmistukseen." },
     "bandages": { "name": "Side", "place": "doctor", "price": 25, "max": 3, "stock": 2, "restock_days": 1, "heal": 35, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },
-    "kits": { "name": "Leikkaussarja", "place": "doctor", "price": 200, "sell": 35, "max": 1, "stock": 1, "restock_days": 6, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." }
+    "kits": { "name": "Lääkärinlaukku", "place": "doctor", "price": 200, "sell": 35, "max": 1, "stock": 1, "restock_days": 6, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." }
   },
   "recipes": {
     "bandages": { "name": "Side", "perk": "siteet", "max": 3, "parts": { "cloth": 2 }, "cheap": { "cloth": 1 }, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },
-    "kits": { "name": "Leikkaussarja", "perk": "sarja", "max": 1, "parts": { "iron": 2, "bandages": 1, "alcohol": 1 }, "cheap": { "iron": 1, "bandages": 1, "alcohol": 1 }, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." },
-    "tnt": { "name": "Kotitekoinen TNT", "perk": "kototnt", "max": 5, "parts": { "powder": 2, "cloth": 1 }, "text": "Tavallinen TNT." },
+    "kits": { "name": "Lääkärinlaukku", "perk": "sarja", "max": 1, "parts": { "iron": 2, "bandages": 1, "alcohol": 1 }, "cheap": { "iron": 1, "bandages": 1, "alcohol": 1 }, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." },
+    "tnt": { "name": "Kotitekoinen dynamiitti", "perk": "kototnt", "max": 5, "parts": { "powder": 2, "cloth": 1 }, "text": "Tavallinen dynamiitti." },
     "smoke": { "name": "Savupommi", "perk": "savu", "max": 2, "parts": { "cloth": 1, "powder": 1 }, "text": "Halkaisija 5. Estää näkemisen 2 vuoroa." },
     "fire": { "name": "Polttopullo", "perk": "poltto", "max": 2, "parts": { "cloth": 1, "alcohol": 1 }, "text": "Halkaisija 3, 15-25 vauriota vuorossa. Tuli leviää puurakenteita pitkin." },
     "nail": { "name": "Naulapommi", "perk": "naula", "max": 2, "parts": { "tnt": 1, "iron": 1 }, "text": "Halkaisija 5, 50-80 vauriota. Ei riko rakennuksia." },
@@ -322,8 +322,8 @@
     "raivo": { "tree": "survival", "needs": "maihin", "at": [1, 4], "name": "Suojan tuhoutuminen", "effects": { "rally": 1 }, "text": "Kun vihollinen rikkoo viereisen suojasi, saat kahdeksi vuoroksi +1 toiminnon ja +1 liikkeen. Laukauksia on silti sama määrä." },
     "savu": { "tree": "survival", "needs": "suojaan", "at": [0, 3], "name": "Savupommi", "effects": {}, "text": "Voit valmistaa savupommin: kangas ja ruuti. Savu leviää 5 ruudun alueelle ja estää näkemisen molempiin suuntiin 2 vuoroa." },
     "siteet": { "tree": "survival", "needs": "sitkea", "at": [5, 1], "name": "Siteiden valmistus", "effects": {}, "text": "Voit valmistaa siteen kahdesta kankaasta kaupungissa." },
-    "sarja": { "tree": "survival", "needs": "siteet", "at": [5, 2], "name": "Leikkaussarja", "effects": {}, "text": "Voit valmistaa leikkaussarjan: 2 rautaa, side ja alkoholi. Se parantaa valitun vamman ja 20 % max HP:sta. Käyttö maksaa 2 toimintoa." },
-    "kadet": { "tree": "survival", "needs": "sarja", "at": [5, 3], "name": "Taitavat kädet", "effects": { "cheap": 1, "heal_bonus": 0.25 }, "text": "Siteet ja leikkaussarjat vaativat yhden tarvikkeen vähemmän ja parantavat 25 % enemmän." },
+    "sarja": { "tree": "survival", "needs": "siteet", "at": [5, 2], "name": "Lääkärinlaukku", "effects": {}, "text": "Voit valmistaa lääkärinlaukun: 2 rautaa, side ja viski. Se parantaa valitun vamman ja 20 % max HP:sta. Käyttö maksaa 2 toimintoa." },
+    "kadet": { "tree": "survival", "needs": "sarja", "at": [5, 3], "name": "Taitavat kädet", "effects": { "cheap": 1, "heal_bonus": 0.25 }, "text": "Siteet ja lääkärinlaukut vaativat yhden tarvikkeen vähemmän ja parantavat 25 % enemmän." },
     "lootti": { "tree": "survival", "needs": "siteet", "at": [6, 2], "name": "Haaskalintu", "effects": { "loot": 0.5 }, "text": "+50 % tarvikkeita kaatuneilta vihollisilta." },
     "lootti2": { "tree": "survival", "needs": "lootti", "at": [6, 3], "name": "Haaskalintu II", "effects": { "loot": 0.5 }, "text": "Yhteensä +100 % tarvikkeita kaatuneilta vihollisilta." },
     "maine": { "tree": "social", "needs": "", "at": [3, 0], "name": "Hyvä maine", "effects": { "reward": 0.1 }, "text": "Tehtävien palkkiot +10 %." },
@@ -340,10 +340,10 @@
     "koulutus": { "foe": false, "tree": "social", "needs": "toinenase", "at": [6, 3], "name": "Koulutus", "effects": { "train": 1 }, "text": "Voit kerran toveria kohti valita hänen perkkinsä uudelleen. Perkkien määrä ei muutu." },
     "seriffi": { "foe": false, "tree": "social", "needs": "koulutus", "at": [6, 4], "name": "Sheriffi", "effects": { "pals": 1, "sheriff": 1 }, "text": "Voit palkata toisen toverin, ja toverit maksavat puolet." },
     "paja": { "tree": "craft", "needs": "", "at": [3, 0], "name": "Työpaja", "effects": { "workshop": 1 }, "text": "Kaatuneiden vihollisten aseista saa rautaa 50 %:n todennäköisyydellä." },
-    "kototnt": { "tree": "craft", "needs": "paja", "at": [1, 1], "name": "Kotitekoinen TNT", "effects": { "fuse": 1 }, "text": "Voit valmistaa TNT:n: 2 ruutia ja kangas. Voit myös valita TNT:n viiveen [H]. Todellinen viive on valittu -1, 0 tai +1 vuoroa." },
-    "poltto": { "tree": "craft", "needs": "kototnt", "at": [1, 2], "name": "Polttopullo", "effects": {}, "text": "Voit valmistaa polttopullon: kangas ja alkoholi. Tuli palaa 3 ruudun alueella 3 vuoroa, tekee 15-25 vauriota vuorossa ja leviää hitaasti puurakenteita pitkin." },
-    "naula": { "tree": "craft", "needs": "poltto", "at": [1, 3], "name": "Naulapommi", "effects": {}, "text": "Voit valmistaa naulapommin: TNT ja rauta. Halkaisija 5, vaurio 50-80. Ei riko rakennuksia." },
-    "lanka": { "tree": "craft", "needs": "kototnt", "at": [0, 2], "name": "Ansalanka", "effects": { "wire": 1 }, "text": "Voit virittää TNT:n ansaksi: valitse viiveen kohdalta lanka [H]. TNT räjähtää heti, kun vihollinen astuu ruutuun tai sen viereen." },
+    "kototnt": { "tree": "craft", "needs": "paja", "at": [1, 1], "name": "Kotitekoinen dynamiitti", "effects": { "fuse": 1 }, "text": "Voit valmistaa dynamiittia: 2 ruutia ja kangas. Voit myös valita dynamiitin viiveen [H]. Todellinen viive on valittu -1, 0 tai +1 vuoroa." },
+    "poltto": { "tree": "craft", "needs": "kototnt", "at": [1, 2], "name": "Polttopullo", "effects": {}, "text": "Voit valmistaa polttopullon: kangas ja viski. Tuli palaa 3 ruudun alueella 3 vuoroa, tekee 15-25 vauriota vuorossa ja leviää hitaasti puurakenteita pitkin." },
+    "naula": { "tree": "craft", "needs": "poltto", "at": [1, 3], "name": "Naulapommi", "effects": {}, "text": "Voit valmistaa naulapommin: dynamiitti ja rauta. Halkaisija 5, vaurio 50-80. Ei riko rakennuksia." },
+    "lanka": { "tree": "craft", "needs": "kototnt", "at": [0, 2], "name": "Ansalanka", "effects": { "wire": 1 }, "text": "Voit virittää dynamiitin ansaksi: valitse viiveen kohdalta lanka [H]. Dynamiitti räjähtää heti, kun vihollinen astuu ruutuun tai sen viereen." },
     "muutos": { "tree": "craft", "needs": "paja", "at": [3, 1], "name": "Asemuutokset", "effects": { "smith": 1 }, "text": "Voit nostaa oman aseesi tasolle I asekaupassa ja sahata haulikon sahatuksi haulikoksi." },
     "ap": { "foe": "!shotgun", "tree": "craft", "needs": "muutos", "at": [3, 2], "name": "Läpäisevät luodit", "effects": {}, "text": "Voit valmistaa 6 läpäisevää luotia: rauta ja ruuti. Matalan suojan -5 on niillä -2. Vaihda luoteihin taistelussa [L]." },
     "slug": { "foe": "shotgun", "tree": "craft", "needs": "ap", "at": [3, 3], "name": "Täyteisluoti", "effects": {}, "text": "Voit valmistaa 4 täyteisluotia haulikkoon: rauta ja ruuti. Yksi kohde, 60-80 vauriota, 8 ruutua, osuminen heitetään." },
@@ -402,7 +402,7 @@
     "silma": { "name": "Silmävamma", "place": "head", "max": 2, "effects": { "eyes": 1 }, "text": "optimietäisyys puolittuu, molemmat silmät: 0" },
     "olka": { "name": "Olkavamma", "place": "torso", "max": 2, "effects": { "throw": -1 }, "text": "-1 ruutu heitettävien kantamaan", "text_two": "-2 ruutua heitettävien kantamaan" },
     "haava": { "name": "Avohaava", "place": "torso", "max": 1, "effects": { "wound": 1 }, "text": "vuotaa 5 HP vuorossa taistelun 3 ensimmäistä vuoroa, side lopettaa vuodon" },
-    "kylki": { "name": "Kylkivamma", "place": "torso", "max": 1, "effects": { "mend": -0.5 }, "text": "siteet ja leikkaussarja parantavat puolet" },
+    "kylki": { "name": "Kylkivamma", "place": "torso", "max": 1, "effects": { "mend": -0.5 }, "text": "siteet ja lääkärinlaukku parantavat puolet" },
     "keuhko": { "name": "Keuhkovamma", "place": "torso", "max": 1, "effects": { "winded": -2 }, "text": "-2 osumiin, jos olet liikkunut samalla vuorolla" },
     "aivo": { "name": "Aivotärähdys", "place": "head", "max": 1, "effects": { "daze": 1 }, "text": "taistelun ensimmäisellä vuorolla vain 1 toiminto" },
     "korva": { "name": "Korvavamma", "place": "head", "max": 2, "effects": { "deaf": 1 }, "text": "kuuloetäisyys puolittuu", "text_two": "ei kuule mitään" },
