@@ -1,6 +1,7 @@
 extends RefCounted
 ## Voxel-mallit. Malli on Dictionary (Vector3i -> Color). Väri, jonka alpha on alle 1, hehkuu.
 
+const Biomes := preload("res://scripts/biomes.gd")
 const N := 12              # voxelia per ruutu
 const SIZE := 1.0 / N
 const WALL_HEIGHT := 27
@@ -185,6 +186,8 @@ static func prop(kind: String, cell: Vector3i, letter := "", links: Array = [], 
 				barrel(v)
 		"K": _post(v)
 		"=": _floor_tile(v, cell, tone)
+		"_": _hill(v, rng, tone, true)
+		"^": _hill(v, rng, tone, false)
 		"A": _tent(v, links)
 		"Y": _stakes(v, links, rng)
 		"R": _rock(v, rng)
@@ -317,6 +320,28 @@ static func _floor_tile(v: Dictionary, cell: Vector3i, tone: int) -> void:
 
 
 ## Tikkaat ruudun -Z-reunalla.
+## Kivistä ladotut jyrkät portaat kukkulan kylkeen, samassa asennossa kuin tikkaat.
+static func stone_steps() -> Dictionary:
+	var v := {}
+	for i in 7:
+		var high := 29 - i * 4
+		box(v, Vector3i(1 + i % 2, maxi(0, high - 8), 0), Vector3i(9, mini(8, high), 1 + i / 2), Color("8f8b82").darkened(0.05 * (i % 3)))
+	return v
+
+
+## Maata: kyljissä kerrokset, laella sama pinta kuin kentän maassa. tone = maaston numero.
+static func _hill(v: Dictionary, rng: RandomNumberGenerator, tone: int, top: bool) -> void:
+	var biome: Dictionary = Biomes.ALL.values()[tone]
+	for x in N:
+		for z in N:
+			if top:
+				for y in 2:
+					v[Vector3i(x, y, z)] = (biome["low"] as Color).lerp(biome["high"], rng.randf() * 0.6 + 0.2).darkened(0.1)
+			elif x in [0, N - 1] or z in [0, N - 1]:
+				for y in 27:
+					v[Vector3i(x, y, z)] = (biome["strata"][(y / 5) % 4] as Color).darkened(rng.randf() * 0.14)
+
+
 static func ladder() -> Dictionary:
 	var v := {}
 	var wood := Color("c09058")

@@ -72,6 +72,7 @@ func _run() -> void:
 	if OS.has_environment("TESTI_KIELI"):   # mikä tahansa osa englanniksi: listaa ruudulla näkyneet suomenkieliset tekstit
 		Lang.use("en", false)
 		_seen_words()
+	Campaign.whole = not ["parts", "stress", "rail", "sim", "world"].any(func(p: String) -> bool: return part.begins_with(p))   # osat sotkisivat muita testejä
 	match part:
 		"lang": await _test_lang()
 		"flags": await _test_flags()
@@ -133,6 +134,8 @@ func _run() -> void:
 		"music": await _test_music()
 		"breach": await _test_breach()
 		"doors": await _test_doors()
+		"hills": await _test_hills()
+		"parts": await _test_parts()
 		"forest": await _test_forest()
 		"ammo": await _test_ammo()
 		"slots": await _test_slots()
@@ -1852,7 +1855,7 @@ func _test_combat() -> void:
 	_check(log_wall.level == Prop.Level.NONE, "hirsiseinä yhteensä 360")
 	# Kohta 121: esinekohtaiset HP:t, muut materiaalista
 	var hps := {"W": 240, "T": 200, "J": 200, "U": 140, "s": 60, "M": 400, "R": 300, "n": 300, "t": 200, "K": 200, "p": 140, "I": 120, "L": 120, "V": 80, "c": 80, "Y": 70, "B": 60, "Z": 60, "b": 40, "k": 40, "O": 40, "f": 30, "g": 25, "h": 120, "y": 40,
-			"S": 1500, "X": 1000, "j": 750, "l": 750, "N": 500, "w": 200, "=": 100, "x": 100, "C": 30, "D": 20, "v": 10, "A": 10, "-": 10, "r": 10, "o": 40}   # ovi: 40 * 1,5 = 60 HP, ei puolikasta vaihetta
+			"S": 1500, "X": 1000, "j": 750, "l": 750, "N": 500, "w": 200, "=": 100, "x": 100, "C": 30, "D": 20, "v": 10, "A": 10, "-": 10, "r": 10, "o": 40, "^": 2000, "_": 400}   # ovi: 40 * 1,5 = 60 HP, ei puolikasta vaihetta
 	var wrong: Array = Rules.section("props").keys().filter(func(k: String) -> bool: return Prop.new(k, t).hp != float(hps.get(k, -1)) * (1.5 if Rules.section("props")[k]["cover"] == "full" else 1.0))
 	_check(wrong.is_empty(), "suojien HP:t taulukon mukaan: %s" % [wrong])
 
@@ -3671,7 +3674,7 @@ func _test_goals() -> void:
 	var b: Node
 	var goals: Dictionary = Rules.section("objectives")
 	for id: String in goals:
-		if id in ["kill", "boss", "loot", "prologue"]:
+		if id in ["kill", "boss", "loot", "prologue"] or goals[id]["group"] == "passage":   # osat: _test_parts
 			continue
 		var kind: String = goals[id].get("kinds", ["bandit_camp"])[0]
 		b = await _open_battle(kind, id, 11 + goals.keys().find(id))
@@ -4217,6 +4220,7 @@ func _test_saves() -> void:
 		_check(Campaign.resume() and JSON.parse_string(JSON.stringify(Campaign.state)) == JSON.parse_string(before), what + ": uudelleenlataus ei muuta mitään")
 		# Kesken tehtävän suljettu peli: tehtävä on tallessa.
 		var mission: Dictionary = Campaign.state["missions"][5 + i % 3]
+		mission.erase("way")   # moniosainen tehtävä päättyisi vasta viimeiseen osaan
 		var days := Campaign.number("day")
 		Campaign.state["road"] = Campaign.state["story"].keys()   # väijytys ei vaihda päivää
 		current_scene.travel(mission)
@@ -5544,6 +5548,8 @@ func _mission(objective: String, skulls: int, more := {}) -> Node:
 	var mission: Dictionary = Campaign.state["missions"][-1].duplicate(true)
 	mission.merge({"objective": objective, "kind": "ranch", "difficulty": skulls, "seed": 321, "elite": false, "named": false}, true)
 	mission.merge(more, true)
+	if not more.has("way"):
+		mission.erase("way")   # yksi kenttä, ellei testi pyydä osia
 	if objective != "nemesis" and not more.has("boss"):
 		mission["boss"] = ""
 	Campaign.travel(mission)
@@ -7094,9 +7100,11 @@ func _test_fame() -> void:
 	s["tries"] = 0
 	s["successes"] = 0
 	for outcome: String in ["win", "flee"]:
+		s["missions"][-1].erase("way")   # moniosainen tehtävä lasketaan vasta lopussa
 		Campaign.travel(s["missions"][-1])
 		Campaign.finish(end.merged({"outcome": outcome, "reputation": 5}, true))
 	_check(s["tries"] == 2 and s["successes"] == 1 and s["reputation"] == 100, "voitto ja pako lasketaan, reputaatio pysyy rajoissa: %d / %d, %d" % [s["successes"], s["tries"], s["reputation"]])
+	s["missions"][-1].erase("way")
 	Campaign.travel(s["missions"][-1].merged({"road": {}}, true))
 	Campaign.finish(end.duplicate())
 	_check(s["tries"] == 2, "väijytys tiellä ei vaikuta luotettavuuteen")
@@ -10109,3 +10117,217 @@ func _test_forest() -> void:
 		b.end_turn()
 		await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number > turn or b.state == b.State.OVER)
 	_check(b.turn_number > 6 or b.state == b.State.OVER, "vihollisten vuorot kulkevat metsässä")
+	if b.state == b.State.OVER:
+		b = await _open_battle("forest_camp", "message", 1822)
+	# Sillat: räjähdys rikkoo kummankin, palo puisen. Kahlaamalla pääsee yhä yli.
+	for bridge: Array in b._map["bridges"]:
+		var mid := Vector3i(bridge[0].get_center().x, bridge[0].get_center().y, 0)
+		if bridge[2]:
+			b._kindle(mid, null, 4, false)
+			b.fires[mid]["turns"] = 0
+			b._prune_fires()
+		else:
+			b.explode(mid, "tnt", null)
+		_check(bridge in b._broken and b.grid.water.has(mid) and not b.grid.blocked.has(mid), "%s romahtaa jokeen" % ("puusilta" if bridge[2] else "kivisilta"))
+	_check(b._fail_title == "", "joen yli pääsee kahlaamalla, joten tehtävä jatkuu")
+
+
+## Kohta 183: moniosaiset tehtävät.
+func _test_parts() -> void:
+	Engine.time_scale = 6.0
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	var bad := []
+	var tries := 0
+	var slow := 0
+	for i in 45:
+		var goal: String = ["canyon", "cavemouth", "tunnel"][i % 3]
+		var kinds: Array = Rules.section("objectives")[goal]["kinds"]
+		var clock := Time.get_ticks_msec()
+		var map := Maps.create(kinds[i / 3 % kinds.size()], 1830 + i, {"difficulty": 1 + i / 3 % 5, "objective": goal})
+		slow = maxi(slow, Time.get_ticks_msec() - clock)
+		tries += map.get("attempts", 1000)
+		var g := Grid.new()
+		var spawns := Maps.fill(map, g)
+		var start: Array = spawns.filter(func(s: Array) -> bool: return s[0] == "P")
+		if start.size() != 1 or not map.has("target") or Combat.distance(start[0][1], map["target"]) < 30:
+			bad.append([i, goal, map.get("attempts", 1000)])
+			continue
+		var cost := g.routes_to(start[0][1])
+		if not cost.has(map["target"]) or not spawns.all(func(s: Array) -> bool: return cost.has(s[1])):
+			bad.append([i, goal, "reitti"])
+		if goal == "cavemouth" and not g.props.has(map["mouth"]):
+			bad.append([i, goal, "suu auki"])
+		if goal == "canyon":
+			# Ilman siltaa yli ei pääse
+			var r: Rect2i = map["bridges"][0][0]
+			for x in r.size.x:
+				for y in r.size.y:
+					g.blocked[Vector3i(r.position.x + x, r.position.y + y, 0)] = "x"
+			g.changed()
+			if g.routes_to(start[0][1]).has(map["target"]):
+				bad.append([i, goal, "yli ilman siltaa"])
+	_check(bad.is_empty(), "45 välikenttää on pelattavia, yrityksiä %.1f, hitain %d ms: %s" % [tries / 45.0, slow, bad])
+	# Tehtävien arvonta
+	Campaign.start(false, {"first": "Osa", "last": "Mies"})
+	var s := Campaign.state
+	var ways := {}
+	for i in 60:
+		Campaign.roll_missions()
+		for m: Dictionary in s["missions"]:
+			if m.has("way"):
+				ways[m["way"]] = ways.get(m["way"], 0) + 1
+				_check(m["series"] == "" and m["objective"] != "hunt", "vain sivutehtävä on moniosainen") if m["series"] != "" else null
+	_check(ways.size() == 2 and ways["canyon"] + ways["cave"] > 30 and ways["canyon"] + ways["cave"] < 100, "moniosaisia 180 sivutehtävästä: %s" % [ways])
+	# Kolmiosainen tehtävä alusta loppuun
+	var big := Campaign._new_mission(Campaign._dice(), "kill", 3, Campaign.PLACES.duplicate(), [0.5, 0.5])
+	big.merge({"way": "cave", "kind": "bandit_camp", "seed": 77, "weather": "", "challenge": "", "elite": false, "named": false}, true)
+	s["road"] = s["story"].keys()
+	_check(Campaign.parts_of_mission(big) == 3, "kolme osaa")
+	s["hp"] = 73
+	s["tnt"] = 1
+	var day: int = Campaign.number("day")
+	Battle.practice = {}
+	Battle.mission = Campaign.travel(big)
+	_check(s["mission"]["objective"] == "cavemouth" and int(s["mission"]["difficulty"]) == 2 and int(s["mission"]["part"]) == 1 and s["mission"]["next"]["objective"] == "tunnel" and s["mission"]["next"]["next"]["objective"] == "kill", "osat: suuaukko, luola ja tehtävä")
+	var b: Node = await _next_part()
+	_check(b.player.hp == 73 and b.player.tnt == 4 and not b._way_open(), "1. osa: omat HP:t ja lainadynamiitti")
+	await _shot("183_suu_alku")
+	for e: Unit in b.enemies.duplicate():
+		b.grid.units.erase(e.cell)
+		b.enemies.erase(e)
+		e.queue_free()
+		if b.enemies.size() == 1:
+			break
+	_place(b, b.player, b._target)
+	b._check_over()
+	_check(not b._done, "tukossa olevasta suuaukosta ei pääse")
+	b._rig.focus(b.player.position, true)
+	await _wait(1.0)
+	await _shot("183_suu")
+	_place(b, b.player, b.grid.nearest_free(b._target + (b._target - b._map["mouth"]) * 3))
+	b.explode(b._target, "tnt", b.player)
+	await _wait(1.5)
+	_check(b._way_open(), "dynamiitti avaa suuaukon")
+	_place(b, b.player, b._target)
+	b._check_over()
+	await _wait(0.5)
+	_check(b._done, "avoin suuaukko vie eteenpäin")
+	await _shot("183_auki")
+	var cash := Campaign.number("money")
+	var skill := [Campaign.number("xp"), Campaign.number("level")]
+	b.player.hp = 51
+	b._finish("win")
+	await _wait(1.0)
+	await _shot("183_valinta")
+	_check(Campaign.number("money") == cash and skill == [Campaign.number("xp"), Campaign.number("level")] and Campaign.number("hp") == 51 and s["mission"]["objective"] == "tunnel" and Campaign.number("day") == day and Campaign.number("wins") == 0, "välikentästä ei palkkiota eikä kokemusta, HP ja päivä säilyvät")
+	_check(Campaign.resume() and Campaign.state["mission"]["objective"] == "tunnel" and not Campaign.leaving_counts(), "tallennus jatkuu seuraavasta osasta")
+	s = Campaign.state
+	Battle.mission = Campaign.go_on()
+	b = await _next_part()
+	_check(b._cave and b.player.hp == 51 and b.player.tnt == 1, "2. osa: luola, lainat palautettiin (%d)" % b.player.tnt)
+	await _wait(1.5)
+	b._rig.focus(b.player.position, true)
+	await _wait(0.8)
+	await _shot("183_luola")
+	b._rig.focus(Vector3(32, 0, 13), true)
+	b._rig._distance = 26.0
+	await _wait(0.8)
+	await _shot("183_luola_kaukaa")
+	_place(b, b.player, b._target)
+	b._check_over()
+	await _wait(0.5)
+	b._finish("win")
+	await _wait(0.5)
+	_check(s["mission"]["objective"] == "kill" and int(s["mission"]["part"]) == 3, "3. osa on varsinainen tehtävä")
+	# Takaisin kääntyminen
+	Campaign.turn_back()
+	_check(s["mission"].is_empty() and Campaign.number("day") == day + 1 and Campaign.number("tries") == 1, "kaupunkiin paluu päättää tehtävän")
+	# Kanjoni
+	var small := big.duplicate(true)
+	small["way"] = "canyon"
+	Battle.mission = Campaign.travel(small)
+	b = await _next_part()
+	_check(Campaign.parts_of_mission(small) == 2 and b._goal() == "canyon", "kanjoni: kaksi osaa")
+	var r: Rect2i = b._map["bridges"][0][0]
+	b._rig._distance = 15.0
+	b._rig.focus(Vector3(r.get_center().x, 0, r.get_center().y), true)
+	await _wait(1.0)
+	await _shot("183_kanjoni")
+	var foe: Unit = b.enemies[0]
+	_place(b, foe, Vector3i(r.get_center().x, r.get_center().y, 0))
+	foe.hp = 200
+	foe.max_hp = 200
+	b.explode(Vector3i(r.position.x, r.position.y, 0), "tnt", b.player)
+	await _wait(1.0)
+	await _shot("183_kanjoni_rikki")
+	_check(b._broken.size() == 1 and b.state == b.State.OVER and b._fail_title == "Reitti katkesi" and b.player.hp > 0, "sillan räjäytys katkaisee reitin: tehtävä epäonnistuu")
+	_check(foe.hp < 200 and not r.has_point(Vector2i(foe.cell.x, foe.cell.y)), "sillalta pudonnut loukkaantuu ja kiipeää ylös")
+	_check(s["mission"].is_empty(), "epäonnistuminen päättää koko tehtävän")
+	Battle.mission = {}
+
+
+func _next_part() -> Node:
+	change_scene_to_file("res://battle.tscn")
+	await process_frame
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	return current_scene
+
+
+## Kohta 182: kukkulat.
+func _test_hills() -> void:
+	Engine.time_scale = 6.0
+	var bad := []
+	var tries := 0
+	var slow := 0
+	var tops := 0
+	var goals: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return not id in ["prologue", "boss"] and "hill_camp" in Rules.section("objectives")[id].get("kinds", Maps.KINDS))
+	for i in 30:
+		var goal: String = goals[i % goals.size()]
+		var clock := Time.get_ticks_msec()
+		var map := Maps.create("hill_camp", 2820 + i, {"difficulty": 1 + i % 5, "objective": goal})
+		slow = maxi(slow, Time.get_ticks_msec() - clock)
+		tries += map.get("attempts", 1000)
+		var g := Grid.new()
+		var spawns := Maps.fill(map, g)
+		var start: Array = spawns.filter(func(s: Array) -> bool: return s[0] == "P")
+		if start.size() != 1 or map["hill"].size() < 100 or not g.unsupported().is_empty():
+			bad.append([i, goal, "rakenne"])
+			continue
+		var cost := g.routes_to(start[0][1])
+		if not spawns.all(func(s: Array) -> bool: return cost.has(s[1])):
+			bad.append([i, goal, "reitti"])
+		for foot: Vector3i in map["slopes"]:
+			if not g.ladders.has(foot):
+				bad.append([i, goal, "portaat", foot])
+		tops += g.floors.keys().filter(func(c: Vector3i) -> bool: return c.z == 2 and g.floors[c].kind == "_").size()
+	_check(bad.is_empty() and tops > 50 and slow < 15000, "30 kukkulaleiriä on pelattavia, yrityksiä %.1f, hitain %d ms: %s" % [tries / 30.0, slow, bad])
+	var b: Node = await _open_battle("hill_camp", "kill", 2822)
+	var p: Unit = b.player
+	var foot: Vector3i = b.grid.ladders.keys().filter(func(c: Vector3i) -> bool: return b.grid.slopes.has(c) and c.z == 0 and b.grid.is_free(c) and b.grid.is_free(b.grid.ladders[c]))[0]
+	for e: Unit in b.enemies:
+		e.alert = false
+	_place(b, p, foot)
+	p.start_turn()
+	b._refresh_player_view()
+	_check(b._reach["cost"].has(b.grid.ladders[foot]), "portaita pääsee laelle")
+	b._rig._distance = 14.0
+	b._rig.focus(p.position, true)
+	await _wait(0.8)
+	await _shot("182_portaat")
+	b._rig._distance = 30.0
+	b._rig.focus(Vector3(30, 0, 27), true)
+	await _wait(0.8)
+	await _shot("182_kukkulat")
+	b.explode(foot, "tnt", null)
+	await _wait(0.5)
+	_check(p.hp < p.max_hp and b.state != b.State.BUSY or b.state == b.State.OVER, "räjähdys kukkulan vieressä toimii")
+	if b.state == b.State.OVER:
+		return
+	p.max_hp = 9999
+	p.hp = 9999
+	for i in 4:
+		var turn: int = b.turn_number
+		b.end_turn()
+		await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number > turn or b.state == b.State.OVER)
+	_check(b.turn_number > 4 or b.state == b.State.OVER, "vihollisten vuorot kulkevat kukkuloilla")

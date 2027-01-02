@@ -21,7 +21,7 @@ static var _shades: Dictionary = {}  # esteen tunnus -> varjomalli
 static var _floor_shade := PackedVector3Array()
 static var _models: Dictionary = {}  # mallin tunnus -> [voxelit, mesh], samanlaiset esteet jakavat mallin
 
-const FLOORS := "=-"         # lattialaudat ja riippusilta
+const FLOORS := "=-_"        # lattialaudat, riippusilta ja kukkulan laki
 
 var cell: Vector3i
 var kind: String
@@ -108,7 +108,7 @@ func build_node() -> MeshInstance3D:
 	node.position = _origin() + Vector3(0.5, 0.0, 0.5)
 	if kind in INDOOR or kind in FLOORS:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if kind == "=":
+	if kind in "=_":
 		# Lattian varjo piirretään yhdestä laatikosta, satojen voxelipintojen sijaan.
 		if _shade == null:
 			_shade = BoxMesh.new()
@@ -123,7 +123,7 @@ func build_node() -> MeshInstance3D:
 
 ## Ehjän esteen varjo yksinkertaisena mallina: shades.gd piirtää kaikki yhdellä kertaa. Tyhjä = ei varjoa tai este heittää sen itse.
 func shade() -> PackedVector3Array:
-	if kind == "=":
+	if kind in "=_":
 		if _floor_shade.is_empty():
 			var slab := {}
 			for x in Voxels.N:
@@ -135,7 +135,7 @@ func shade() -> PackedVector3Array:
 	if not _shared or kind in INDOOR or kind in FLOORS or kind == "o":
 		return PackedVector3Array()
 	# Seinien muunnelmat eroavat vain väreiltään, joten niille riittää yksi varjo.
-	var key := "%s%s%s" % [kind, letter, links] if kind in ["W", "I"] else "%s%s%s%s" % [kind, letter, links, Vector2i(posmod(cell.x, 3), posmod(cell.y, 3)) if kind != "X" else Vector2i(posmod(cell.x + cell.y, 2), 0)]
+	var key := "%s%s%s" % [kind, letter, links] if kind in ["W", "I"] else "%s%s%s%s" % [kind, letter, links, Vector2i(posmod(cell.x, 3), posmod(cell.y, 3)) if not kind in "X^" else Vector2i(posmod(cell.x + cell.y, 2), 0)]
 	if not _shades.has(key):
 		_shades[key] = Voxels.shade_faces(_model()[0])
 	return _shades[key]
@@ -143,7 +143,7 @@ func shade() -> PackedVector3Array:
 
 ## own = este heittää varjonsa itse eikä koontivarjossa.
 func cast_own_shadow(own: bool) -> void:
-	if kind == "=":
+	if kind in "=_":
 		node.get_child(0).visible = own
 	elif not (kind in INDOOR or kind in FLOORS):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if own else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -168,7 +168,7 @@ func leaf_box(open: bool) -> AABB:
 
 ## Muutama muunnelma kutakin estettä riittää, joten isokin kenttä latautuu nopeasti.
 func _model() -> Array:
-	var variant := Vector3i(posmod(cell.x, 3), posmod(cell.y, 3), 0) if kind != "X" else Vector3i(posmod(cell.x + cell.y, 2), 0, 0)
+	var variant := Vector3i(posmod(cell.x, 3), posmod(cell.y, 3), 0) if not kind in "X^" else Vector3i(posmod(cell.x + cell.y, 2), 0, 0)
 	var key := "%s%s%s%d%s" % [kind, letter, links, tone, variant]
 	if not _models.has(key):
 		var v: Dictionary
@@ -182,7 +182,7 @@ func _model() -> Array:
 			for p: Vector3i in v:
 				var c: Color = v[p]
 				v[p] = Color.from_hsv(c.h, c.s * 0.22, c.v * 0.82)
-		var closed: Array = links.map(func(d: Vector2i) -> Vector3i: return Vector3i(d.x, 0, d.y)) if kind == "X" else []
+		var closed: Array = links.map(func(d: Vector2i) -> Vector3i: return Vector3i(d.x, 0, d.y)) if kind in "X^" else []
 		_models[key] = [v, Voxels.build_mesh(v, Voxels.SIZE, Voxels.CENTERED, closed)]
 	return _models[key]
 

@@ -202,6 +202,7 @@ var _map: Dictionary = {}
 var _weather: Dictionary = {}    # rules.json "weather", tyhjä = selkeää
 var _rainfall: CPUParticles3D    # sade tai hiekka kameran ympärillä
 var _night := false
+var _cave := false             # luolakenttä: aina pimeää
 var _tunnel := 0               # vuoroja jäljellä tunnelissa, 0 = ulkona
 var _tunnels: Array = []       # [varoitusvuoro, kesto]
 var _tunnel_rng := RandomNumberGenerator.new()
@@ -226,6 +227,8 @@ var _cuts: Array[Vector3i] = []        # rikotut kytkimet
 var _exit_from := 0                    # vuoro, jolloin hevonen ehtii junan uuteen perään
 var _returning: Array = []             # junasta pudonneet toverit palaavat kaupunkiin
 var _fail_title := ""
+var _broken: Array = []        # romahtaneet sillat
+var _cut_off := false          # silta romahti: tarkistetaan, pääseekö vielä perille
 var _fell_off := false
 var _batch := 0                        # samaan aikaan osuvat vauriot: loppu katsotaan vasta niiden jälkeen
 var _check_due := false
@@ -319,6 +322,10 @@ func _ready() -> void:
 	_challenge = practice.get("challenge", "") if mission.is_empty() else Campaign.challenge_of(mission)
 	hour = float(practice.get("hour", hour)) if mission.is_empty() else hour
 	_build_map(map)
+	_cave = map_kind == "tunnel"
+	if _cave:
+		_scenery.go_dark(true)
+		_hud.dial.dark = true
 	EnemyAI.lit = {}
 	_set_sight()
 	_prepare_units(options["difficulty"])
@@ -365,6 +372,8 @@ func _ready() -> void:
 		_send_away()
 	elif _group() == "prologue":
 		_begin_prologue()
+	if mission.has("part"):
+		_hud.add_log(Lang.f("Osa %d / %d", [int(mission["part"]), int(mission["parts"])]))
 	if mission.has("road"):
 		_wake_all()
 		_hud.add_log(Lang.f("Väijytys! %s ja jengi odottivat sinua. Voit paeta ilman haittaa [G]", Rules.section("bosses")[mission["gang"]]["name"]))
@@ -375,7 +384,7 @@ func _ready() -> void:
 			enemy.face(enemy.cell + Grid.DIRS[rng.randi_range(0, 7)] if enemy.route.is_empty() else enemy.route[1])
 	if not _weather.is_empty():
 		_hud.add_log(Lang.f("%s: %s", [_weather["name"], _weather["text"]]))
-	if not mission.is_empty() or _group() in ["fetch", "destroy", "rescue", "capture", "message"]:
+	if not mission.is_empty() or _group() in ["fetch", "destroy", "rescue", "capture", "message", "passage"]:
 		_exit_overlay.show_tiles(_exit_tiles())
 	if not mission.is_empty():
 		for one: Array in [["yo", _night], ["saa_" + sky, sky != ""], ["eliitti", _elite], ["juna", _train != null], ["vartijat", _is_quiet() and not enemies.is_empty()]]:
@@ -657,6 +666,8 @@ func _prepare_goal(map: Dictionary) -> void:
 	_start = player.cell
 	var goal: Dictionary = Rules.section("objectives")[_goal()]
 	_target = map.get("safe", map.get("target", NO_CELL))
+	if map.has("mouth"):
+		grid.props[map["mouth"]].hp = float(Rules.section("missions")["rubble_hp"])   # irtokivet: yksi dynamiitti riittää aina
 	_loan = int(goal.get("tnt", 0))
 	player.tnt += _loan
 	player.show_tnt()
@@ -748,10 +759,12 @@ func _exit_tiles() -> Dictionary:
 	var out := {}
 	if _done:
 		return out
-	for center: Vector3i in [_start, _target] if _group() == "message" else [_start]:
+	for center: Vector3i in [_start, _target] if _group() in ["message", "passage"] else [_start]:
 		for x in range(-4, 5):
 			for y in range(-4, 5):
 				var c := center + Vector3i(x, y, 0)
+				if _group() == "passage" and center == _target and Vector2(x, y).length() >= 1.5:
+					continue
 				if (_is_exit(c, center) and grid.is_free(c)) or c == center:
 					out[c] = EXIT_COLOR
 	if _horse_cell != NO_CELL:
@@ -1009,7 +1022,7 @@ func _set_sight() -> void:
 	EnemyAI.lit_view = day
 	EnemyAI.loud = mini(int(rules["gunshot"]), int(_weather.get("gunshot", 99)))
 	EnemyAI.hushed = mini(int(Rules.section("unique")["quiet_noise"]), EnemyAI.loud)
-	var dark := _night or _tunnel > 0
+	var dark := _night or _tunnel > 0 or _cave
 	EnemyAI.view = mini(day, int(rules["night_sight"])) if dark else day
 	EnemyAI.notice = int(_weather.get("notice", 99))
 	EnemyAI.lit = _lit_cells() if dark else {}
@@ -1083,7 +1096,7 @@ func _update_fog() -> void:
 		if one[2].hp > 0 or one[2] == player:
 			eyes.append([one[2].position, one[1], one[0]])
 	var lights: Array = []
-	if _night or _tunnel > 0:
+	if _night or _tunnel > 0 or _cave:
 		for lamp in _scenery.lamps:
 			var away := Vector2(lamp["at"].x - player.position.x, lamp["at"].z - player.position.z).length()
 			if away <= EnemyAI.lit_view:
@@ -2176,6 +2189,12 @@ func _check_over() -> void:
 	if _fell_off:
 		_finish("fail")
 		return
+	if _cut_off:
+		_cut_off = false
+		if _stranded():
+			_fail_title = "Reitti katkesi"
+			_finish("fail")
+			return
 	if _done:
 		return   # suoritettua tehtävää ei voi enää menettää kohteen tai vangin takia
 	if not _marks.is_empty() and not _looted and _marks.all(func(c: Vector3i) -> bool: return not grid.props.has(c)):
@@ -2191,6 +2210,7 @@ func _check_over() -> void:
 			won = _looted and _is_exit(player.cell) and Combat.distance(_prisoner.cell, player.cell) <= int(Rules.section("missions")["escort_range"])
 		"boss": won = _boss == null or _boss.hp <= 0
 		"message": won = _is_exit(player.cell, _target)
+		"passage": won = _way_open() and player.cell.z == 0 and Combat.plan(player.cell - _target).length() < 1.5
 		"prologue": won = _lesson()
 		"defend":
 			if _ward.hp <= 0:
@@ -2206,10 +2226,15 @@ func _check_over() -> void:
 	_done = true
 	_effects.text(player.position + Vector3(0, 0.8, 0), Lang.t("Tehtävä suoritettu"), Color("ffd040"))
 	_hud.add_log(Lang.t("Tehtävä suoritettu"))
-	_hud.show_buttons({"return": "Palaa kaupunkiin"}, {"return": state == State.PLAYER})
+	_hud.show_buttons({"return": "Seuraavaan osaan" if mission.has("next") else "Palaa kaupunkiin"}, {"return": state == State.PLAYER})
 	_exit_overlay.show_tiles({})
 	if _last_kill != null and DisplayServer.get_name() != "headless":
 		_film(_last_kill)
+
+
+## Luolan suuaukko on tukossa, kunnes kivet on räjäytetty.
+func _way_open() -> bool:
+	return not grid.props.has(_map.get("mouth", NO_CELL))
 
 
 ## Onko kentällä vielä vihollisia, tai onko niitä tulossa?
@@ -2278,6 +2303,8 @@ func _finish(outcome: String) -> void:
 ## Voiton tai paon tulos: palkkio ja muut rivit valitulla kielellä.
 func _result_page(outcome: String, gained: Dictionary) -> Array:
 	var text := Lang.f("Palkkio %d $\nKokemus %d XP", [gained["money"], gained["xp"]])
+	if outcome == "win" and mission.has("next"):
+		text = Lang.t("Reitti eteenpäin on auki.")
 	if gained.has("interest"):
 		text = Lang.f("Pankki kiittää: +%d $ korkoa\n", gained["interest"]) + text
 	if gained.has("bounty"):
@@ -2315,6 +2342,13 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 	if not player.injuries.is_empty():
 		text += Lang.t("\nVammat: ") + Lang.join(", ", player.injuries.map(func(id: String) -> String: return Rules.section("injuries")[id]["name"]))
 	var buttons: Array = [[Lang.t("Palaa kaupunkiin"), func() -> void: get_tree().change_scene_to_file("res://town.tscn")]]
+	if outcome == "win" and mission.has("next"):
+		buttons = [[Lang.f("Jatka: osa %d / %d", [int(mission["part"]) + 1, int(mission["parts"])]), func() -> void:
+			mission = Campaign.go_on()
+			get_tree().reload_current_scene()],
+			[Lang.t("Palaa kaupunkiin"), func() -> void:
+			Campaign.turn_back()
+			get_tree().change_scene_to_file("res://town.tscn")]]
 	if mission.has("road"):
 		var road: Dictionary = mission["road"]
 		buttons.push_front([Lang.f("Jatka matkaa: %s", road["place"]), func() -> void:
@@ -2324,6 +2358,8 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 
 
 func _end_title(outcome: String) -> String:
+	if outcome == "win" and mission.has("next"):
+		return "Pääsit läpi"
 	if outcome == "fail" and _fail_title != "":
 		return _fail_title
 	return {"win": "Voitit!", "flee": "Pakenit", "fail": "Tehtävä epäonnistui", "death": "Kuolit"}[outcome]
@@ -2813,7 +2849,7 @@ func _break_lamp(lamp: Dictionary, owner: Unit) -> void:
 		return
 	_scenery.put_out(lamp)
 	_hud.add_log(Lang.t("Lyhty meni rikki"))
-	if _night or _tunnel > 0:
+	if _night or _tunnel > 0 or _cave:
 		EnemyAI.lit = _lit_cells()
 	if grid.in_bounds(lamp["cell"]):
 		var cells: Array[Vector3i] = [lamp["cell"]]
@@ -3930,7 +3966,7 @@ func _shuts_in(c: Vector3i) -> bool:
 
 ## Kerran tehtävässä: hevonen saapuu lähimpään reunaan, ja sen vierestä voi paeta.
 func try_whistle() -> bool:
-	if state != State.PLAYER or player.actions <= 0 or mission.is_empty() or _whistled:
+	if state != State.PLAYER or player.actions <= 0 or mission.is_empty() or _whistled or _cave:
 		return false
 	_note("vihellys")
 	var c := _horse_edge()
@@ -5731,10 +5767,10 @@ func _damage_prop(prop: Prop, amount: int, from: Vector3i, strength := 4.0, quie
 	var impact := at + side.normalized() * 0.5 + Vector3(0, 0.9 if prop.level == Prop.Level.FULL else 0.6, 0)
 	var is_floor := prop.kind in Prop.FLOORS
 	_debris.burst(prop.carve(impact), Voxels.SIZE, impact, strength, 60 if is_floor else 260)
-	if prop.kind == "X":
+	if prop.kind in "X^":
 		for d in Combat.ORTHOGONAL:
 			var beside: Prop = grid.props.get(prop.cell + d)
-			if beside != null and beside.kind == "X":
+			if beside != null and beside.kind in "X^":
 				beside.show_sides()
 	if not is_floor and not quiet:
 		_effects.text(at, Lang.f("%s -%d", [prop.display_name, amount]), Color("ffe0b0"))
@@ -6330,6 +6366,11 @@ func _blow_kegs(kegs: Dictionary) -> void:
 
 ## Palo loppuu, kun maa on palanut aikansa eikä ruudussa ole enää palavaa, tai kun ruutu romahti.
 func _prune_fires() -> void:
+	for bridge: Array in _map.get("bridges", []):
+		if bridge[2] and not bridge in _broken and fires.keys().any(func(c: Vector3i) -> bool: return c.z == 0 and int(fires[c]["turns"]) <= 0 and bridge[0].has_point(Vector2i(c.x, c.y))):
+			_break_bridge(bridge)
+			if state == State.OVER:
+				return
 	_put_out(func(c: Vector3i) -> bool: return not grid.standable(c) or (int(fires[c]["turns"]) <= 0 and _fuel(c).is_empty()))
 
 
@@ -6621,6 +6662,58 @@ func _tick_tnt() -> void:
 			await _pause(0.9)
 
 
+## Silta romahtaa kokonaan räjähdyksestä, ja puusilta myös paloon (kohta 182).
+func _break_bridge(bridge: Array) -> void:
+	_broken.append(bridge)
+	var r: Rect2i = bridge[0]
+	var deep := _map.has("gorge")
+	var flats: Array = []
+	var falling: Array[Unit] = []
+	for x in r.size.x:
+		for y in r.size.y:
+			var flat := r.position + Vector2i(x, y)
+			var c := Vector3i(flat.x, flat.y, 0)
+			flats.append(flat)
+			_planks.erase(flat)
+			_map["layers"][0][flat.y][flat.x] = "~"
+			grid.water[c] = true
+			if deep:
+				_map["gorge"][flat] = true
+				grid.blocked[c] = "Rotko"
+			if grid.units.has(c):
+				falling.append(grid.units[c])
+			_effects.smoke(Unit.cell_to_world(c), 4, 1.0)
+	_ground.change(flats, Ground.Kind.GORGE if deep else Ground.Kind.WATER)
+	if not _scenery.bridges.is_empty():
+		_scenery.bridges[_map["bridges"].find(bridge)].hide()
+	_put_out(func(c: Vector3i) -> bool: return r.has_point(Vector2i(c.x, c.y)))
+	grid.changed()
+	_sounds.play("collapse", Unit.cell_to_world(Vector3i(r.get_center().x, r.get_center().y, 0)))
+	_hud.add_log(Lang.t("Silta romahti!"))
+	for unit in falling:
+		unit.position = Unit.cell_to_world(unit.cell)
+		if deep:
+			# Rotkoon pudonnut kiipeää lähimmälle reunalle, jos selviää.
+			_fall_damage(unit, int(Rules.section("missions")["gorge_levels"]), Lang.t("putosi kanjoniin"))
+			if is_instance_valid(unit) and unit.hp > 0:
+				var to := grid.nearest_free(unit.cell)
+				grid.units.erase(unit.cell)
+				unit.cell = to
+				grid.units[to] = unit
+				unit.position = Unit.cell_to_world(to)
+	_cut_off = true
+	_check_over()
+
+
+## Katkesiko ainoa reitti perille?
+func _stranded() -> bool:
+	if not _group() in ["passage", "message", "fetch"] or _done:
+		return false
+	var goal := _start if _looted else _target
+	var cost := grid.routes_to(player.cell)
+	return not cost.has(goal) and not Combat.ORTHOGONAL.any(func(d: Vector3i) -> bool: return cost.has(goal + d))
+
+
 func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 	var data: Dictionary = Rules.section("weapons")[id]
 	var nappers := _nappers(owner)
@@ -6657,6 +6750,9 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 		_fell_crop(c, "cut")
 	for prop in props:
 		_damage_prop(prop, Combat.roll(rng, data["damage"]) * int(data["material_multiplier"]), center, 8.0)
+	var cells := Combat.blast_cells(grid, center, blast)
+	var shaken: Array = _map.get("bridges", []).filter(func(one: Array) -> bool:
+		return not one in _broken and cells.any(func(c: Vector3i) -> bool: return c.z == 0 and one[0].has_point(Vector2i(c.x, c.y))))
 	_begin_batch()
 	for hit: Array in hits:
 		if is_instance_valid(hit[0]) and _seen(hit[0]):
@@ -6666,6 +6762,8 @@ func explode(center: Vector3i, id := "tnt", owner: Unit = null) -> void:
 		_blame(owner, id)
 		tally["own_tnt"] += int(hit[0] == player and id == "tnt" and owner == player)
 		_hurt(hit[0], hit[1])
+	for bridge: Array in shaken:
+		_break_bridge(bridge)
 	_ambush(nappers)
 	_settle()
 	_end_batch()
@@ -6836,7 +6934,7 @@ func _refresh_player_view() -> void:
 	if here != "flee":
 		_flee_asked = false
 	_hud.show_action({"": "", "loot": "[G] " + Lang.t(Rules.section("objectives")[_goal()].get("act", "")), "uncouple": Lang.f("[G] Irrota kytkin, %d toimintoa", int(Rules.section("train")["uncouple_actions"])), "flee": Lang.t("[G] Vahvista: pakene ilman palkkiota") if _flee_asked else Lang.t("[G] Pakene")}[here])
-	var can_whistle := not mission.is_empty() and not _whistled and _train == null
+	var can_whistle := not mission.is_empty() and not _whistled and _train == null and not _cave
 	var thrown := weapon if weapon in THROWN and weapon != "trap" else "tnt"
 	var ammo := {"tnt": [player.count(thrown), maxi(player.count(thrown), 1)], "knife": [player.knives.size(), _knife_limit()], "trap": [player.count("trap"), _traps], "bandage": [player.bandages, maxi(player.bandages, 1)]}
 	var usable := {"tnt": any, "knife": any, player.melee_weapon: any, "trap": any, "bandage": any and player.bandages > 0}
@@ -7025,6 +7123,10 @@ func _update_goal() -> void:
 				best = c
 		return best
 	match goal["group"]:
+		"passage":
+			target = _target
+			if not _way_open():
+				text = Lang.t("Räjäytä kivet luolan suulta")
 		"fetch", "destroy", "rescue", "capture", "message":
 			target = _target
 			if goal["group"] == "destroy":

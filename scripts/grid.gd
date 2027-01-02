@@ -21,6 +21,7 @@ var units: Dictionary = {}   # ruutu -> hahmo
 var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei anna suojaa
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
 var crop: Dictionary = {}    # korkea vilja: näkölinja kulkee vain parin ruudun läpi
+var slopes: Dictionary = {}  # tikkaat, jotka ovat kukkulan kiviportaat
 var water: Dictionary = {}   # matala vesi: yksi ruutu vie koko toiminnon (kohta 182)
 var pace := 1.0              # pelaajan liikkeen kerroin, sama kuin liikealueen laskussa
 var hot: Dictionary = {}     # palavat ruudut tekoälyn vuorolla: niihin ei kävellä. Pelaajan vuorolla tyhjä

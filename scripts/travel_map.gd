@@ -102,6 +102,8 @@ func select(i: int) -> void:
 			_details.add_child(Ui.label(Lang.t("Sivutehtävä"), 19, Ui.FADED.lightened(0.2)))
 		_details.add_child(Ui.label(Lang.f("%s, %s", [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()]), 20, Ui.FADED.lightened(0.3)))
 		_details.add_child(Ui.label(Campaign.goal_text(m), 22, Ui.PAPER, 330))
+		if Campaign.parts_of_mission(m) > 1:
+			_details.add_child(Ui.label(Lang.f("%d osaa: %s", [Campaign.parts_of_mission(m), "ensin kanjonin silta" if m["way"] == "canyon" else "ensin luolan suu ja luola"]), 19, Ui.GOLD, 330))
 		_details.add_child(Ui.Skulls.new(int(m["difficulty"]), 4.0, Campaign.elite_of(m)))
 		if Campaign.elite_of(m):
 			_details.add_child(Ui.label(Lang.t("Eliittikenttä"), 19, Color("ff6a5a")))

@@ -14,15 +14,15 @@ const Ground := preload("res://scripts/ground.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 
 const TEST_PATH := "res://data/test_map.txt"
-const KINDS: Array[String] = ["bandit_camp", "ghost_town", "ranch", "mine", "forest_camp"]
-const NAMES := {"forest_camp": "Metsäleiri", "bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranch": "Karjatila", "mine": "Kaivos",
+const KINDS: Array[String] = ["bandit_camp", "ghost_town", "ranch", "mine", "forest_camp", "hill_camp"]
+const NAMES := {"hill_camp": "Kukkulaleiri", "tunnel": "Luola", "forest_camp": "Metsäleiri", "bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranch": "Karjatila", "mine": "Kaivos",
 	"black_street": "Musta katu", "iron_mine": "Rautakaivos", "treetops": "Latvaleiri", "smoke_gorge": "Savurotko", "silver_fort": "Hopealinnake", "farm": "Kotifarmi", "train": "Juna"}
 ## Pomojen omat kentät: tyyppi -> pomon tunnus.
 const BOSS_KINDS := {"black_street": "jack", "iron_mine": "rautaleuka", "treetops": "tex", "smoke_gorge": "kalkkaro", "silver_fort": "hopea"}
 const ENEMIES := {"1": "boss_jack", "2": "boss_rautaleuka", "3": "boss_tex", "4": "boss_kalkkaro", "5": "boss_hopea",
 	"E": "bandit", "G": "shotgun_bandit", "Q": "sniper", "q": "boss", "d": "dynamiter", "e": "hunter",
 	"m": "medic", "u": "nemesis", "z": "named", "6": "gang_jack", "7": "gang_rautaleuka", "8": "gang_tex", "9": "gang_kalkkaro", "0": "gang_hopea"}
-const LINKED: Array = [["W", "I"], ["A"], ["Y"], ["X"], ["w"], ["f"], ["c"], ["-"]]   # nämä jatkuvat viereiseen ruutuun
+const LINKED: Array = [["W", "I"], ["A"], ["Y"], ["X"], ["^"], ["w"], ["f"], ["c"], ["-"]]   # nämä jatkuvat viereiseen ruutuun
 const FLAT: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const SIZE := Vector2i(60, 54)
 const START_DISTANCE := 16
@@ -42,7 +42,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 			biome = Biomes.OPEN[rng.randi_range(0, Biomes.OPEN.size() - 1)]
 		biome = biome_for(kind, biome)
 		var cars := 4 if int(options.get("difficulty", 1)) <= 3 else 5
-		var builder := Builder.new(rng, biome, Vector2i(cars * 13 + 5, 17) if kind == "train" else SIZE)
+		var builder := Builder.new(rng, biome, Vector2i(cars * 13 + 5, 17) if kind == "train" else Vector2i(64, 26) if kind == "tunnel" else SIZE)
 		builder.crowded = attempt >= 4
 		builder.map["objective"] = options.get("objective", "kill")
 		if BOSS_KINDS.has(kind):
@@ -74,7 +74,7 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 
 
 static func biome_for(kind: String, biome: String) -> String:
-	return "metsa" if kind == "forest_camp" else biome
+	return {"forest_camp": "metsa", "tunnel": "vuoristo"}.get(kind, biome)
 
 
 ## Pellot valmiiseen kenttään omilla nopilla, joten kentät pysyvät muuten ennallaan. Lyhteillä on aina tyhjää ympärillä, joten reitit eivät katkea.
@@ -172,6 +172,7 @@ static func _has_target(map: Dictionary) -> bool:
 		"info", "burn", "horse", "treasure", "wagon", "rescue", "hanging": return map.has("target")
 		"supplies": return map["supplies"].size() >= 2
 		"demolition": return map["supplies"].size() == 4
+		"canyon", "cavemouth", "tunnel": return map.has("target")
 	return true
 
 
@@ -348,16 +349,19 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 					continue
 				var c := Vector3i(x, y, level)
 				if here == "~":
-					if map.get("deep", {}).has(Vector2i(x, y)):
-						grid.blocked[c] = "Syvä vesi"
-					else:
+					for what: Array in [["deep", "Syvä vesi"], ["gorge", "Kanjoni"], ["cave", "Kallio"]]:
+						if map.get(what[0], {}).has(Vector2i(x, y)):
+							grid.blocked[c] = what[1]
+					if not grid.blocked.has(c) or grid.blocked[c] != "Kallio":
 						grid.water[c] = true
 					continue
 				var tone: int = map["tones"].get(Vector2i(x, y), 0)
 				if here in ["R", "X"]:
 					tone = 1 if map["biome"] in ["vuoristo", "preeria", "metsa"] else 0   # harmaa kivi
+				if map.get("hill", {}).has(Vector2i(x, y)):
+					tone = Biomes.ALL.keys().find(map["biome"])
 				if level > 0:
-					grid.floors[c] = Prop.new("-", c, "", _links(layers[level], x, y)) if here == "-" else Prop.new("=", c, "", [], tone)
+					grid.floors[c] = Prop.new("-", c, "", _links(layers[level], x, y)) if here == "-" else Prop.new("_" if map.get("hill", {}).has(Vector2i(x, y)) else "=", c, "", [], tone)
 				if here == "P" or ENEMIES.has(here):
 					spawns.append([here, c])
 				elif not here in [",", "=", "H", "-"]:
@@ -383,10 +387,11 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 				break
 	for fire: Vector2i in map["fires"]:
 		grid.blocked[Vector3i(fire.x, fire.y, 0)] = "Nuotio"
+	grid.slopes = map.get("slopes", {})
 	for herd: Dictionary in map.get("herds", []):
 		for c: Vector3i in herd["cows"]:
 			grid.blocked[c] = "Lehmä"
-	if map.has("target") and map.get("objective", "") != "message":
+	if map.has("target") and not map.get("objective", "") in ["message", "canyon", "cavemouth", "tunnel"]:
 		grid.blocked[map["target"]] = Rules.section("objectives")[map["objective"]]["label"]
 	return spawns
 
@@ -411,7 +416,7 @@ static func add_models(grid: Grid, parent: Node3D) -> Dictionary:
 	var nodes := {}
 	for foot: Vector3i in grid.ladders:
 		var d: Vector3i = grid.ladders[foot] - foot
-		var node := Voxels.build(Voxels.ladder())
+		var node := Voxels.build(Voxels.stone_steps() if grid.slopes.has(foot) else Voxels.ladder())
 		node.position = Vector3(foot.x + 0.5, foot.z * Prop.LEVEL_HEIGHT, foot.y + 0.5)
 		node.rotation.y = atan2(-d.x, -d.y)
 		parent.add_child(node)
@@ -429,7 +434,8 @@ static func ground_kinds(map: Dictionary) -> Dictionary:
 		for x in rows[y].size():
 			var here: String = rows[y][x]
 			if here == "~":
-				out[Vector2i(x, y)] = Ground.Kind.DEEP if map.get("deep", {}).has(Vector2i(x, y)) else Ground.Kind.WATER
+				var flat := Vector2i(x, y)
+				out[flat] = Ground.Kind.DEEP if map.get("deep", {}).has(flat) else Ground.Kind.GORGE if map.get("gorge", {}).has(flat) else Ground.Kind.CAVE if map.get("cave", {}).has(flat) else Ground.Kind.WATER
 			elif map.get("stones", {}).has(Vector2i(x, y)):
 				out[Vector2i(x, y)] = Ground.Kind.STONE
 			elif here in [",", "W", "I"] or (here != "." and here != "H" and _count_near(rows, x, y) >= 2):
@@ -495,11 +501,15 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 			return false
 	if map.has("train"):
 		edge.assign([map["train"]["start"]])
+	if group == "passage":   # reitti eteenpäin on kentän toisessa päässä
+		edge = edge.filter(func(c: Vector3i) -> bool: return Combat.distance(c, map["target"]) >= 30 and not map.get("gate", Rect2i()).has_point(Vector2i(c.x, c.y)))
+	if map.has("entry"):
+		edge.assign([map["entry"]])
 	edge = edge.filter(func(c: Vector3i) -> bool: return not grid.water.has(c))
 	if edge.is_empty():
 		return false
 	# Pomojen kentillä korkealta näkee kauas, mutta pelaajan huomaa vasta läheltä.
-	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
+	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") or map.has("entry") else 999)
 	for i in 60:
 		var c := edge[rng.randi_range(0, edge.size() - 1)]
 		if not grid.is_free(c) or grid.ladders.has(c) or not cost.has(c) or not (group == "ambush" or enemies.all(func(e: Array) -> bool:
@@ -639,7 +649,7 @@ static func _add_foes(map: Dictionary, count: int, difficulty: int) -> void:
 	dice.seed = hash([start, spawns.size(), "vaikea"])
 	var gap := int(Rules.section("campaign")["group_gap"])
 	var ambush: bool = Rules.section("objectives")[map["objective"]]["group"] == "ambush"
-	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
+	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") or map.has("entry") else 999)
 	var taken: Array = [map.get("target"), map.get("ambush")] + map.get("supplies", [])
 	var fits := func(c: Vector3i) -> bool:
 		if c.z != 0 or not cost.has(c) or not grid.is_free(c) or grid.ladders.has(c) or c in taken or c.x < 1 or c.y < 1 or c.x > grid.size.x - 2 or c.y > grid.size.y - 2:
@@ -750,12 +760,22 @@ class Builder:
 			_train()
 			map["rooms"] = []
 			return
+		if kind == "tunnel":
+			_tunnel()
+			map["rooms"] = []
+			return
+		var gate := Vector2i.ZERO
+		if objective in ["canyon", "cavemouth"]:
+			gate = pick([LEFT, RIGHT, UP, DOWN] if objective == "canyon" else [LEFT, UP])   # suuaukko aukeaa kameraan päin
+			map["gate"] = {LEFT: Rect2i(0, 0, 9, size.y), RIGHT: Rect2i(size.x - 9, 0, 9, size.y), UP: Rect2i(0, 0, size.x, 9), DOWN: Rect2i(0, size.y - 9, size.x, 9)}[gate]
+			used.append(map["gate"])
 		match kind:
 			"bandit_camp": _camp()
 			"ghost_town": _ghost_town()
 			"ranch": _ranch()
 			"mine": _mine()
 			"forest_camp": _forest()
+			"hill_camp": _hills()
 			"black_street": _black_street()
 			"iron_mine": _iron_mine()
 			"treetops": _treetops()
@@ -777,6 +797,122 @@ class Builder:
 		for i in rng.randi_range(6, 8):
 			_spot(spots.pop_at(rng.randi_range(0, spots.size() - 1)))
 		scatter(rng.randi_range(110, 150))
+		if gate != Vector2i.ZERO:
+			_open_gate(gate, objective)
+
+	## Reitti seuraavaan osaan kentän reunalla: rotko ja silta tai kiviin tukkeutunut luolan suuaukko (kohta 183).
+	func _open_gate(side: Vector2i, objective: String) -> void:
+		var strip: Rect2i = map["gate"]
+		if rooms.any(func(r: Rect2i) -> bool: return r.grow(1).intersects(strip)):
+			return   # talo jäi reunalle, arvotaan uusi kenttä
+		for x in range(strip.position.x, strip.end.x):
+			for y in range(strip.position.y, strip.end.y):
+				var c := Vector2i(x, y)
+				for level in 4:
+					put(c, ".", level)
+				map["roads"].erase(c)
+				map["rails"].erase(c)
+		for list: Array in [posts, high]:
+			for c: Vector3i in list.duplicate():
+				if strip.has_point(Vector2i(c.x, c.y)):
+					list.erase(c)
+		var across := side.x == 0   # kulkeeko reuna vaakaan
+		var length := size.x if across else size.y
+		var middle := rng.randi_range(length / 3, length * 2 / 3)
+		var at := func(u: int, v: int) -> Vector2i:   # u reunaa pitkin, v reunasta sisään
+			var inward := v if side in [LEFT, UP] else (size.y if across else size.x) - 1 - v
+			return Vector2i(u, inward) if across else Vector2i(inward, u)
+		if objective == "canyon":
+			map["gorge"] = {}
+			for u in length:
+				for v in range(3, 7):
+					if absi(u - middle) <= 1:
+						put(at.call(u, v), ",")
+					else:
+						put(at.call(u, v), "~")
+						map["gorge"][at.call(u, v)] = true
+			for v: int in [0, 1, 2, 7, 8]:
+				for u in range(middle - 1, middle + 2):
+					map["roads"][at.call(u, v)] = true
+			var a: Vector2i = at.call(middle - 1, 3)
+			var b: Vector2i = at.call(middle + 1, 6)
+			map["bridges"] = [[Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE), across, true]]
+			map["target"] = Vector3i(at.call(middle, 1).x, at.call(middle, 1).y, 0)
+			return
+		map["cave"] = {}
+		for u in range(middle - 5, middle + 6):
+			for v in 5:
+				var c: Vector2i = at.call(u, v)
+				if u == middle and v in [2, 3]:
+					put(c, "~")
+					map["cave"][c] = true
+				elif absi(u - middle) + maxi(0, v - 2) < 6:
+					put(c, "X")
+					if u != middle and absi(u - middle) + v < 7:
+						put(c, "X", 1)
+		for u: int in [middle - 1, middle + 1]:
+			put(at.call(u, 5), "K")
+		for v in range(5, 9):
+			map["roads"][at.call(middle, v)] = true
+		var mouth: Vector2i = at.call(middle, 4)
+		map["mouth"] = Vector3i(mouth.x, mouth.y, 0)
+		var front: Vector2i = at.call(middle, 5)
+		map["target"] = Vector3i(front.x, front.y, 0)
+		reserved[front] = true
+
+	## Luola: kammioita peräkkäin, käytävät välissä ja kiertotie yhden ohi. Sisään vasemmalta, ulos oikealta.
+	func _tunnel() -> void:
+		var open := {}
+		var dig := func(c: Vector2i, reach: float) -> void:
+			for x in range(-6, 7):
+				for y in range(-6, 7):
+					var p := c + Vector2i(x, y)
+					if Vector2(x, y).length() <= reach and p.x >= 2 and p.y >= 2 and p.x < size.x - 2 and p.y < size.y - 2:
+						open[p] = true
+		var walk := func(from: Vector2i, to: Vector2i) -> void:
+			var steps := maxi(absi(to.x - from.x), absi(to.y - from.y))
+			for i in steps + 1:
+				dig.call(Vector2i(Vector2(from).lerp(Vector2(to), float(i) / maxi(1, steps)).round()), 1.5)
+		var rooms_at: Array[Vector2i] = []
+		for x: int in [4, 21, 33, 45, 58]:
+			var c := Vector2i(x + (rng.randi_range(-1, 1) if x in range(10, 50) else 0), rng.randi_range(7, size.y - 8))
+			if not rooms_at.is_empty():
+				walk.call(rooms_at[-1], c)
+			rooms_at.append(c)
+			dig.call(c, 2.3 if x == 4 else rng.randf_range(3.5, 5.2))
+		var skip := rng.randi_range(1, 2)
+		var around := Vector2i(rooms_at[skip + 1].x, 4 if rooms_at[skip + 1].y > size.y / 2 else size.y - 5)
+		walk.call(rooms_at[skip], around)
+		walk.call(around, rooms_at[skip + 2])
+		walk.call(rooms_at[-1], Vector2i(size.x - 4, rooms_at[-1].y))
+		map["cave"] = {}
+		for x in size.x:
+			for y in size.y:
+				var c := Vector2i(x, y)
+				if open.has(c):
+					continue
+				if range(9).any(func(k: int) -> bool: return open.has(c + Vector2i(k % 3 - 1, k / 3 - 1))):
+					put(c, "X")
+				else:
+					put(c, "~")
+					map["cave"][c] = true
+		map["entry"] = Vector3i(rooms_at[0].x - 1, rooms_at[0].y, 0)
+		map["target"] = Vector3i(size.x - 4, rooms_at[-1].y, 0)
+		reserved[Vector2i(size.x - 4, rooms_at[-1].y)] = true
+		for i in range(1, rooms_at.size()):
+			var c := rooms_at[i]
+			if i == skip + 1 or rng.randf() < 0.3:
+				fire(c)
+			else:
+				map["lanterns"].append(Vector3(c.x + 0.5, 0, c.y + 0.5))
+				used.append(Rect2i(c, Vector2i.ONE))
+			post(c + pick([LEFT, UP, DOWN]) * 2)
+			var half := (rooms_at[i - 1] + c) / 2
+			if i > 1:
+				post(half)
+			for k in rng.randi_range(3, 5):
+				drop(c + Vector2i(rng.randi_range(-4, 4), rng.randi_range(-4, 4)), pick(["B", "p", "M", "B", "D", "R"]))
+		post(around)
 
 	func pick(options: Array) -> Variant:
 		return options[rng.randi_range(0, options.size() - 1)]
@@ -1008,6 +1144,68 @@ class Builder:
 		if fit(Vector2i(5, 5), second, 5).size.x:
 			fire(used[-1].position + Vector2i(2, 2))
 		ring(Rect2i(middle - Vector2i(16, 14), Vector2i(33, 29)).intersection(Rect2i(1, 1, size.x - 2, size.y - 2)), pick(["Y", "Y", "w"]), 0.16)
+
+	## Leiri kukkuloiden välissä. Laelta näkee kauas, ja sinne noustaan kiviportaita (kohta 182).
+	func _hills() -> void:
+		var middle := size / 2 + Vector2i(rng.randi_range(-4, 4), rng.randi_range(-4, 4))
+		used.append(Rect2i(middle - Vector2i(3, 3), Vector2i(7, 7)))
+		fire(middle)
+		map["hill"] = {}
+		map["slopes"] = {}
+		for i in rng.randi_range(4, 6):
+			_hill(middle, 15 if i < 2 else 99)
+		for i in rng.randi_range(2, 3):
+			var r := fit(Vector2i(rng.randi_range(5, 7), rng.randi_range(5, 6)), middle, 14)
+			if r.size.x:
+				house(r, _toward(r, middle), {"role": pick(["camp", "house", "store"]), "tone": pick([1, 2, 3])})
+		for i in rng.randi_range(4, 6):
+			tent(middle, 12)
+
+	## Pyöreähkö kukkula: yksi kerros, isoimmilla toinen laki. Jokaiseen kerrokseen vie vähintään kahdet portaat.
+	func _hill(near: Vector2i, spread: int) -> void:
+		var dims := Vector2i(rng.randi_range(9, 14), rng.randi_range(8, 12))
+		var r := fit(dims, near, spread)
+		if r.size.x == 0:
+			return
+		var mound := func(grow: float) -> Dictionary:
+			var out := {}
+			for x in dims.x:
+				for y in dims.y:
+					var d := ((Vector2(x + 0.5, y + 0.5) - Vector2(dims) / 2.0) / (Vector2(dims) / 2.0 - Vector2(grow, grow))).length()
+					if d < 1.0:
+						out[r.position + Vector2i(x, y)] = true
+			return out
+		var tiers: Array = [mound.call(1.0)]
+		if dims.x >= 11 and dims.y >= 10:
+			tiers.append(mound.call(3.2))
+		for level in tiers.size():
+			for c: Vector2i in tiers[level]:
+				put(c, "^", level)
+				put(c, "=", level + 1)
+				map["hill"][c] = true
+			# Portaat eri puolille: paikka on alemmalla tasolla kukkulan vieressä.
+			var feet: Array = []
+			for c: Vector2i in tiers[level]:
+				for d: Vector2i in [LEFT, RIGHT, UP, DOWN]:
+					var foot := c + d
+					var ways := [LEFT, RIGHT, UP, DOWN].filter(func(e: Vector2i) -> bool: return tiers[level].has(foot + e)).size()
+					if not tiers[level].has(foot) and ways == 1:
+						feet.append(foot)
+			_shuffle(feet)
+			var chosen: Array = []
+			for foot: Vector2i in feet:
+				if chosen.size() < 3 - level and chosen.all(func(o: Vector2i) -> bool: return (o - foot).length() > 4.0):
+					chosen.append(foot)
+					put(foot, "H", level)
+					map["slopes"][Vector3i(foot.x, foot.y, level)] = true
+		var top: int = tiers.size()
+		var center := r.position + dims / 2
+		high.append(Vector3i(center.x, center.y, top))
+		for k in rng.randi_range(3, 5):
+			var c: Vector2i = tiers[0].keys()[rng.randi_range(0, tiers[0].size() - 1)]
+			var level := 2 if top == 2 and tiers[1].has(c) else 1
+			if c != center and get_at(c, level) == "=" and range(9).all(func(n: int) -> bool: return get_at(c + Vector2i(n % 3 - 1, n / 3 - 1), level) != "H" and get_at(c + Vector2i(n % 3 - 1, n / 3 - 1), level - 1) != "H"):
+				put(c, pick(["R", "J", "v", "R", "B"]), level)
 
 	## Leiri aukiolla tiheän metsän keskellä. Joki virtaa kentän poikki, ja sen yli pääsee kahdelta sillalta tai kahlaamalla (kohta 182).
 	func _forest() -> void:

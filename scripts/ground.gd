@@ -12,7 +12,7 @@ const MAX_CRATER := 3     # kuopan syvyys voxeleina
 const FLOOR := Color("9a7048")
 const SCORCHED := Color("2e2018")
 ## Ruudun pinta: maa, lautalattia, tie
-enum Kind { EARTH, PLANK, ROAD, WATER, DEEP, STONE }
+enum Kind { EARTH, PLANK, ROAD, WATER, DEEP, STONE, GORGE, CAVE }
 
 const SHADER := "
 shader_type spatial;
@@ -40,7 +40,10 @@ void fragment() {
 	vec2 p = v / 8.0;
 	int kind = int(texture(kinds, (floor(p) + 0.5) / size).r * 255.0 + 0.5);
 	vec3 color;
-	if (kind == 1) {
+	if (kind == 6) discard;   // rotko: scenery.gd piirtää seinät
+	if (kind == 7) {
+		color = vec3(0.012, 0.01, 0.012);
+	} else if (kind == 1) {
 		float row = floor(v.y / 3.0);
 		float along = v.x + row * 5.0;
 		float board = rnd(vec2(row, floor(along / 14.0)));
@@ -76,6 +79,8 @@ void fragment() {
 var _size: Vector2i
 var _heights: Dictionary = {}   # Vector2i (voxeli) -> syvyys, vain räjäytetyt kohdat
 var _burnt: Dictionary = {}
+var _image: Image
+var _texture: ImageTexture
 var _kinds: Dictionary = {}     # Vector2i (ruutu) -> Kind
 var _chunks: Dictionary = {}    # Vector2i -> MeshInstance3D
 var _planes: Dictionary = {}    # koko -> PlaneMesh
@@ -100,7 +105,9 @@ func setup(size: Vector2i, kinds: Dictionary, biome: Dictionary) -> void:
 	shader.code = SHADER
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	material.set_shader_parameter("kinds", ImageTexture.create_from_image(image))
+	_image = image
+	_texture = ImageTexture.create_from_image(image)
+	material.set_shader_parameter("kinds", _texture)
 	material.set_shader_parameter("size", Vector2(size))
 	material.set_shader_parameter("low", biome["low"])
 	material.set_shader_parameter("high", biome["high"])
@@ -134,6 +141,16 @@ func _add_plane(from: Vector2i, side: int, material: Material) -> MeshInstance3D
 	return node
 
 
+## Ruudun pinta vaihtuu kesken taistelun, kun silta romahtaa.
+func change(cells: Array, kind: int) -> void:
+	for c: Vector2i in cells:
+		_kinds[c] = kind
+		if _image != null:
+			_image.set_pixel(c.x, c.y, Color(kind / 255.0, 0, 0))
+	if _texture != null:
+		_texture.update(_image)
+
+
 func crater(center: Vector2i, radius: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -143,7 +160,7 @@ func crater(center: Vector2i, radius: float) -> void:
 	for x in range(-reach, reach + 1):
 		for z in range(-reach, reach + 1):
 			var c := Vector2i(middle) + Vector2i(x, z)
-			if c.x < 0 or c.y < 0 or c.x >= _size.x * N or c.y >= _size.y * N or _kinds.get(c / N, Kind.EARTH) in [Kind.WATER, Kind.DEEP]:
+			if c.x < 0 or c.y < 0 or c.x >= _size.x * N or c.y >= _size.y * N or _kinds.get(c / N, Kind.EARTH) in [Kind.WATER, Kind.DEEP, Kind.GORGE, Kind.CAVE]:
 				continue
 			var d := Vector2(x, z).length() / (radius * N) + float(absi(hash(c)) % 100) / 500.0
 			if d < 1.35:
@@ -175,6 +192,8 @@ func _color(c: Vector2i) -> Color:
 	var kind: int = _kinds.get(c / N, Kind.EARTH)
 	if kind == Kind.WATER or kind == Kind.DEEP:
 		return Color("4b8697") if kind == Kind.WATER else Color("36607a")
+	if kind == Kind.GORGE or kind == Kind.CAVE:
+		return Color("1a1518")
 	if kind == Kind.STONE:
 		return Color("928f88")
 	if kind == Kind.PLANK:

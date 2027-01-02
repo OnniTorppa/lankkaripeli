@@ -27,6 +27,8 @@ var _dim := 1.0        # sää himmentää auringon
 var _air := Color(0, 0, 0, 0)   # sään väri taivaalla ja sumussa
 var _hour := 14.0
 var _cave := 0.0       # 1 = junatunnelin pimeys
+var bridges: Array[Node3D] = []   # siltojen kaiteet ja palkit, katoavat sillan romahtaessa
+const BEAM := Color("5e452e")
 var _tint := Color.WHITE
 var _fires: Array[Node3D] = []
 var _fire_lights: Array[OmniLight3D] = []
@@ -50,7 +52,12 @@ func setup(size: Vector2i, hour: float, map: Dictionary) -> void:
 	for at: Vector3 in map["lanterns"]:
 		_lantern(at)
 	for bridge: Array in map.get("bridges", []):
-		_bridge_rails(bridge[0], bridge[1], bridge[2])
+		var rails := Node3D.new()
+		add_child(rails)
+		_bridge_rails(bridge[0], bridge[1], bridge[2], rails)
+		bridges.append(rails)
+	if map.has("gorge"):
+		_gorge(map["gate"], map["bridges"][0], Biomes.of(map["biome"]))
 	for fire: Vector2i in map["fires"]:
 		_campfire(Vector3(fire.x + 0.5, 0, fire.y + 0.5))
 	var biome := Biomes.of(map["biome"])
@@ -349,8 +356,42 @@ func _wagon(at: Vector3) -> void:
 	_add(v, at)
 
 
+## Rotkon seinät kerroksina ja pimeä pohja, sekä sillan palkit.
+func _gorge(strip: Rect2i, bridge: Array, biome: Dictionary) -> void:
+	var across: bool = bridge[1]
+	var r: Rect2i = bridge[0]
+	var from := float(r.position.y if across else r.position.x)
+	var length := float(strip.size.x if across else strip.size.y)
+	var block := func(along: float, span: float, v: float, wide: float, top: float, high: float, color: Color) -> void:
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(span, high, wide) if across else Vector3(wide, high, span)
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = color
+		paint.roughness = 1.0
+		mesh.material = paint
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.position = Vector3(along, top - high / 2.0, v) if across else Vector3(v, top - high / 2.0, along)
+		(bridges[0] if color == BEAM else self).add_child(node)
+	block.call(length / 2.0, length, from + 2.0, 4.0, -6.0, 0.2, Color("17110f"))
+	var strata: Array = biome["strata"]
+	for k in 6:
+		# Porrastetut lohkot: jokainen kerros ja pätkä työntyy rotkoon hieman eri verran.
+		var at := 0.0
+		while at < length:
+			var span := minf(2.0 + float(absi(hash([k, int(at)])) % 3), length - at)
+			for edge: int in 2:
+				var out := 0.06 + 0.07 * k + float(absi(hash([k, int(at), edge])) % 5) * 0.05
+				block.call(at + span / 2.0, span, from + out / 2.0 if edge == 0 else from + 4.0 - out / 2.0, out, -k - 0.01, 1.0, strata[k % strata.size()].darkened(0.1 + 0.1 * k))
+			at += span
+	var middle := (r.position.x if across else r.position.y) + 1.5
+	for d: float in [-1.35, 0.0, 1.35]:
+		block.call(middle + d, 0.25, from + 2.0, 4.2, -0.03, 0.3, BEAM)
+
+
 ## Sillan kaiteet veden puolella. across = joki virtaa vaakaan, joten silta kulkee pystyyn.
-func _bridge_rails(r: Rect2i, across: bool, wood: bool) -> void:
+func _bridge_rails(r: Rect2i, across: bool, wood: bool, rails: Node3D) -> void:
 	var shade := Color("8d6c48") if wood else Color("8c8982")
 	var length := (r.size.y if across else r.size.x) * 12
 	for edge: int in [-2, (r.size.x if across else r.size.y) * 12]:
@@ -365,7 +406,7 @@ func _bridge_rails(r: Rect2i, across: bool, wood: bool) -> void:
 			part.call(0, 0, Vector3i(length, 5, 2), shade)
 			for i in range(0, length, 6):
 				part.call(i, 5, Vector3i(3, 1, 2), shade.lightened(0.12))
-		_add(v, Vector3(r.position.x + 0.5, 0, r.position.y + 0.5))
+		_add(v, Vector3(r.position.x + 0.5, 0, r.position.y + 0.5)).reparent(rails)
 
 
 func _fence(at: Vector3, cells: int) -> void:

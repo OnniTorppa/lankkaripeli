@@ -21,6 +21,7 @@ static var draft: Dictionary = {}     # nimetty hahmo, jonka seikkailu ei ole vi
 const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail"]   # samassa slotissa (kohta 178)
 const RESCUES := ["rescue", "hanging"]
 static var plenty := false            # testit: panokset eivät lopu
+static var whole := false             # testit: tehtävissä on vain yksi osa
 
 
 # --- Aloitus ja tallennus ---
@@ -1012,6 +1013,8 @@ static func roll_missions() -> void:
 		state["missions"].append(_new_mission(rng, "hunt" if hunt else RESCUES[rng.randi_range(0, RESCUES.size() - 1)] if i == saved else _roll_objective(rng), skulls, places, spots[i]))
 		if hunt:
 			state["missions"][-1]["boss"] = pool[rng.randi_range(0, pool.size() - 1)]["name"]
+	for mission: Dictionary in state["missions"]:
+		_split(mission)
 	var shown := shown_rivals()
 	for i in shown.size():
 		state["missions"].append(_rival_mission(rng, places, shown[i], Rules.section("nemesis")["at"][i]))
@@ -1031,6 +1034,55 @@ static func _rival_mission(rng: RandomNumberGenerator, places: Array, foe: Dicti
 	mission["boss"] = foe["name"]
 	mission["place"] = foe["name"]
 	return mission
+
+
+## Osa sivutehtävistä on moniosaisia (kohta 183): ensin kanjonin silta, tai luolan suuaukko ja luola.
+static func _split(mission: Dictionary) -> void:
+	if whole or mission["series"] != "" or mission["objective"] == "hunt" or _seeded(mission, "osat") >= float(Rules.section("missions")["parts"]["chance"]):
+		return
+	mission["way"] = "canyon" if _seeded(mission, "reitti") < 0.5 else "cave"
+
+
+## Mitkä kentät ovat ennen varsinaista tehtävää.
+static func _way(mission: Dictionary) -> Array:
+	return {"canyon": ["canyon"], "cave": ["cavemouth", "tunnel"]}.get(mission.get("way", ""), [])
+
+
+## Montako osaa tehtävässä on.
+static func parts_of_mission(mission: Dictionary) -> int:
+	return int(mission.get("parts", _way(mission).size() + 1))
+
+
+## Moniosaisen tehtävän ensimmäinen osa. Jokaisessa osassa "next" on seuraava osa. Alku on pääkallon helpompi.
+static func _first_part(mission: Dictionary) -> Dictionary:
+	var way := _way(mission)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([int(mission["seed"]), "osien kentät"])
+	var out := mission.duplicate(true)
+	out.merge({"part": way.size() + 1, "parts": way.size() + 1}, true)
+	for i in range(way.size() - 1, -1, -1):
+		var skulls := maxi(1, int(mission["difficulty"]) - 1)
+		var step := _new_mission(dice, way[i], skulls, PLACES.duplicate(), [mission["x"], mission["y"]])
+		step.merge({"next": out, "part": i + 1, "parts": way.size() + 1, "place": mission["place"], "hour": mission["hour"], "weather": "" if way[i] == "tunnel" else weather_of(mission),
+			"challenge": "", "elite": false, "named": false, "biome": Maps.biome_for(step["kind"], mission["biome"])}, true)
+		out = step
+	return out
+
+
+## Jatketaan seuraavaan osaan.
+static func go_on() -> Dictionary:
+	state["counted"] = true
+	save()
+	return state["mission"]
+
+
+## Osan jälkeen voi palata kaupunkiin. Saalis säilyy.
+static func turn_back() -> void:
+	state["mission"] = {}
+	state["tries"] = number("tries") + 1
+	state.erase("slept")
+	_next_day()
+	save()
 
 
 static func _rescues() -> int:
@@ -1164,7 +1216,7 @@ static func is_night(hour: float) -> bool:
 ## Palauttaa tehtävän, johon matka päättyy: se voi olla jengin väijytys matkalla.
 static func travel(mission: Dictionary) -> Dictionary:
 	var trap := _road_trap(mission)
-	state["mission"] = mission if trap.is_empty() else trap
+	state["mission"] = trap if not trap.is_empty() else _first_part(mission) if mission.has("way") and not mission.has("part") else mission
 	if named_of(state["mission"]) and not named_foe(state["mission"]).is_empty():
 		state["mission"]["foe"] = named_foe(state["mission"])["name"]
 		if state["mission"]["foe"] == state.get("fled", ""):
@@ -1258,7 +1310,7 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["challenge"] = roundi(int(out["money"]) * float(Rules.section("challenge")["bonus"]))
 			out["money"] += out["challenge"]
 		xp += mission_xp(difficulty)
-		state["wins"] = number("wins") + 1
+		state["wins"] = number("wins") + int(not mission.has("next"))
 		state["late"] = state.get("late", false) or difficulty >= int(Rules.section("tiers")["shop_skulls"])   # kauppoihin tulee tason II aseita
 		if mission["objective"] == "treasure":
 			var found := _keep_loot(roll_treasure(_dice(), difficulty))
@@ -1296,7 +1348,8 @@ static func finish(result: Dictionary) -> Dictionary:
 				_mourn(name_of(pal))
 		state["pals"] = result["pals"]
 	state["money"] = number("money") + int(out["money"])
-	if result["outcome"] == "win" and not mission.has("road"):
+	var goes_on: bool = result["outcome"] == "win" and mission.has("next")
+	if result["outcome"] == "win" and not mission.has("road") and not goes_on:
 		var interest := _remember_deed(mission["objective"], result.get("freed", {}))
 		if interest > 0:
 			out["interest"] = interest
@@ -1309,15 +1362,17 @@ static func finish(result: Dictionary) -> Dictionary:
 	if int(out["kill_points"]) > 0:
 		_light_sun(["dusk_icon", "dusk_tree"])
 	state["kills"] = number("kills") + int(result["kills"])
+	if mission.has("next"):
+		xp = 0   # välikentät ovat vain matkustusta
 	out["team_xp"] = xp   # toverit eivät hyödy pelaajan perkeistä
 	out["xp"] = add_xp(xp)
 	out["levels"] = number("level") - level
-	state["mission"] = {}
+	state["mission"] = mission["next"] if goes_on else {}
 	state.erase("counted")
 	state["reputation"] = clampi(number("reputation") + int(result.get("reputation", 0)), -100, 100)
 	if reputation()["name"] != "Tuntematon":
 		meet("maine")
-	if not mission.has("road"):
+	if not mission.has("road") and not goes_on:
 		state["tries"] = number("tries") + 1
 		state["successes"] = number("successes") + int(result["outcome"] == "win")
 		state.erase("slept")
