@@ -64,6 +64,8 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 			var extra := int(options.get("extra", 0))
 			if options.get("elite", false):
 				extra = Rules.elite_count(builder.map["drawn"] + extra) - Rules.elite_count(builder.map["drawn"])
+			if options.get("pair", false):   # kaksi hahmoa: puolet enemmän vihollisia
+				extra += ceili((int(builder.map["drawn"]) + extra) * float(Rules.section("partner")["foes"]))
 			if extra > 0:
 				_add_foes(builder.map, extra, int(options.get("difficulty", 1)))
 			_sow(builder.map, kind, hash([map_seed, "pellot"]))

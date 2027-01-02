@@ -203,6 +203,7 @@
     "metal": { "name": "Rautaa", "price": 10 }
   },
   "supplies": { "batch": 5, "reward": [3, 6], "armour": 150, "armour_iron": 30 },
+  "partner": { "downed_hp": 100, "bleed": 10, "bleed_hard": 20, "raise_actions": 2, "raise_bandages": 2, "raised": 0.5, "foes": 0.5 },
   "world": {
     "hours": 0.42, "days": 1.5, "morning": 8, "sight": 11, "night_sight": 6, "safe": 7, "give_up": 15, "calm": 5, "levels_per_skull": 4,
     "pace": { "road": 1, "preeria": 0.8, "aavikko": 0.8, "metsa": 0.5, "vuoristo": 0.4, "punakallio": 0.4, "ford": 0.4 },

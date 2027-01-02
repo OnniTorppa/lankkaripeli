@@ -127,7 +127,18 @@ func _way(title: String, text: String, start: String, ironman: bool) -> PanelCon
 
 ## Lupa ja ulkonäkö ennen prologia. Kesken jäänyt hahmo on valmiina. Vanha tallennus säilyy, kunnes seikkailu alkaa.
 func name_hero(ironman: bool) -> void:
-	license(choose_prologue.bind(ironman), Campaign.draft)
+	license(choose_count.bind(ironman), Campaign.draft)
+
+
+## Kohta 187: yksi pelaaja voi ohjata kahta hahmoa.
+func choose_count(person: Dictionary, ironman: bool) -> void:
+	person.erase("second")
+	var box := _open(Lang.t("Montako hahmoa?"), 640, Callable())
+	box.add_child(Ui.offer(Lang.t("Yksi hahmo"), Lang.t("Seikkailet yksin tai palkattujen tovereiden kanssa."), Ui.button(Lang.t("Valitse"), choose_prologue.bind(person, ironman))))
+	box.add_child(Ui.offer(Lang.t("Kaksi hahmoa"), Lang.t("Ohjaat molempia. Raha, varasto ja farmi ovat yhteisiä, ja vihollisia on puolet enemmän."), Ui.button(Lang.t("Valitse"), license.bind(func(other: Dictionary) -> void:
+		person["second"] = other
+		choose_prologue(person, ironman)))))
+	box.add_child(Ui.button(Lang.t("Takaisin"), create.bind(person, choose_count.bind(ironman))))
 
 
 ## Ensimmäinen hahmo pelaa aina prologin. Seuraavat voivat ohittaa sen.
@@ -139,7 +150,7 @@ func choose_prologue(person: Dictionary, ironman: bool) -> void:
 	var box := _open(Lang.t("Prologi"), 640, Callable())
 	box.add_child(Ui.offer(Lang.t("Farmin palo"), Lang.t("Opettaa liikkeen, suojan, ampumisen ja dynamiitin noin viidessä minuutissa."), Ui.button(Lang.t("Pelaa"), play_prologue.bind(person, ironman))))
 	box.add_child(Ui.offer(Lang.t("Ohita prologi"), Lang.t("Suoraan kaupunkiin."), Ui.button(Lang.t("Ohita"), begin.bind(person, ironman))))
-	box.add_child(Ui.button(Lang.t("Takaisin"), create.bind(person, choose_prologue.bind(ironman))))
+	box.add_child(Ui.button(Lang.t("Takaisin"), choose_count.bind(person, ironman)))
 
 
 func play_prologue(person: Dictionary, ironman: bool) -> void:

@@ -234,6 +234,7 @@ static func _health() -> Array:
 	var injury := Rules.section("injury")
 	var out := [
 		Lang.f("Side parantaa %d HP ja maksaa toiminnon. Valitse side [6] ja klikkaa itseäsi tai vieressä olevaa toveria.", int(Rules.section("shop")["bandages"]["heal"])),
+		Lang.f("Kahden hahmon pelissä vaihdat hahmoa napilla [Z] tai klikkaamalla toista hahmoa. Kun hahmon HP loppuu, hän jää maahan %d HP:lla ja vuotaa %d HP vuorossa. Nosto maksaa %d toimintoa ja %d sidettä tai lääkärinlaukun.", [int(Rules.section("partner")["downed_hp"]), Campaign.downed_bleed(), int(Rules.section("partner")["raise_actions"]), int(Rules.section("partner")["raise_bandages"])]),
 		Lang.f("Saluunan huone antaa täydet HP:t. Heinissä nukkuminen on ilmaista ja antaa %d HP.", int(Rules.section("campaign")["rough_heal"])),
 		Lang.f("Yksi vähintään %d vaurion osuma jättää vamman %d %%:n todennäköisyydellä.", [int(injury["threshold"]), _percent(injury["chance"])]),
 		Lang.f("Vamma ei parane nukkumalla. Lääkäri parantaa sen hintaan %d $, ja lääkärinlaukulla voit hoitaa sen itse.", Campaign.doctor_price()),

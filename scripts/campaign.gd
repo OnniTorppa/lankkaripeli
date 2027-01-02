@@ -42,11 +42,73 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		state["rounds"][kind] = int(Rules.section("rounds")[kind]["clip"]) * int(rules["start_clips"])
 	fill_bosses()
 	sign_license(person)
+	if person.has("second"):
+		_add_partner(person["second"])
 	draft = {}
 	active = true
 	restock()
 	roll_missions()
 	save()
+
+
+# --- Kaksi hahmoa (kohta 187) ---
+
+## Tiedot, jotka ovat hahmon omia. Kaikki muu on yhteistä: rahat, varasto, farmi, tehtävät ja toverit.
+const OWN: Array[String] = ["person", "xp", "level", "points", "kill_points", "kills", "tally", "perks", "gear", "injuries", "scars", "armour", "healed", "hp", "arms", "knives", "rounds",
+	"tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug", "fire_arrow", "poison_arrow", "plate"]
+
+
+static func has_partner() -> bool:
+	return state.has("partner")
+
+
+## Uuden seikkailun toinen hahmo aloittaa samoista varusteista.
+static func _add_partner(person: Dictionary) -> void:
+	var other := {}
+	for key in OWN:
+		other[key] = state[key].duplicate(true) if state[key] is Array or state[key] is Dictionary else state[key]
+	other["knives"] = [new_knife()]
+	state["partner"] = other
+	swap_hero()
+	sign_license(person)
+	swap_hero()
+
+
+## Vaihtaa, kumman hahmon tiedot ovat käytössä.
+static func swap_hero() -> void:
+	var other: Dictionary = state["partner"]
+	for key in OWN:
+		var kept: Variant = state.get(key)
+		state[key] = other.get(key)
+		other[key] = kept
+
+
+## Sama teko kummallekin hahmolle.
+static func each_hero(deed: Callable) -> void:
+	deed.call()
+	if has_partner():
+		swap_hero()
+		deed.call()
+		swap_hero()
+
+
+## Montako HP:ta maassa oleva hahmo vuotaa vuorossa.
+static func downed_bleed() -> int:
+	return int(Rules.section("partner")["bleed_hard" if state.get("setting", "normal") == "hard" else "bleed"])
+
+
+static func partner_name() -> String:
+	return name_of(state.get("partner", {}))
+
+
+## Toinen hahmo kuoli lopullisesti: hauta, aseet varastoon, ja seikkailu jatkuu yhdellä.
+static func _lose_partner(death: Dictionary) -> void:
+	swap_hero()
+	_write_grave(death.get("killer", ""), {}, death.get("cause", ""), false)
+	var left: Array = state["arms"].values().filter(func(id: String) -> bool: return id != "")
+	swap_hero()
+	state["stash"].append_array(left)
+	state.erase("partner")
 
 
 static func save() -> void:
@@ -857,7 +919,7 @@ static func rest(home := false) -> bool:
 	if not home:
 		state["deeds"].erase("free_night")
 	_next_day()
-	state["hp"] = max_hp()
+	each_hero(func() -> void: state["hp"] = max_hp())
 	save()
 	return true
 
@@ -868,7 +930,7 @@ static func sleep_rough() -> bool:
 		return false
 	state["slept"] = true
 	_next_day()
-	state["hp"] = mini(max_hp(), number("hp") + int(Rules.section("campaign")["rough_heal"]))
+	each_hero(func() -> void: state["hp"] = mini(max_hp(), number("hp") + int(Rules.section("campaign")["rough_heal"])))
 	save()
 	return true
 
@@ -1291,6 +1353,8 @@ static func extra_foes(mission: Dictionary) -> int:
 static func enemy_text(mission: Dictionary) -> String:
 	var more := extra_foes(mission)
 	var counts: Array = Rules.section("difficulty")[str(int(mission["difficulty"]))]["enemies"].map(func(n: float) -> int: return Rules.elite_count(int(n) + more) if elite_of(mission) else int(n) + more)
+	if has_partner():
+		counts = counts.map(func(n: int) -> int: return n + ceili(n * float(Rules.section("partner")["foes"])))
 	return Lang.f("Vihollisia %d", counts[0]) if counts[0] == counts[1] else Lang.f("Vihollisia %d-%d", counts)
 
 
@@ -1411,6 +1475,33 @@ static func _end_day() -> void:
 		_next_day()
 
 
+## Hahmon omat tiedot taistelun jälkeen.
+static func _keep_own(result: Dictionary) -> void:
+	for key: String in ["hp", "tnt", "bandages", "kits", "injuries"]:
+		state[key] = result[key]
+	state["scars"] = result.get("scars", state["scars"])
+	if effects().has("steel"):
+		state["armour"] = int(result.get("armour", state["armour"]))
+	for key: String in result.get("items", {}):
+		state[key] = int(result["items"][key])
+	for kind: String in result.get("rounds", {}):
+		state["rounds"][kind] = clampi(int(result["rounds"][kind]), 0, rounds_max(kind))
+	state["knives"] = result.get("knives", state["knives"])   # ennen saalista: muuten saaliin puukko katoaisi
+	state["healed"] = number("healed") + int(result["healed"])
+	_add_tally(result.get("tally", {}))
+
+
+## Palauttaa uudet tappopuun pisteet.
+static func _count_kills(kills: int) -> int:
+	var per_point := int(Rules.section("campaign")["kills_per_point"])
+	var points := (number("kills") + kills) / per_point - number("kills") / per_point
+	state["kill_points"] = number("kill_points") + points
+	if points > 0:
+		_light_sun(["dusk_icon", "dusk_tree"])
+	state["kills"] = number("kills") + kills
+	return points
+
+
 ## result: outcome "win" | "flee" | "death", kills, hp, tnt, bandages, kits, injuries, healed. Palauttaa yhteenvedon.
 static func finish(result: Dictionary) -> Dictionary:
 	var mission: Dictionary = state["mission"]
@@ -1423,27 +1514,22 @@ static func finish(result: Dictionary) -> Dictionary:
 			state["kills"] = number("kills") + int(result.get("kills", 0))
 			bury(result.get("killer", ""), result.get("tally", {}), result.get("cause", ""), false, result.get("slayer", {}))
 		return out
-	for key: String in ["hp", "tnt", "bandages", "kits", "injuries"]:
-		state[key] = result[key]
-	state["scars"] = result.get("scars", state["scars"])
-	if effects().has("steel"):
-		state["armour"] = int(result.get("armour", state["armour"]))
+	_keep_own(result)
 	if not state["injuries"].is_empty():
 		meet("vammat")
+	if result.has("lost"):
+		_lose_partner(result["lost"])
+	elif result.has("partner"):
+		swap_hero()
+		_keep_own(result["partner"])
+		swap_hero()
 	if mission["objective"] == "boss" and mission.get("series", "") != "":
 		meet("boss_" + mission["series"])
-	for key: String in result.get("items", {}):
-		state[key] = int(result["items"][key])
-	for kind: String in result.get("rounds", {}):
-		state["rounds"][kind] = clampi(int(result["rounds"][kind]), 0, rounds_max(kind))
-	state["knives"] = result.get("knives", state["knives"])   # ennen saalista: muuten saaliin puukko katoaisi
 	out["loot"] = _keep_loot(result.get("loot", {}))
 	state["fallen"] = []
-	state["healed"] = number("healed") + int(result["healed"])
-	_add_tally(result.get("tally", {}))
 	var level := number("level")
 	var difficulty := int(mission["difficulty"])
-	var xp := (int(result["kills"]) + int(result.get("team_kills", 0))) * int(rules["kill_xp"])
+	var xp := (int(result["kills"]) + int(result.get("partner", {}).get("kills", 0)) + int(result.get("team_kills", 0))) * int(rules["kill_xp"])
 	if result["outcome"] == "win" and mission.has("road"):
 		xp += mission_xp(difficulty)
 		var guns: Array = Rules.section("weapons").keys().filter(func(id: String) -> bool: return Rules.section("weapons")[id].has("price"))
@@ -1511,17 +1597,17 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["money"] += interest
 			state["money"] = number("money") + interest
 	state["earned"] = number("earned") + int(out["money"])
-	var per_point := int(rules["kills_per_point"])
-	out["kill_points"] = (number("kills") + int(result["kills"])) / per_point - number("kills") / per_point
-	state["kill_points"] = number("kill_points") + int(out["kill_points"])
-	if int(out["kill_points"]) > 0:
-		_light_sun(["dusk_icon", "dusk_tree"])
-	state["kills"] = number("kills") + int(result["kills"])
+	out["kill_points"] = _count_kills(int(result["kills"]))
 	if mission.has("next"):
 		xp = 0   # välikentät ovat vain matkustusta
 	out["team_xp"] = xp   # toverit eivät hyödy pelaajan perkeistä
 	out["xp"] = add_xp(xp)
 	out["levels"] = number("level") - level
+	if result.has("partner"):
+		swap_hero()
+		level = number("level")
+		out["partner"] = {"name": name_of(state), "kill_points": _count_kills(int(result["partner"]["kills"])), "xp": add_xp(xp), "levels": number("level") - level}
+		swap_hero()
 	state["mission"] = mission["next"] if goes_on else {}
 	state.erase("counted")
 	state["reputation"] = clampi(number("reputation") + int(result.get("reputation", 0)), -100, 100)
@@ -1962,6 +2048,17 @@ static func memory_of(grave: Dictionary) -> Dictionary:
 static func bury(killer: String, tally: Dictionary, cause := "", retired := false, slayer: Dictionary = {}) -> void:
 	if not slayer.is_empty():
 		remember_rival(load("res://scripts/foes.gd").as_real(slayer))   # foes.gd lataa tämän tiedoston
+	if has_partner():   # kumpikin saa oman haudan
+		swap_hero()
+		_write_grave(killer, {}, cause, retired)
+		swap_hero()
+	if not _write_grave(killer, tally, cause, retired):
+		return
+	active = false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
+
+static func _write_grave(killer: String, tally: Dictionary, cause: String, retired: bool) -> bool:
 	_add_tally(tally)
 	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp(), "farm": state.get("farm", []), "helped": int(state.get("deeds", {}).get("helped", 0))}
 	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "fire_arrow", "poison_arrow", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:
@@ -1974,8 +2071,7 @@ static func bury(killer: String, tally: Dictionary, cause := "", retired := fals
 	var file := FileAccess.open(grave_path, FileAccess.WRITE)
 	if file == null:
 		push_error("Hautausmaan tallennus ei onnistunut, seikkailu jätetään ennalleen: %s" % grave_path)
-		return
+		return false
 	file.store_string(JSON.stringify(all))
 	file.close()
-	active = false
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	return true

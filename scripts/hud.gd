@@ -103,7 +103,7 @@ func _ready() -> void:
 	bar.custom_minimum_size.x = 1120
 	bar.add_theme_constant_override("h_separation", 24)
 	bar.alignment = FlowContainer.ALIGNMENT_END
-	for id: String in ["act", "horse", "drag", "douse", "kit", "sneak", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
+	for id: String in ["act", "swap", "horse", "drag", "douse", "kit", "sneak", "prone", "parry", "hook", "hands", "duel", "ap", "watch", "alt", "reload", "end"]:
 		var button := Button.new()
 		button.pressed.connect(func() -> void: command.emit(id))
 		Style.free_style(button)
@@ -138,6 +138,10 @@ func _ready() -> void:
 
 ## Pelaajan aseet: [[näppäin, tunnus], ...]. Mallit kuvataan kerran. guns: tunnus -> voxelit.
 func set_slots(arsenal: Array, guns: Dictionary) -> void:
+	for old: Node in _slots.values():   # hahmo vaihtui: edellisen aseet pois
+		_guns.remove_child(old)
+		old.queue_free()
+	_slots.clear()
 	for slot: Array in arsenal:
 		var id: String = slot[1]
 		var wide: bool = Rules.weapon(id)["class"] == "two"

@@ -101,6 +101,7 @@ static var map_seed := 0               # 0 = arvotaan
 
 const SENSE := Color(1.0, 0.25, 0.15, 0.6)
 const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail", "trap"]
+const HERO_VARS: Array[String] = ["_spare", "_loan", "_loan_used", "_traps", "_slam", "_slam_used", "_next", "_next_used", "_run_shot", "_run_used", "_shadows", "_dragged", "_rest", "_fuse", "_kills", "tally"]
 const ARROWS: Array[String] = ["fire_arrow", "poison_arrow"]
 const CARRIED: Array[String] = ["tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug"]
 
@@ -117,7 +118,11 @@ signal _never   # ei tule koskaan, katso _stay
 var grid := Grid.new()
 var player: Unit
 var enemies: Array[Unit] = []
-var friends: Array[Unit] = []         # toverit
+var friends: Array[Unit] = []         # toverit, ja kahden hahmon pelissä se hahmo, joka ei ole vuorossa
+var _mate: Unit                    # kohta 187: toinen oma hahmo. player on aina vuorossa oleva
+var _other: Dictionary = {}           # toisen hahmon arvot, ks. HERO_VARS
+var _felled: Dictionary = {}          # kuka kaatoi hahmon maahan
+var _gone: Dictionary = {}            # lopullisesti kuollut hahmo
 var tnt_list: Array[Dictionary] = []  # {cell, turns, node, owner, kind, wire}
 var fires: Dictionary = {}            # palava ruutu -> {turns, owner, fresh, plank, age}. Esine palaa, kunnes se hajoaa, paljas maa vuorojen ajan
 var _planks: Dictionary = {}   # Vector2i, lautalattiat jotka voivat vielä syttyä
@@ -306,7 +311,7 @@ func _ready() -> void:
 		map_kind = mission["kind"]
 		map_seed = int(mission["seed"])
 		hour = float(mission["hour"])
-		options = {"difficulty": int(mission["difficulty"]), "objective": mission["objective"], "biome": mission["biome"], "gang": mission.get("gang", mission.get("series", "")), "extra": Campaign.extra_foes(mission)}
+		options = {"difficulty": int(mission["difficulty"]), "objective": mission["objective"], "biome": mission["biome"], "gang": mission.get("gang", mission.get("series", "")), "extra": Campaign.extra_foes(mission), "pair": Campaign.has_partner()}
 	_elite = practice.get("elite", false) if mission.is_empty() else Campaign.elite_of(mission)
 	options["elite"] = _elite
 	options["named"] = practice.get("named", false) if mission.is_empty() else Campaign.named_of(mission)
@@ -362,7 +367,7 @@ func _ready() -> void:
 	_rig.bounds = grid.size
 	_rig.focus(player.position, true)
 	_hud.command.connect(_on_command)
-	_hud.set_slots(_arsenal(), Voxels.guns().merged({"trap": Voxels.trap(), "bandage": Pictures.item("bandages")}))
+	_show_slots()
 	_hud.add_log(map["name"] if mission.is_empty() else mission["place"])
 	if _elite:
 		_hud.show_elite(options["difficulty"])
@@ -501,6 +506,15 @@ func _prepare_units(difficulty: int) -> void:
 			_wear_plate(player)
 			player.show_tnt()
 		return
+	_equip_hero()
+	if _boss != null and mission.get("boss", "") != "":
+		_boss.display_name = mission["boss"]
+		_boss.heal(0)
+	_join_partner()
+
+
+## Vuorossa olevan hahmon varusteet seikkailusta.
+func _equip_hero() -> void:
 	var s := Campaign.state
 	if Campaign.name_of(s) != "":
 		player.display_name = Campaign.name_of(s)
@@ -522,9 +536,145 @@ func _prepare_units(difficulty: int) -> void:
 	_wear_plate(player)
 	player.perks = s["perks"]
 	player.show_tnt()
-	if _boss != null and mission.get("boss", "") != "":
-		_boss.display_name = mission["boss"]
-		_boss.heal(0)
+
+
+# --- Kaksi hahmoa (kohta 187) ---
+
+func _join_partner() -> void:
+	if not Campaign.has_partner():
+		return
+	var first := player
+	var kept := {}
+	for key in HERO_VARS:
+		kept[key] = get(key)
+		_other[key] = get(key).duplicate(true) if get(key) is Array or get(key) is Dictionary else get(key)
+	Campaign.swap_hero()
+	_mate = _spawn("player", _pal_spot(), Voxels.person(player_look(Campaign.state["person"])), FRIEND_COLOR)
+	player = _mate
+	_spare = []
+	_equip_hero()
+	_other["_spare"] = _spare
+	Campaign.swap_hero()
+	player = first
+	_spare = kept["_spare"]
+	player.hero = true
+	_mate.hero = true
+	friends.append(_mate)
+
+
+## Voiko hahmo toimia.
+func _is_up(unit: Unit) -> bool:
+	return unit != null and is_instance_valid(unit) and unit.hp > 0 and not unit.downed
+
+
+## Toinen hahmo vuoroon. Ei tarkista, onko se sallittua.
+func _switch() -> void:
+	Campaign.swap_hero()
+	var old := player
+	player = _mate
+	_mate = old
+	friends.erase(player)
+	if old.hp > 0:
+		friends.append(old)
+	for key in HERO_VARS:
+		var kept: Variant = get(key)
+		set(key, _other[key])
+		_other[key] = kept
+
+
+func _show_slots() -> void:
+	_hud.set_slots(_arsenal(), Voxels.guns().merged({"trap": Voxels.trap(), "bandage": Pictures.item("bandages")}))
+
+
+func swap_hero() -> void:
+	if state != State.PLAYER or not _is_up(_mate):
+		return
+	_note("vaihto")
+	_switch()
+	weapon = ""
+	mode = ""
+	_flee_asked = false
+	_show_slots()
+	_rig.focus(player.position)
+	_refresh_player_view()
+
+
+## Maahan jäänyt hahmo ei voi olla vuorossa.
+func _settle_heroes() -> void:
+	if _mate != null and not _is_up(player) and _is_up(_mate):
+		_switch()
+		_show_slots()
+
+
+## Oman hahmon HP loppui. Palauttaa true, jos peli jatkuu: hän jää maahan, tai kuolee lopullisesti toisen jäädessä henkiin.
+func _falls(unit: Unit) -> bool:
+	if _mate == null or not unit in [player, _mate]:
+		return false
+	if not _is_up(_mate if unit == player else player):
+		if unit != player:
+			_switch()
+		return false
+	if unit.aiming != null:
+		_stop_aiming(unit)
+	if unit.downed:
+		_lose_hero(unit)
+		return true
+	_felled = {"killer": _killer(), "cause": _cause()}
+	if is_instance_valid(unit.duel):
+		unit.duel.duel = null
+		unit.duel = null
+	unit.set_downed(true, int(Rules.section("partner")["downed_hp"]))
+	_float(unit, Vector3(0, 0.9, 0), Lang.t("Maassa!"), Color("ff5040"))
+	_hud.add_log(Lang.f("%s on maassa ja vuotaa verta. Nosta hänet", unit.display_name))
+	return true
+
+
+func _lose_hero(unit: Unit) -> void:
+	if unit == player:
+		_switch()
+	_gone = _felled
+	_gone["name"] = unit.display_name
+	_mate = null
+	friends.erase(unit)
+	grid.units.erase(unit.cell)
+	unit.hide_marker()
+	_corpses.append({"cell": unit.cell, "node": unit, "side": 0, "seen": []})
+	for other: Unit in enemies:
+		if other.aiming == unit:
+			_stop_aiming(other)
+	_hud.add_log(Lang.f("%s kuoli", unit.display_name))
+
+
+func _can_raise() -> bool:
+	return _mate != null and _mate.downed and _beside(_mate.cell, player.cell) and player.actions >= int(Rules.section("partner")["raise_actions"]) \
+			and (player.kits > 0 or player.bandages >= int(Rules.section("partner")["raise_bandages"]))
+
+
+## Nosto kuluttaa ensin siteet, sitten lääkärinlaukun.
+func _raise() -> void:
+	var rules := Rules.section("partner")
+	_begin_busy()
+	player.actions -= int(rules["raise_actions"])
+	if player.bandages >= int(rules["raise_bandages"]):
+		player.bandages -= int(rules["raise_bandages"])
+	else:
+		player.kits -= 1
+	player.face(_mate.cell)
+	_mate.set_downed(false, maxi(1, mini(_mate.hp, floori(_mate.max_hp * float(rules["raised"])))))
+	_effects.text(_mate.position, Lang.t("Ylös!"), Color("8fe070"))
+	_hud.add_log(Lang.f("Nostit ylös: %s", _mate.display_name))
+	await _pause(0.6)
+	_finish_player_action()
+
+
+## Vuorossa olevan hahmon omat tiedot seikkailuun.
+func _own_result() -> Dictionary:
+	var items := player.items.duplicate()
+	items.erase("trap")   # käyttämättömät lainalangat palautetaan
+	items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
+	player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
+	return {"items": items, "rounds": {} if Campaign.plenty else player.all_rounds(), "knives": player.knives.duplicate(true) + _spare, "tally": tally, "kills": _kills, "hp": 1 if player.downed else player.hp, "tnt": player.tnt,
+			"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate(), "scars": player.scars.duplicate(), "armour": player.armour}
 
 
 ## Toverit tulevat pelaajan viereen.
@@ -619,7 +769,7 @@ func _judge(unit: Unit, deed: String) -> void:
 ## Liittolaiset, jotka selvisivät tehtävästä hengissä.
 func _saved_allies() -> int:
 	var rules := Rules.section("reputation")
-	var saved := friends.filter(func(f: Unit) -> bool: return f.hp > 0 and not f.captive and not f.data.get("thing", false)).size() + _returning.size()
+	var saved := friends.filter(func(f: Unit) -> bool: return f.hp > 0 and not f.captive and not f.hero and not f.data.get("thing", false)).size() + _returning.size()
 	return mini(saved * int(rules["ally_saved"]), int(rules["ally_saved_max"]))
 
 
@@ -799,6 +949,17 @@ func _spawn(id: String, c: Vector3i, voxels: Dictionary, color: Color) -> Unit:
 func _start_player_turn() -> void:
 	_mind_fire(null)
 	turn_number += 1
+	_settle_heroes()
+	if _is_up(_mate):
+		_mate.start_turn(_foes_left())
+		_mate.watch = {}
+		if _mate.fallen:
+			_mate.fallen = false
+			_mate.actions = 0
+		for key: String in ["_slam", "_slam_used", "_next", "_next_used", "_run_shot", "_run_used"]:
+			_other[key] = false
+		_other["_shadows"] = 0
+		_other["_rest"] = {}
 	var healed := player.start_turn(_foes_left())
 	if healed > 0:
 		_effects.text(player.position, Lang.f("+%d HP", healed), Color("8fe070"))
@@ -843,6 +1004,11 @@ func _start_player_turn() -> void:
 	if player.fallen:
 		player.fallen = false
 		player.actions = 0
+		if _is_up(_mate) and _mate.actions > 0:
+			_enter_player_state()
+			swap_hero()
+			player_turn_started.emit()
+			return
 		_update_status()
 		await _pause(1.0)
 		if is_inside_tree() and state != State.OVER:
@@ -888,6 +1054,7 @@ func _begin_busy(next := State.BUSY) -> void:
 
 ## Jokaisen pelaajan toiminnon jälkeen.
 func _finish_player_action() -> void:
+	_settle_heroes()
 	_update_status()
 	_check_over()
 	if state == State.OVER:
@@ -899,6 +1066,10 @@ func _finish_player_action() -> void:
 			_rest = {}   # loppumatka ei riitä mihinkään
 	if player.actions <= 0 and _rest.is_empty() and not player.weapons.any(_can_use) and Rules.section("turn")["auto_end_when_no_actions"]:
 		await _pause(0.5)
+		if _is_up(_mate) and _mate.actions > 0:   # toisella hahmolla on vielä toimintoja
+			_enter_player_state()
+			swap_hero()
+			return
 		_run_enemy_turn()
 	else:
 		_enter_player_state()
@@ -913,6 +1084,8 @@ func end_turn() -> void:
 func _run_enemy_turn() -> void:
 	_begin_busy(State.ENEMY)
 	player.actions = 0
+	if _mate != null:
+		_mate.actions = 0
 	_rest = {}
 	_hud.show_hint(Lang.t("[Space] pohjassa: nopeuta"))
 	if not player.watch.is_empty():
@@ -920,7 +1093,7 @@ func _run_enemy_turn() -> void:
 	_update_status()
 	_danger_overlay.show_tiles({})
 	_sense_overlay.show_tiles({})
-	if friends.any(func(f: Unit) -> bool: return not f.captive and not f.data.get("thing", false)):
+	if friends.any(func(f: Unit) -> bool: return not f.captive and not f.hero and not f.data.get("thing", false)):
 		_hud.show_turn("Vuoro %d: toverit", FRIEND_COLOR, turn_number)
 		for friend: Unit in friends.duplicate():
 			if friend.hp > 0:
@@ -1417,7 +1590,7 @@ func _say(unit: Unit, text: String, words := "", color := Color.WHITE) -> void:
 
 ## Toveri taistelee, kun vihollinen on näkyvissä ja hälytys on päällä. Muuten hän seuraa pelaajaa.
 func _run_friend(friend: Unit) -> void:
-	if friend.captive or friend.data.get("thing", false):
+	if friend.captive or friend.hero or friend.data.get("thing", false):
 		return
 	if _sits_out(friend):
 		await _beat(friend, 0.5)
@@ -2289,12 +2462,16 @@ func _finish(outcome: String) -> void:
 		if outcome == "win" and not _foes_left():   # muuten vain itse poimittu saalis
 			for bag in _bags:
 				_gain(bag["loot"])
-		var items := player.items.duplicate()
-		items.erase("trap")   # käyttämättömät lainalangat palautetaan
-		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
-		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "rounds": {} if Campaign.plenty else player.all_rounds(), "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
-				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate(), "scars": player.scars.duplicate(), "armour": player.armour}
+		var result := {"challenge": _challenge != "" and not _challenge_lost, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "team_kills": _team_kills}
+		result.merge(_own_result())
+		if not _gone.is_empty():
+			result["lost"] = _gone
+		elif _mate != null and outcome != "death":
+			_switch()
+			result["partner"] = _own_result()
+			_switch()
+			result["partner"]["kills"] += _mate.slain   # tapot, kun toinen oli vuorossa
+			result["team_kills"] -= _mate.slain
 		var gained := Campaign.finish(result)
 		if outcome != "death":
 			gained["pals"] = Pals.grow(int(gained["team_xp"]))
@@ -2325,6 +2502,8 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 		text = Lang.f("%s karkasi ja muistaa sinut. Hän tulee vielä vastaan.\n", _boss.display_name) + text
 	if _named_left:
 		text = Lang.f("%s karkasi. Hän voi tulla vastaan toisessa kentässä.\n", _named.display_name) + text
+	if not _gone.is_empty():
+		text += Lang.f("\n%s kuoli", _gone["name"])
 	for pal: Dictionary in _lost_pals:
 		text += Lang.f("\n%s kuoli", Campaign.name_of(pal))
 	for one: Dictionary in gained.get("pals", []):
@@ -2347,6 +2526,11 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 		text += Lang.t("\nUusi taso!")
 	if gained["kill_points"] > 0:
 		text += Lang.t("\nUusi tappopuun piste!")
+	if gained.has("partner"):
+		if gained["partner"]["levels"] > 0:
+			text += Lang.f("\n%s: uusi taso!", gained["partner"]["name"])
+		if gained["partner"]["kill_points"] > 0:
+			text += Lang.f("\n%s: uusi tappopuun piste!", gained["partner"]["name"])
 	if gained.has("materials"):
 		text += Lang.t("\nFarmille: ") + Lang.join(", ", gained["materials"].keys().map(func(id: String) -> String: return Lang.f("%s %d", [Rules.section("building")[id]["name"].to_lower(), gained["materials"][id]])))
 	if not player.injuries.is_empty():
@@ -2783,7 +2967,7 @@ func try_heal(who: Unit = player) -> bool:
 func _can_bandage() -> Array[Unit]:
 	var out: Array[Unit] = []
 	for unit: Unit in [player] + friends:
-		if unit.hp > 0 and unit.hp < unit.max_hp and not unit.captive and not unit.data.get("thing", false) and _beside(unit.cell, player.cell):
+		if unit.hp > 0 and not unit.downed and unit.hp < unit.max_hp and not unit.captive and not unit.data.get("thing", false) and _beside(unit.cell, player.cell):
 			out.append(unit)
 	return out
 
@@ -4086,6 +4270,8 @@ func _find_reach() -> void:
 
 ## Mitä pelaaja voi tehdä tässä ruudussa: "loot", "flee" tai "".
 func _action_here() -> String:
+	if _can_raise():
+		return "raise"
 	if _target != NO_CELL and not _looted and player.actions > 0 and player.cell.z == _target.z and Rules.section("objectives")[_goal()].has("act") \
 			and Combat.plan(player.cell - _target).length() < 1.5 and (_safe == NO_CELL or _safe_open or _has_code):
 		return "loot"
@@ -4105,6 +4291,8 @@ func act() -> void:
 		return
 	_note("toimi", _action_here())
 	match _action_here():
+		"raise":
+			await _raise()
 		"loot":
 			_begin_busy()
 			player.actions -= 1
@@ -5404,6 +5592,14 @@ func _push(unit: Unit, from: Vector3i, tiles: int) -> void:
 
 func _bleed() -> void:
 	for unit: Unit in grid.units.values():
+		if unit.downed and state != State.OVER:
+			var drop := Campaign.downed_bleed()
+			unit.take_damage(drop)
+			_float(unit, Vector3.ZERO, "-%d" % drop, Color("ff6040"))
+			if unit.hp <= 0:
+				_lose_hero(unit)
+			await _beat(unit, 0.3)
+			continue
 		if unit.hp > 0 and unit.wound > 0 and state != State.OVER:
 			unit.wound -= 1
 			var amount := mini(roundi(int(Rules.section("injury")["wound_hp"]) * (1.0 + unit.stat("frail"))), unit.hp - 1)   # avohaava ei tapa
@@ -5655,6 +5851,8 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 	unit.take_damage(amount)
 	if unit.hp <= 0:
 		_put_off(unit)
+		if _falls(unit):
+			return
 	if _attacker != null and is_instance_valid(_attacker) and _attacker != unit:
 		_attacker.scored[unit] = true
 	if unit == _wanted and unit.hp <= 0:
@@ -6856,6 +7054,8 @@ func _on_command(id: String) -> void:
 		return
 	_note("näppäin", id)
 	match id:
+		"swap":
+			swap_hero()
 		"return":
 			if _done:
 				_finish("win")
@@ -6999,7 +7199,7 @@ func _refresh_player_view() -> void:
 	var here := _action_here()
 	if here != "flee":
 		_flee_asked = false
-	_hud.show_action({"": "", "loot": "[G] " + Lang.t(Rules.section("objectives")[_goal()].get("act", "")), "uncouple": Lang.f("[G] Irrota kytkin, %d toimintoa", int(Rules.section("train")["uncouple_actions"])), "flee": Lang.t("[G] Vahvista: pakene ilman palkkiota") if _flee_asked else Lang.t("[G] Pakene")}[here])
+	_hud.show_action({"": "", "raise": Lang.f("[G] Nosta: %s, %d toimintoa", [_mate.display_name if _mate != null else "", int(Rules.section("partner")["raise_actions"])]), "loot": "[G] " + Lang.t(Rules.section("objectives")[_goal()].get("act", "")), "uncouple": Lang.f("[G] Irrota kytkin, %d toimintoa", int(Rules.section("train")["uncouple_actions"])), "flee": Lang.t("[G] Vahvista: pakene ilman palkkiota") if _flee_asked else Lang.t("[G] Pakene")}[here])
 	var can_whistle := not mission.is_empty() and not _whistled and _train == null and not _cave
 	var thrown := weapon if weapon in THROWN and weapon != "trap" else "tnt"
 	var ammo := {"tnt": [player.count(thrown), maxi(player.count(thrown), 1)], "knife": [player.knives.size(), _knife_limit()], "trap": [player.count("trap"), _traps], "bandage": [player.bandages, maxi(player.bandages, 1)]}
@@ -7009,6 +7209,7 @@ func _refresh_player_view() -> void:
 		usable[id] = any or _can_use(id)
 	_hud.show_guns(ammo, usable, "knife" if weapon == "fists" else ("tnt" if weapon in THROWN and weapon != "trap" else weapon))
 	_hud.show_buttons({
+		"swap": Lang.f("[Z] %s, %d HP", [_mate.display_name, _mate.hp]) if _mate != null else "",
 		"alt": alt_text,
 		"ap": "" if player.count("ap") <= 0 else Lang.f("[L] Läpäisevät %d: %s", [player.count("ap"), Lang.t("päällä") if player.ap_on else "pois"]),
 		"hook": "" if player.stat("hook") <= 0.0 else Lang.t("[K] Koukku"),
@@ -7024,7 +7225,7 @@ func _refresh_player_view() -> void:
 		"prone": "" if not _can_lie() or (player.prone and _under_rock(player)) else (Lang.t("[X] Nouse") if player.prone else Lang.t("[X] Maihin")),
 		"reload": Lang.f("[R] Lataa %s", (Rules.weapon(reload_id)["name"].to_lower() if reload_id != "" else "")),
 	}, {
-		"ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any, "drag": any or not _dragged.is_empty(),
+		"swap": _is_up(_mate), "ap": true, "hook": any, "hands": any, "duel": true, "alt": true, "watch": any, "parry": true, "horse": any, "drag": any or not _dragged.is_empty(),
 		"act": true, "kit": _can_use_kit(), "prone": any, "douse": any and not fires.has(player.cell),
 		"reload": reload_id != "" and (any or player.quick.get(reload_id, 0) > 0), "end": true, "return": _done, "sneak": player.sneaking or _is_quiet(),
 	})
@@ -7285,6 +7486,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if weapon == "" and _at_door(_door_under_mouse()):
 				try_door(_door_under_mouse())
+			elif weapon == "" and _is_up(_mate) and _cell_under_mouse() == _mate.cell:
+				_on_command("swap")
 			elif weapon == "":
 				try_move(_cell_under_mouse())
 			else:
@@ -7306,6 +7509,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				for slot: Array in _arsenal():
 					if slot[0] == OS.get_keycode_string(event.physical_keycode):
 						_on_command(slot[1])
+			KEY_Z: _on_command("swap")
 			KEY_O: _on_command("watch")
 			KEY_L: _on_command("ap")
 			KEY_K: _on_command("hook")

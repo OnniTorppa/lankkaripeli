@@ -103,6 +103,8 @@ var kits := 0                  # lääkärinlaukut
 var healed := 0                # taistelussa parannetut vammat
 var turn_actions := 0          # toiminnot vuoron alussa
 var prone := false
+var downed := false            # maassa toisen hahmon avun varassa (kohta 187)
+var hero := false              # pelaajan oma hahmo, myös kun toinen on vuorossa
 var slain := 0                 # toverin tapot tässä taistelussa
 var rationed := false          # vihollisen panosten määrä on arvottu
 var ambushed := false          # yllätettiin: ei hyökkää seuraavalla vuorollaan (kohta 171)
@@ -791,6 +793,21 @@ func slide_to(c: Vector3i) -> void:
 	create_tween().tween_property(self, "position", cell_to_world(c), 0.12)
 
 # --- Maihinmeno ---
+
+## Kaatuu kyljelleen pidellen haavaansa, tai nousee takaisin.
+func set_downed(value: bool, left: int) -> void:
+	downed = value
+	hp = left
+	actions = 0
+	watch = {}
+	wound = 0
+	bleed = 0
+	poison = 0
+	hold("")
+	set_prone(value)
+	create_tween().tween_property(self, "rotation:z", PI / 2.4 if value else 0.0, 0.35)
+	_draw_bar(hp)
+
 
 func set_prone(value: bool) -> void:
 	if prone == value:

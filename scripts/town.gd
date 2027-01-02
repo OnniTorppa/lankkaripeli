@@ -67,6 +67,7 @@ var _cart_of := ""           # kauppa, jonka kärry on auki
 var _doctor_at := 0       # lääkärin listan vieritys säilyy, kun rivi menee kärryyn
 var _going := ""             # paikka, johon kävellään klikkauksesta
 var _icon := Notebook.Icon.new()
+var _swap := Ui.button("", swap_hero, true, 18)   # kahden hahmon pelissä: kumpi asioi
 var _residents: Residents         # vapautetut kadulla
 var _who := Ui.label("", 24)       # hiiren alla olevan asukkaan nimi
 
@@ -175,6 +176,7 @@ func _ready() -> void:
 	_root.add_child(_icon)
 	_icon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 24)
 	_icon.pressed.connect(open.bind("book"))
+	_root.add_child(_swap)
 	var deeds: Dictionary = Campaign.state.get("deeds", {})
 	if not _at_farm:
 		_residents = Residents.new()
@@ -388,8 +390,23 @@ func _news(said := "") -> void:
 		_say(said)
 
 
+## Toinen hahmo asioimaan. Kaikki ikkunat ja kaupat koskevat aina näkyvää hahmoa.
+func swap_hero() -> void:
+	if not Campaign.has_partner() or _panel != null:
+		return
+	Campaign.swap_hero()
+	Campaign.save()
+	_dress(_player.cell)
+	_refresh()
+
+
 func _refresh() -> void:
 	var s := Campaign.state
+	_swap.visible = Campaign.has_partner() and _panel == null
+	if Campaign.has_partner():
+		_swap.text = Lang.f("Vaihda: %s", Campaign.partner_name())
+		_swap.reset_size()
+		_swap.position = Vector2(_icon.position.x + _icon.size.x + 20, _icon.position.y + _icon.size.y - _swap.size.y)
 	if not _at_farm and Campaign.wanted().size() != _sheets:
 		_sheets = Campaign.wanted().size()
 		if _board != null:
@@ -401,6 +418,8 @@ func _refresh() -> void:
 	_icon.ribbon = Campaign.number("points") + Campaign.number("kill_points") > 0
 	_icon.sun.visible = Campaign.has_sun("icon")
 	_icon.dusk.visible = Campaign.has_sun("dusk_icon")
+	if Campaign.has_partner():
+		_status.text += Lang.f("\n%s: HP %d", [Campaign.partner_name(), int(s["partner"]["hp"])])
 	for pal: Dictionary in s["pals"]:
 		_status.text += Lang.f("\n%s: HP %d / %d", [Campaign.name_of(pal), int(pal["hp"]), Pals.max_hp(pal)])
 

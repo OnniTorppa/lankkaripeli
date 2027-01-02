@@ -137,6 +137,7 @@ func _run() -> void:
 		"breach": await _test_breach()
 		"doors": await _test_doors()
 		"world": await _test_world()
+		"pair": await _test_pair()
 		"limbs": await _test_limbs()
 		"limbs2": await _test_limb_looks()
 		"hills": await _test_hills()
@@ -10431,6 +10432,8 @@ func _test_limbs() -> void:
 	_check(lost > 0, "alle 100 vauriota tai osuma päähän ei vie raajaa")
 	# Haarniska
 	p.injuries = []
+	var usual: float = Rules.section("injury")["chance"]
+	Rules.section("injury")["chance"] = 0.0   # vamma leikkaisi HP:n kesken mittauksen
 	p.effects["steel"] = 35
 	p.armour = 150
 	p.hp = 1000
@@ -10440,6 +10443,7 @@ func _test_limbs() -> void:
 	for i in 3:
 		b._hurt(p, 35, false, "any")
 	_check(p.hp == 1000 - 65 - 20 and p.armour == 0, "haarniska hajoaa 150 vauriosta: HP %d, jäljellä %d" % [p.hp, p.armour])
+	Rules.section("injury")["chance"] = usual
 	p.effects.erase("steel")
 	# Vihollinen
 	var e: Unit = b.enemies.filter(func(one: Unit) -> bool: return not one.weapons.is_empty())[0]
@@ -10607,3 +10611,122 @@ func _test_world() -> void:
 	await _wait(0.3)
 	_check(not World.is_away() and town._panel == null, "kotona kartta sulkeutuu")
 	_check(Campaign.resume() and Campaign.state.has("clock"), "tallennus säilyttää kellon")
+
+
+## Kohta 187: yksi pelaaja, kaksi hahmoa.
+func _test_pair() -> void:
+	Engine.time_scale = 6.0
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var alone := Campaign.enemy_text({"difficulty": 5, "seed": 3, "objective": "kill"})
+	_check(not Campaign.has_partner(), "yksi hahmo on oletus")
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false, "second": {"first": "Mary", "last": "", "woman": true}})
+	var s := Campaign.state
+	s["town_seen"] = true
+	_check(Campaign.partner_name() == "Mary" and Campaign.name_of(s) == "Bob" and Campaign.enemy_text({"difficulty": 5, "seed": 3, "objective": "kill"}) != alone, "kaksi hahmoa ja enemmän vihollisia: %s, yksin %s" % [Campaign.enemy_text({"difficulty": 5, "seed": 3, "objective": "kill"}), alone])
+	s["perks"] = ["hp1"]
+	Campaign.swap_hero()
+	_check(Campaign.name_of(s) == "Mary" and s["perks"].is_empty() and s["partner"]["perks"] == ["hp1"], "perkit ovat omia")
+	s["hp"] = 20
+	Campaign.swap_hero()
+	s["hp"] = 30
+	s["money"] = 500
+	_check(Campaign.rest() and s["hp"] == Campaign.max_hp() and int(s["partner"]["hp"]) == 100, "yö parantaa molemmat")
+	Campaign.save()
+	_check(Campaign.resume() and Campaign.partner_name() == "Mary", "tallennus säilyttää parin")
+	s = Campaign.state
+	# Kaupunki
+	change_scene_to_file("res://town.tscn")
+	await _wait(0.8)
+	current_scene.swap_hero()
+	_check(Campaign.name_of(s) == "Mary" and current_scene._player.display_name == "Mary", "kaupungissa voi vaihtaa hahmoa")
+	await _wait(0.2)
+	await _shot("187_kaupunki")
+	current_scene.swap_hero()
+	# Taistelu
+	s["bandages"] = 2
+	s["kits"] = 0
+	var b := await _mission("kill", 2)
+	var bob: Unit = b.player
+	var mary: Unit = b._mate
+	_check(bob.display_name == "Bob" and mary.display_name == "Mary" and mary in b.friends and mary.side == 0 and b._beside(bob.cell, mary.cell) or Combat.distance(bob.cell, mary.cell) < 5, "molemmat ovat kentällä")
+	for e: Unit in b.enemies:
+		e.alert = false
+		e.route = []
+	b._errands = false
+	var before: int = bob.actions
+	mary.effects["prone"] = 1.0   # maihinmeno on halpa tapa kuluttaa toimintoja
+	b._on_command("swap")
+	_check(b.player == mary and b._mate == bob and bob in b.friends and not mary in b.friends and Campaign.name_of(s) == "Mary", "vaihto antaa vuoron toiselle")
+	_check(b._hud._guns.get_child_count() == b._arsenal().size(), "asepaikat vaihtuvat hahmon mukana")
+	await b.try_prone()
+	_check(mary.actions == before - 1 and bob.actions == before, "toiminnot ovat omia: %d, %d, ennen %d" % [mary.actions, bob.actions, before])
+	await b.try_prone()
+	await _until(func() -> bool: return b.player == bob)
+	_check(b.state == b.State.PLAYER and b.player == bob and b.turn_number == 1, "toiminnot loppuivat: toinen jatkaa samalla vuorolla")
+	await _wait(0.2)
+	await _shot("187_taistelu")
+	# Maahan ja ylös
+	_place(b, mary, b.grid.nearest_free(bob.cell))
+	b._hurt(mary, 500)
+	_check(mary.downed and mary.hp == 100 and b.state == b.State.PLAYER and mary in b.friends, "kaatunut jää maahan 100 HP:lla: %s, %d, tila %s" % [mary.downed, mary.hp, b.state])
+	_check(not mary in b._can_bandage(), "side ei nosta")
+	await _wait(0.6)
+	b._refresh_player_view()
+	b._rig.focus(mary.position, true)
+	await _wait(0.3)
+	await _shot("187_maassa")
+	b._on_command("swap")
+	_check(b.player == bob, "maassa oleva ei voi ottaa vuoroa")
+	b.end_turn()
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(mary.hp == 90 and bob.actions == before and mary.actions == 0, "maassa vuotaa 10 HP vuorossa: %d" % mary.hp)
+	_check(b._action_here() == "raise", "viereltä voi nostaa")
+	await b.act()
+	_check(not mary.downed and mary.hp == mini(90, floori(mary.max_hp * 0.5)) and bob.bandages == 0 and bob.actions == 0, "nosto vie 2 toimintoa ja 2 sidettä: HP %d" % mary.hp)
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	s["setting"] = "hard"
+	_check(Campaign.downed_bleed() == 20, "Vaikealla vuotaa 20 HP")
+	s["setting"] = "normal"
+	# Vuorossa oleva kaatuu: toinen jatkaa
+	if b.player != bob:
+		b._on_command("swap")
+	b._hurt(bob, 500)
+	b._finish_player_action()
+	_check(bob.downed and b.player == mary and b.state == b.State.PLAYER, "vuorossa olevan kaaduttua toinen jatkaa")
+	# Voitto: molempien tiedot tallentuvat, maassa oleva selviää 1 HP:lla
+	for e: Unit in b.enemies.duplicate():
+		e.last_breath_used = true
+		b._blame(mary, "revolver")
+		b._hurt(e, 9999)
+	await _go_home(b)
+	await _until(func() -> bool: return b.state == b.State.OVER)
+	_check(Campaign.name_of(s) == "Mary" and int(s["hp"]) > 1 and int(s["partner"]["hp"]) == 1 and int(s["xp"]) == int(s["partner"]["xp"]) and int(s["kills"]) > 0 and int(s["partner"]["kills"]) == 0, "tulokset: Mary %d HP, Bob %d HP, tapot %d / %d" % [s["hp"], s["partner"]["hp"], s["kills"], s["partner"]["kills"]])
+	await _wait(0.5)
+	await _shot("187_tulos")
+	# Lopullinen kuolema: toinen jatkaa yksin
+	s["hp"] = 100
+	s["partner"]["hp"] = 100
+	var graves := Campaign.graves().size()
+	b = await _mission("kill", 1)
+	var left: Unit = b.player
+	var gone: Unit = b._mate
+	b._hurt(gone, 500)
+	b._hurt(gone, 500)
+	_check(b._mate == null and b.state == b.State.PLAYER and b.player == left and not b.grid.units.values().has(gone), "maassa kuollut ei lopeta taistelua")
+	for e: Unit in b.enemies.duplicate():
+		e.last_breath_used = true
+		b._hurt(e, 9999)
+	await _go_home(b)
+	await _until(func() -> bool: return b.state == b.State.OVER)
+	_check(not Campaign.has_partner() and Campaign.graves().size() == graves + 1 and "revolver" in s["stash"], "hauta tehdään, ja seikkailu jatkuu yhdellä")
+	# Molemmat maassa: tappio, kumpikin saa haudan
+	Campaign.start(true, {"first": "Bob", "last": "", "woman": false, "second": {"first": "Mary", "last": "", "woman": true}})
+	graves = Campaign.graves().size()
+	b = await _mission("kill", 1)
+	b._hurt(b.player, 500)
+	b._hurt(b._mate, 500)
+	await _until(func() -> bool: return b.state == b.State.OVER)
+	_check(b.state == b.State.OVER and Campaign.graves().size() == graves + 2 and not Campaign.has_save(), "molempien kaaduttua seikkailu päättyy, kaksi hautaa")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.grave_path))
