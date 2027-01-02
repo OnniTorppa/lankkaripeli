@@ -10,9 +10,9 @@ const Pals := preload("res://scripts/pals.gd")
 ## "guns", "blades" tai "black" = hyllyn ase. Hyllyn aseella on myös "index".
 ## Asesepän työt: "fix" = korjaus, "up" = tason nosto, "reroll" = arvonta (myös "mod"), "saw" = sahaus, "sell" = myynti. Niillä on "where" (campaign.gd).
 ## Lääkärin työt: "wound" = pelaajan vamma, "pal_wound" = toverin vamma, "care" = toverin HP:t. Toverin paikka on "index".
-const JOBS := {"fix": "Korjaa: %s", "up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_gear": "Myy: %s", "wound": "Paranna: %s", "pal_wound": "Paranna: %s", "care": "Hoida: %s"}
+const JOBS := {"fix": "Korjaa: %s", "up": "Nosta tasoa: %s", "reroll": "Arvo uudelleen: %s", "saw": "Sahaa: %s", "sell": "Myy: %s", "sell_item": "Myy: %s", "sell_rounds": "Myy: %s", "sell_gear": "Myy: %s", "wound": "Paranna: %s", "pal_wound": "Paranna: %s", "care": "Hoida: %s"}
 const CARE := ["wound", "pal_wound", "care"]
-const PLAIN := {"item": "shop", "sell_item": "shop", "gear": "gear", "sell_gear": "gear"}   # tarvikkeet ja varusteet: rules.jsonin kohta
+const PLAIN := {"item": "shop", "sell_item": "shop", "gear": "gear", "sell_gear": "gear", "rounds": "rounds", "sell_rounds": "rounds"}   # tarvikkeet ja varusteet: rules.jsonin kohta
 var lines: Array[Dictionary] = []
 
 
@@ -33,7 +33,8 @@ static func price_of(line: Dictionary) -> int:
 		"wound", "pal_wound": return Campaign.doctor_price()
 		"care": return Pals.treat_price()
 		"sell": return -Campaign.sell_price(line["id"])
-		"sell_item", "sell_gear": return -Campaign.resale(PLAIN[line["kind"]], line["id"])
+		"sell_item", "sell_gear", "sell_rounds": return -Campaign.resale(PLAIN[line["kind"]], line["id"])
+		"rounds": return Campaign.cost(Rules.section("rounds")[line["id"]]["price"])
 		"item": return Campaign.cost(Rules.section("shop")[line["id"]]["price"])
 		"gear": return Campaign.cost(Rules.section("gear")[line["id"]]["price"])
 	return Campaign.cost(Rules.weapon(line["id"])["price"])
@@ -74,7 +75,7 @@ func count(kind: String, id: String, index := -1) -> int:
 
 ## Kaikki kärryn puukot, myös hyllyn parannellut.
 func _knives() -> int:
-	return lines.reduce(func(sum: int, line: Dictionary) -> int: return sum + (int(line["count"]) if not line["kind"] in ["item", "gear"] and not JOBS.has(line["kind"]) and Rules.base(line["id"]) == "knife" else 0), 0)
+	return lines.reduce(func(sum: int, line: Dictionary) -> int: return sum + (int(line["count"]) if not line["kind"] in ["item", "gear", "rounds"] and not JOBS.has(line["kind"]) and Rules.base(line["id"]) == "knife" else 0), 0)
 
 
 ## Miksi tavaraa ei voi lisätä, "" = voi.
@@ -83,8 +84,16 @@ func why_not(kind: String, id: String, index := -1) -> String:
 	match kind:
 		"sell_item": return "" if had < Campaign.number(id) else Lang.t("Loppu")
 		"sell_gear": return Lang.t("Kärryssä") if had > 0 else ("" if id in Campaign.state["gear"] else Lang.t("Loppu"))
+		"sell_rounds": return "" if had < Campaign.rounds(id) else Lang.t("Loppu")
+		"rounds":
+			if Campaign.rounds(id) + had >= Campaign.rounds_max(id):
+				return Lang.t("Täynnä")
 		"item":
-			if Campaign.number(id) + had >= Campaign.max_of(id):
+			var others := 0   # muut heitettävät vievät saman slotin tilaa
+			if id in Campaign.THROWN:
+				for other in Campaign.THROWN:
+					others += count("item", other) if other != id else 0
+			if Campaign.number(id) + had + others >= Campaign.max_of(id):
 				return Lang.t("Täynnä")
 			if Campaign.in_stock(id) <= had:
 				return Lang.t("Loppu")
@@ -106,6 +115,14 @@ func why_not(kind: String, id: String, index := -1) -> String:
 			if Rules.base(id) == "knife" and Campaign.owned("knife") + _knives() >= Campaign.max_of("knife"):
 				return Lang.t("Täynnä")
 	return "" if left() >= price_of({"kind": kind, "id": id}) else Lang.t("Ei varaa")
+
+
+## Lisää panoksia enintään amount kappaletta, sen verran kuin mahtuu ja on varaa.
+func add_rounds(kind: String, id: String, amount: int) -> bool:
+	var done := 0
+	while done < amount and add(kind, id):
+		done += 1
+	return done > 0
 
 
 func add(kind: String, id: String, index := -1) -> bool:
@@ -131,12 +148,14 @@ func tidy() -> void:
 			line["count"] = mini(line["count"], _hurt(line["kind"], line["index"]).count(line["id"]))
 		elif line["kind"] == "sell_item":
 			line["count"] = mini(line["count"], Campaign.number(line["id"]))
+		elif line["kind"] == "sell_rounds":
+			line["count"] = mini(line["count"], Campaign.rounds(line["id"]))
 		if line["count"] <= 0:
 			lines.remove_at(i)
 
 
 func remove(at: int) -> void:
-	lines[at]["count"] -= 1
+	lines[at]["count"] -= int(Rules.section("rounds")[lines[at]["id"]]["clip"]) if lines[at]["kind"] in ["rounds", "sell_rounds"] else 1   # panokset lipas kerrallaan
 	if lines[at]["count"] <= 0:
 		lines.remove_at(at)
 
@@ -156,11 +175,11 @@ func pay() -> bool:
 	var sales := lines.filter(func(line: Dictionary) -> bool: return line["kind"] == "sell")
 	sales.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["where"][1] > b["where"][1])
 	var shelf := lines.filter(func(line: Dictionary) -> bool: return not JOBS.has(line["kind"]))
-	sales += lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["sell_item", "sell_gear"])
+	sales += lines.filter(func(line: Dictionary) -> bool: return line["kind"] in ["sell_item", "sell_gear", "sell_rounds"])
 	var gone: Array = []   # hyllystä jo ostetut: aseet ostetaan valintajärjestyksessä, ja ensimmäinen täyttää tyhjän paikan
 	Campaign.state["money"] = money + 1000000   # koko kärry maksetaan lopussa, myös myynneillä
 	for line: Dictionary in order + sales + shelf:
-		for i in int(line["count"]):
+		for i in 1 if line["kind"] in ["rounds", "sell_rounds"] else int(line["count"]):
 			var done: bool
 			match line["kind"]:
 				"up": done = Campaign.upgrade(line["where"])
@@ -169,6 +188,8 @@ func pay() -> bool:
 				"wound": done = Campaign.heal_injury(line["id"])
 				"pal_wound": done = Pals.heal(line["index"], line["id"])
 				"care": done = Pals.treat(line["index"])
+				"rounds": done = Campaign.buy_rounds(line["id"], int(line["count"]))
+				"sell_rounds": done = Campaign.sell_rounds(line["id"], int(line["count"]))
 				"sell_item": done = Campaign.sell_item(line["id"])
 				"sell_gear": done = Campaign.sell_gear(line["id"])
 				"saw": done = Campaign.saw(line["where"][1])

@@ -92,6 +92,7 @@ var kits := 0                  # lääkärinlaukut
 var healed := 0                # taistelussa parannetut vammat
 var turn_actions := 0          # toiminnot vuoron alussa
 var prone := false
+var rationed := false          # vihollisen panosten määrä on arvottu
 var ambushed := false          # yllätettiin: ei hyökkää seuraavalla vuorollaan (kohta 171)
 var cowed := 0                 # Lamauttava tuli: omia vuoroja, joilla osuminen on huonompi (kohta 172)
 var exposed := false           # ampui maasta tällä kierroksella
@@ -112,6 +113,7 @@ var revealed := false          # ampui sumusta, joten paikka näkyy vuoron ajan
 var aiming: Node3D             # norsupyssy tähtää vuoron ennen laukausta
 var aim_line: Node3D
 var prone_turns := 0           # vihollisen peräkkäiset vuorot maassa
+var rounds: Dictionary = {}    # panokset lippaiden ulkopuolella: {"revolver": 24, ...}
 var items: Dictionary = {}     # muut tarvikkeet: {"smoke": 1, "ap": 6, ...}
 var plate := 0                 # rintalevyn jäljellä olevat osumat
 var ap_on := false             # läpäisevät luodit käytössä
@@ -202,6 +204,7 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	bandages = int(data.get("bandages", 0))
 	for weapon: String in weapons:
 		fill(weapon)
+	_full_rounds()
 	cell = start
 	home = start
 	position = cell_to_world(start)
@@ -239,7 +242,17 @@ func arm(new_weapons: Array, new_melee: String, new_knives: Array, models: Dicti
 	for id: String in weapons:
 		fill(id)
 		quick[id] = Rules.mods(id).get("reload", 0)
+	_full_rounds()
 	_add_guns(models)
+
+
+## Lippaiden lisäksi niin paljon panoksia kuin mukaan mahtuu.
+func _full_rounds() -> void:
+	rounds.clear()
+	for id: String in weapons:
+		rounds[Rules.weapon(id)["rounds"]] = int(Rules.section("rounds")[Rules.weapon(id)["rounds"]]["max"])
+	for id: String in weapons:
+		rounds[Rules.weapon(id)["rounds"]] -= ammo[id]
 
 
 func _add_guns(models: Dictionary) -> void:
@@ -972,9 +985,44 @@ func start_turn(rest := true) -> int:
 
 
 ## Yksi lataus taistelussa. Kämmenvamma vähentää kerralla ladattavia panoksia, ei lippaan kokoa (kohta 125).
+## Panoksia lippaan ulkopuolella.
+func spare(weapon: String) -> int:
+	return int(rounds.get(Rules.weapon(weapon).get("rounds", ""), 0))
+
+
+func can_reload(weapon: String) -> bool:
+	return ammo.get(weapon, 0) < capacity(weapon) and spare(weapon) > 0
+
+
+## Tavallinen panos jäi käyttämättä, kun ammuttiin erikoispanos.
+func give_back(weapon: String) -> void:
+	rounds[Rules.weapon(weapon)["rounds"]] = spare(weapon) + 1
+
+
+## Omat panokset taisteluun: lippaat täyttyvät ensin.
+func set_rounds(all: Dictionary) -> void:
+	rounds.clear()
+	for kind: String in all:
+		rounds[kind] = int(all[kind])
+	for id: String in weapons:
+		ammo[id] = mini(capacity(id), spare(id))
+		rounds[Rules.weapon(id)["rounds"]] = spare(id) - ammo[id]
+
+
+## Kaikki panokset lajeittain, myös lippaissa olevat.
+func all_rounds() -> Dictionary:
+	var out := rounds.duplicate()
+	for id: String in weapons:
+		var kind: String = Rules.weapon(id)["rounds"]
+		out[kind] = out.get(kind, 0) + ammo[id]
+	return out
+
+
 func reload(weapon: String) -> void:
 	var amount := maxi(1, ceili(capacity(weapon) * (1.0 + stat("reload_part")) - 0.001))
-	ammo[weapon] = mini(capacity(weapon), ammo.get(weapon, 0) + amount)
+	amount = mini(mini(amount, spare(weapon)), capacity(weapon) - ammo.get(weapon, 0))
+	ammo[weapon] = ammo.get(weapon, 0) + amount
+	rounds[Rules.weapon(weapon)["rounds"]] = spare(weapon) - amount
 
 
 ## Lipas täyteen ennen taistelua.

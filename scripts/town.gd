@@ -813,7 +813,7 @@ func _goods(box: Control, shop: String) -> void:
 		if item.get("place", "store") != shop:
 			continue
 		var wait := Campaign.refill_in(id)
-		box.add_child(Ui.offer(Lang.f("%s   %d / %d", [item["name"], Campaign.number(id), Campaign.max_of(id)]), Lang.t(item["text"]) + Lang.f(" Varastossa %d.", Campaign.in_stock(id)) + (Lang.f(" Lisää %d päivän päästä.", wait) if wait > 0 else ""),
+		box.add_child(Ui.offer(Campaign.carried(id, item["name"]), Lang.t(item["text"]) + Lang.f(" Varastossa %d.", Campaign.in_stock(id)) + (Lang.f(" Lisää %d päivän päästä.", wait) if wait > 0 else ""),
 				Ui.row([_sell_button(shop, "sell_item", id), _add_button(shop, "item", id)], 10), Pictures.of(id)))
 
 
@@ -888,11 +888,38 @@ func _gun_row(id: String, buttons: Array) -> HBoxContainer:
 	return Ui.row([Pictures.of(id, 32.0), Ui.label(Rules.title(id), 18, Ui.GOLD.lightened(0.3) if Rules.tier(id) > 0 else Ui.PAPER, 215), numbers] + buttons, 8)
 
 
+## Panosten rivi: myynti ja osto lipas kerrallaan tai kerralla täyteen.
+func _rounds_row(box: Control, kind: String) -> void:
+	var data: Dictionary = Rules.section("rounds")[kind]
+	var cart := _cart("guns")
+	var clip := int(data["clip"])
+	var price := Cart.price_of({"kind": "rounds", "id": kind})
+	var room := Campaign.rounds_max(kind) - Campaign.rounds(kind) - cart.count("rounds", kind)
+	var why := cart.why_not("rounds", kind)
+	var buttons: Array = []
+	var own := mini(clip, Campaign.rounds(kind) - cart.count("sell_rounds", kind))
+	buttons.append(Ui.button(Lang.f("Myy %d kpl, %d $", [maxi(own, 1), maxi(own, 1) * Campaign.resale("rounds", kind)]), func() -> void:
+		cart.add_rounds("sell_rounds", kind, clip)
+		open("guns"), own > 0, 15))
+	for amount: int in [mini(clip, maxi(room, 1)), clampi(cart.left() / maxi(price, 1), 1, maxi(room, 1))]:
+		buttons.append(Ui.deal(price * amount, cart.left(), Lang.f("+%d kpl", amount), func() -> void:
+			cart.add_rounds("rounds", kind, amount)
+			open("guns"), "" if why == Lang.t("Ei varaa") else why, 15))
+	var words := Ui.label(Lang.f("%d / %d, %d $ kappale", [Campaign.rounds(kind), Campaign.rounds_max(kind), price]), 15, Ui.FADED.lightened(0.25))
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(Ui.row([Ui.label(data["name"], 18, Ui.PAPER, 250), words] + buttons, 8))
+
+
 ## Asekaupan arvottu hylly.
 func _gun_shelf() -> void:
 	var box := _shop_window("guns", Lang.t("Asekauppa"), 1100)
 	var goods := VBoxContainer.new()
 	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goods.add_child(Ui.label(Lang.t("Panokset"), 18, Ui.GOLD))
+	for kind: String in Campaign.round_kinds():
+		_rounds_row(goods, kind)
+	if Campaign.round_kinds().has("arrow"):
+		_goods(goods, "guns")
 	for part: Array in [[Lang.t("Ampuma-aseet"), "guns"], [Lang.t("Lähitaistelu"), "blades"]]:
 		goods.add_child(Ui.label(part[0], 18, Ui.GOLD))
 		var shelf: Array = Campaign.state["guns"][part[1]]

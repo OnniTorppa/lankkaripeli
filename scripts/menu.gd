@@ -302,10 +302,10 @@ func practice() -> void:
 		weapons.insert(1, second + (":2" if second == weapons[0] else ""))
 	var full: bool = _choice["supplies"]
 	var items := {}
-	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate"]:
-		items[id] = int(Rules.section("recipes")[id]["max"]) if full else 0
+	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate", "fire_arrow", "poison_arrow"]:
+		items[id] = (1 if id in Campaign.THROWN else int(Rules.section("recipes")[id]["max"])) if full else 0
 	Battle.practice = {"weapons": weapons, "items": items, "melee": made.call(_choice["melee"]), "perks": _choice["perks"].duplicate(), "setting": _choice["setting"],
-			"tnt": int(Rules.section("shop")["tnt"]["max"]) if full else int(Rules.unit("player")["tnt"]), "bandages": int(Rules.section("shop")["bandages"]["max"]) if full else 1,
+			"tnt": 2 if full else int(Rules.unit("player")["tnt"]), "bandages": int(Rules.section("shop")["bandages"]["max"]) if full else 1,
 			"kits": 1 if full else 0, "knives": int(Rules.section("melee")["max_knives"]) if full else 1}
 	Battle.practice["pals"] = range(_choice["pals"]).map(func(_i: int) -> Dictionary: return Pals.roll(dice))
 	Battle.practice.merge(Scenario.options(_choice["scene"]))

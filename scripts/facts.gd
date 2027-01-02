@@ -120,9 +120,12 @@ static func _head() -> Array:
 static func _guns() -> Array:
 	var out := [
 		Lang.t("Mukaan mahtuu yhden käden ase (1k), kahden käden ase (2k) ja lähitaisteluase. Muut aseet jäävät varastoon."),
-		Lang.t("Lataus maksaa yhden toiminnon. Varapanokset eivät lopu. Loppuun ammuttu lipas pitää ladata [R]."),
+		Lang.t("Lataus maksaa yhden toiminnon. Loppuun ammuttu lipas pitää ladata [R]."),
 		Lang.t("Haulikko ei heitä noppaa: se osuu kaikkiin vihollisiin kartion alueella. Korkea suoja pysäyttää koko vaurion ja matala suoja suurimman osan."),
 		Lang.t("Jousi on äänetön, mutta ampuu vain kerran vuorossa. Norsupyssyn laukaus maksaa 2 toimintoa."),
+		Lang.t("Panoksia on rajallisesti: mukaan mahtuu 10 lippaallista joka lajia, ja lisää saa asekaupasta. Haulikko ja sahattu haulikko käyttävät samoja."),
+		Lang.t("Panokset voivat loppua myös viholliselta. Kaatuneelta saat vain ne, jotka ovat hänen lippaassaan."),
+		Lang.t("Tulinuoli sytyttää kohteen ruudun ja myrkkynuoli myrkyttää kohteen. Valitse nuoli näppäimellä [H]."),
 	]
 	for id: String in Rules.section("weapons"):
 		var gun := Rules.weapon(id)
@@ -155,6 +158,7 @@ static func _bombs() -> Array:
 				Lang.f(", %d-%d vauriota%s", [int(item["damage"][0]), int(item["damage"][1]), Lang.t(" vuorossa") if item.has("turns") else ""]) if item.has("damage") else Lang.t(", estää näkemisen"),
 				Lang.f(", kestää %d vuoroa", int(item["turns"])) if item.has("turns") else ""]))
 	return out + [
+		Lang.f("Dynamiitti, savupommit, polttopullot ja naulapommit käyttävät samoja paikkoja: mukaan mahtuu yhteensä %d, perkillä Isommat taskut %d. Loput ovat varastossa, muistikirjan sivulla Aseet.", [int(Rules.section("campaign")["throw_slot"]), int(Rules.section("campaign")["throw_slot"]) + 2]),
 		Lang.f("Dynamiitti räjähtää %s vuoron kuluttua. Et tiedä tarkkaa hetkeä, joten mene kauas. Suojan takana vaurio puolittuu.", _span(Rules.weapon("tnt")["fuse_turns"])),
 		Lang.t("Ansalanka räjähtää, kun vihollinen astuu siihen tai sen viereen."),
 		Lang.f("Ruutitynnyri räjähtää, kun se hajoaa: halkaisija %d, %s vauriota, ja osa ruuduista syttyy palamaan.", [int(keg["blast_diameter"]), _span(keg["damage"])]),

@@ -463,7 +463,7 @@ class WeaponSlot extends Button:
 		var step: float = _look()[0].x + (4.0 if _ammo[1] < 7 else 2.0)
 		for i: int in _ammo[1]:
 			_draw_round(Vector2(16 + i * step, y), i < _ammo[0])
-		Style.write(self, Vector2(20 + _ammo[1] * step, y + 15), str(_ammo[0]), 16, PAPER if _ammo[0] > 0 else Color("e0604a"))
+		Style.write(self, Vector2(20 + _ammo[1] * step, y + 15), str(_ammo[0]) if _ammo.size() < 3 else "%d/%d" % [_ammo[0], _ammo[2]], 16, PAPER if _ammo[0] > 0 else Color("e0604a"))
 
 	## Panoksen kuva: koko, väri, päädyn väri ja päädyn korkeus (negatiivinen = alareuna).
 	func _look() -> Array:

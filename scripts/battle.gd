@@ -101,6 +101,7 @@ static var map_seed := 0               # 0 = arvotaan
 
 const SENSE := Color(1.0, 0.25, 0.15, 0.6)
 const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail", "trap"]
+const ARROWS: Array[String] = ["fire_arrow", "poison_arrow"]
 const CARRIED: Array[String] = ["tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug"]
 
 enum State { PLAYER, BUSY, ENEMY, OVER }
@@ -499,8 +500,10 @@ func _prepare_units(difficulty: int) -> void:
 	player.tnt = int(s["tnt"])
 	player.bandages = int(s["bandages"])
 	player.kits = int(s["kits"])
-	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate"]:
+	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate", "fire_arrow", "poison_arrow"]:
 		player.items[id] = int(s[id])
+	if not Campaign.plenty:
+		player.set_rounds(s["rounds"])
 	_wear_plate(player)
 	player.perks = s["perks"]
 	player.show_tnt()
@@ -1233,7 +1236,7 @@ func _hunt(unit: Unit) -> bool:
 		_stand_up(unit)
 	var gun: String = unit.weapons[0]
 	while unit.actions > 0 and unit.hp > 0 and state != State.OVER:
-		if _smart(unit, "reload") and unit.ammo[gun] < unit.capacity(gun):
+		if _smart(unit, "reload") and unit.can_reload(gun):
 			unit.actions -= 1
 			unit.reload(gun)
 			_sounds.play("reload", unit.position)
@@ -1517,9 +1520,43 @@ func _best_gun_first(unit: Unit, target: Unit) -> void:
 	unit.weapons = best
 
 
+## Vihollisella on 40-100 % enimmäismäärästä panoksia (kohta 177). Arvotaan omilla nopilla hänen ensimmäisellä vuorollaan.
+func _ration(unit: Unit) -> void:
+	if unit.side != 1 or unit.rationed:
+		return
+	unit.rationed = true
+	var part: Array = Rules.section("campaign")["foe_rounds"]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([map_seed, "panokset", enemies.find(unit)])
+	var share := dice.randf_range(float(part[0]), float(part[1]))
+	for kind: String in unit.rounds:
+		var most := int(Rules.section("rounds")[kind]["max"])
+		unit.rounds[kind] = maxi(0, unit.rounds[kind] - roundi(most * (1.0 - share)))
+
+
+## Panokset loppuivat: toinen ase käteen tai kohti lähitaistelua. Palauttaa false, jos kumpikaan ei onnistu.
+func _run_dry(unit: Unit, aim: Vector3i) -> bool:
+	for i in range(1, unit.weapons.size()):
+		if unit.ammo[unit.weapons[i]] > 0 or unit.can_reload(unit.weapons[i]):
+			unit.weapons.push_front(unit.weapons.pop_at(i))
+			unit.hold(unit.weapons[0])
+			return true
+	if unit.prone:
+		unit.actions -= 1
+		unit.set_prone(false)
+		return true
+	var path := _path_towards(unit, aim, unit.move_range)
+	if path.is_empty():
+		return false
+	_say(unit, Lang.t("panokset loppuivat"), Lang.t("Panokset loppu!"), Color("ffd890"))
+	await _move_unit(unit, path, 1)
+	return true
+
+
 ## Tekoälyn vuoro. Sama koodi ohjaa vihollisia ja tovereita.
 func _run_unit(unit: Unit) -> void:
 	_mind_fire(unit)
+	_ration(unit)
 	if _sits_out(unit):
 		await _beat(unit, 0.5)
 		return
@@ -1664,7 +1701,13 @@ func _run_unit(unit: Unit) -> void:
 			unit.actions = unit.actions - 1 if unit.shots_left > 1 else 0
 			await _shoot(unit, gun, "slug", target, 0)
 			continue
-		if unit.ammo[gun] == 0 and unit.quick.get(gun, 0) == 0 and unit.actions >= 2 and not moved and not unit.prone and _smart(unit, "reload"):
+		if unit.ammo[gun] == 0 and not unit.can_reload(gun) and not fleeing:
+			if not await _run_dry(unit, aim):
+				break
+			gun = unit.weapons[0]
+			await _beat(unit, 0.25)
+			continue
+		if unit.ammo[gun] == 0 and unit.can_reload(gun) and unit.quick.get(gun, 0) == 0 and unit.actions >= 2 and not moved and not unit.prone and _smart(unit, "reload"):
 			var shelter := EnemyAI.hide_path(grid, unit, eyes, danger)   # tyhjän aseen kanssa ensin suojaan
 			if not shelter.is_empty():
 				await _move_unit(unit, shelter, 1)
@@ -1672,7 +1715,7 @@ func _run_unit(unit: Unit) -> void:
 				await _beat(unit, 0.25)
 				continue
 		var unseen := value <= 0.0 and not spotted and not fleeing and _smart(unit, "reload")
-		if unit.ammo[gun] == 0 or (unseen and unit.ammo[gun] < unit.capacity(gun) and (moved or unit.ammo[gun] * 2 <= unit.capacity(gun))):
+		if unit.can_reload(gun) and (unit.ammo[gun] == 0 or unseen and unit.ammo[gun] < unit.capacity(gun) and (moved or unit.ammo[gun] * 2 <= unit.capacity(gun))):
 			if unit.quick.get(gun, 0) > 0:
 				unit.quick[gun] -= 1
 			else:
@@ -1682,7 +1725,7 @@ func _run_unit(unit: Unit) -> void:
 			_say(unit, Lang.t("lataa aseen"), Lang.t("Lataa"))
 			await _beat(unit, 0.6)
 			continue
-		var can_shoot: bool = unit.shots_left > 0 and value > 0.0 and unit.fired.get(gun, 0) < int(Rules.weapon(gun).get("max_shots", 99))
+		var can_shoot: bool = unit.shots_left > 0 and unit.ammo[gun] > 0 and value > 0.0 and unit.fired.get(gun, 0) < int(Rules.weapon(gun).get("max_shots", 99))
 		if can_shoot and Rules.weapon(gun).get("actions", 1) > 1 and not danger.has(unit.cell):
 			# Norsupyssyllä tähdätään näkyvästi vuoro ennen laukausta.
 			unit.actions = 0
@@ -1750,11 +1793,11 @@ func _run_unit(unit: Unit) -> void:
 			unit.set_prone(true)
 			_say(unit, Lang.t("menee maihin"))
 			await _beat(unit, 0.4)
-		elif unit.stat("dual") > 0.0 and unit.weapons.any(func(id: String) -> bool: return unit.ammo[id] == 0):
+		elif unit.stat("dual") > 0.0 and unit.weapons.any(func(id: String) -> bool: return unit.ammo[id] == 0 and unit.can_reload(id)):
 			# Kahden aseen toinen puoli ladataan toiminnolla, kuten pelaajallakin.
 			unit.actions -= 1
 			for id: String in unit.weapons:
-				if unit.ammo[id] == 0:
+				if unit.ammo[id] == 0 and unit.can_reload(id):
 					unit.reload(id)
 					_sounds.play("reload", unit.position)
 					break
@@ -1893,7 +1936,7 @@ func _recover(unit: Unit) -> void:
 		if _ai_treat(unit, 0.0):
 			await _beat(unit, 0.6)
 			continue
-		var empty: Array = unit.weapons.filter(func(gun: String) -> bool: return unit.ammo[gun] < unit.capacity(gun))
+		var empty: Array = unit.weapons.filter(func(gun: String) -> bool: return unit.can_reload(gun))
 		if empty.is_empty():
 			return
 		unit.actions -= 1
@@ -2217,7 +2260,7 @@ func _finish(outcome: String) -> void:
 		items.erase("trap")   # käyttämättömät lainalangat palautetaan
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
-		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
+		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "rounds": {} if Campaign.plenty else player.all_rounds(), "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()}
 		var gained := Campaign.finish(result)
 		if outcome == "death" and not ironman and not _death.get("slayer", {}).is_empty():
@@ -3781,13 +3824,13 @@ func _parting_act(unit: Unit) -> void:
 				and unit.fired.get(gun, 0) < int(Rules.weapon(gun).get("max_shots", 99)):
 			unit.actions = unit.actions - int(Rules.weapon(gun).get("actions", 1)) if unit.shots_left > 1 else 0
 			await _ai_shoot(unit, gun, target)
-		elif unit.ammo[gun] == 0 or (unit.ammo[gun] < unit.capacity(gun) and unit.bandages + unit.kits <= 0):
+		elif unit.can_reload(gun) and (unit.ammo[gun] == 0 or unit.bandages + unit.kits <= 0):
 			unit.actions -= 1
 			unit.reload(gun)
 			_sounds.play("reload", unit.position)
 			_say(unit, Lang.t("lataa aseen"), Lang.t("Lataa"))
 		elif not _ai_treat(unit, 0.0):
-			if unit.ammo[gun] >= unit.capacity(gun):
+			if not unit.can_reload(gun):
 				return
 			unit.actions -= 1
 			unit.reload(gun)
@@ -4293,6 +4336,8 @@ func _modes(id: String) -> Array[String]:
 		out.append("head")
 		if player.stat("fan") > 0.0 and Rules.has_tag(id, "revolver"):
 			out.append("fan")
+		if Rules.has_tag(id, "bow"):
+			out.append_array(ARROWS.filter(func(arrow: String) -> bool: return player.count(arrow) > 0))
 		if _partner(id) != "":
 			out.append_array(["dual", "dual_head"])
 	return out
@@ -4313,7 +4358,7 @@ func _mode_name() -> String:
 		return Lang.t("1 piippu")
 	if Rules.has_tag(weapon, "melee") and mode == "":
 		return "isku"
-	return {"slug": Lang.t("täyteisluoti"), "": "vartalo", "head": Lang.t("pää"), "both": Lang.t("2 piippua"), "throw": "heitto", "rain": Lang.t("2 heittoa"), "kick": "potku", "sweep": "kaari",
+	return {"fire_arrow": Lang.t("tulinuoli"), "poison_arrow": Lang.t("myrkkynuoli"), "slug": Lang.t("täyteisluoti"), "": "vartalo", "head": Lang.t("pää"), "both": Lang.t("2 piippua"), "throw": "heitto", "rain": Lang.t("2 heittoa"), "kick": "potku", "sweep": "kaari",
 			"double": Lang.t("2 iskua"), "fan": Lang.t("Pikasarja"), "dual": Lang.t("2 asetta"), "dual_head": Lang.t("2 asetta, pää"), "watch": "vartio"}[mode]
 
 
@@ -4406,7 +4451,7 @@ func try_attack(c: Vector3i) -> bool:
 	elif Rules.weapon(used).has("cone_deg") and how != "slug":
 		await _fire_shotgun(player, used, c, 2 if how == "both" else 1, aim["targets"])
 	elif not grid.units.has(c):
-		await _fire_at_prop(player, c, used, "slug" if how == "slug" else used)
+		await _fire_at_prop(player, c, used, "slug" if how == "slug" else used, how)
 	else:
 		await _shoot(player, used, how, grid.units[c], extra)
 	if _kills > before and player.stat("next") > 0.0 and not _next_used:
@@ -4463,8 +4508,8 @@ func _shoot(shooter: Unit, id: String, how: String, target: Unit, extra: int) ->
 			if target.hp > 0:
 				await _fire_gun(shooter, target, id, false, "fan", int(penalties[i]), i > 0)
 		return
-	if how == "slug":
-		await _fire_gun(shooter, target, id, false, "slug")
+	if how == "slug" or how in ARROWS:
+		await _fire_gun(shooter, target, id, false, how)
 		return
 	if extra != 0:
 		var other := _partner(id, shooter)
@@ -4490,7 +4535,7 @@ func _why_not() -> String:
 	if weapon in THROWN and player.count(weapon) <= 0:
 		return Lang.f("%s on loppu", Rules.weapon(weapon)["name"])
 	if player.ammo.get(weapon, 1) == 0:
-		return Lang.t("Ase on tyhjä. [R] lataa")
+		return Lang.t("Ase on tyhjä. [R] lataa") if player.can_reload(weapon) else Lang.t("Panokset loppuivat")
 	if player.actions < int(Rules.weapon(weapon).get("actions", 1)):
 		return Lang.f("Vaatii %d toimintoa", int(Rules.weapon(weapon).get("actions", 1)))
 	return Lang.t("Ei hyökkäyksiä jäljellä tällä vuorolla")
@@ -4965,7 +5010,11 @@ func _fire_gun(shooter: Unit, target: Unit, id: String, headshot := false, how :
 	_spend_shot(shooter, id, 1, at, not ready)
 	if how == "slug":
 		shooter.add_item("slug", -1)
+		shooter.give_back(id)
 		_blame(shooter, "slug")
+	elif how in ARROWS:
+		shooter.add_item(how, -1)
+		shooter.give_back(id)
 	if headshot and stats.get("aim", false):
 		shooter.aim_used = true
 	var to := target.position + Vector3(0, target.aim_height(headshot), 0)
@@ -4978,6 +5027,11 @@ func _fire_gun(shooter: Unit, target: Unit, id: String, headshot := false, how :
 	if result["hit"]:
 		var damage := _land(shooter, target, kind, info, stats, result["line"], headshot)
 		_after_hit(shooter, kind, at, damage)
+		if how == "poison_arrow" and is_instance_valid(target) and target.hp > 0:
+			target.poison = int(Rules.section("unique")["venom_turns"])
+			_float(target, Vector3(0, 1.2, 0), Lang.t("Myrkytys"), Color("90e050"))
+		elif how == "fire_arrow" and state != State.OVER:
+			_ignite(at, shooter, [at] as Array[Vector3i])
 	else:
 		_float(target, Vector3.ZERO, Lang.t("Huti"), Color.WHITE)
 		_sounds.play("miss", target.position)
@@ -5125,17 +5179,23 @@ func _thing(c: Vector3i) -> Prop:
 
 
 ## Laukaus suoraan esteeseen.
-func _fire_at_prop(shooter: Unit, c: Vector3i, id: String, kind := id) -> void:
+func _fire_at_prop(shooter: Unit, c: Vector3i, id: String, kind := id, how := "") -> void:
 	shooter.face(c)
 	await shooter.draw(id)
 	var damage := Combat.roll(rng, _limits(kind, shooter.stats(kind)))
 	_spend_shot(shooter, id, 1, c)
 	if kind == "slug":
 		shooter.add_item("slug", -1)
+		shooter.give_back(id)
+	elif how in ARROWS:
+		shooter.add_item(how, -1)
+		shooter.give_back(id)
 	_effects.tracer(shooter.muzzle(), Unit.cell_to_world(c) + Vector3(0, 0.6, 0))
 	_damage_prop(_thing(c), roundi(damage * _prop_factor(kind, _thing(c))), shooter.cell)
 	if shooter.stat("shrapnel") > 0.0 and Rules.has_tag(id, "norsu"):
 		_shrapnel(shooter, c, roundi(damage * float(Rules.section("techniques")["shrapnel"])))
+	if how == "fire_arrow" and state != State.OVER:
+		_ignite(c, shooter, [c] as Array[Vector3i])
 	_settle()
 	await _pause(0.5)
 
@@ -5152,6 +5212,7 @@ func _spend_shot(shooter: Unit, id: String, amount: int, aim: Vector3i, counts :
 	shooter.ammo[id] -= amount
 	if shooter.has_ap(id):
 		shooter.add_item("ap", -1)
+		shooter.give_back(id)
 	shooter.face(aim)
 	shooter.recoil()
 	_sounds.play(Sounds.of_weapon(id), shooter.position)
@@ -5401,6 +5462,10 @@ func _drop_loot(unit: Unit) -> void:
 	if not guns.is_empty():
 		var whole: bool = Rules.base(guns[0]) == "knife" or (unit == _boss and _rival.is_empty())   # tarinapomon ase on ehjä
 		found["guns"] = [Rules.with_mark(guns[0], "" if whole else "0")]
+	for id: String in unit.weapons:   # vain lippaassa olevat (kohta 177)
+		if unit.side == 1 and unit.ammo.get(id, 0) > 0:
+			var kind: String = "rounds:" + Rules.weapon(id)["rounds"]
+			found[kind] = found.get(kind, 0) + unit.ammo[id]
 	if found.is_empty():
 		return
 	var node := Voxels.build(Voxels.loot_bag(), Voxels.PERSON_SIZE * 1.3, Vector3(-0.5, 0, -0.5))
@@ -5411,6 +5476,11 @@ func _drop_loot(unit: Unit) -> void:
 
 func _gain(more: Dictionary) -> void:
 	for id: String in more:
+		if id.begins_with("rounds:"):   # heti käyttöön, sen verran kuin mahtuu
+			var kind := id.trim_prefix("rounds:")
+			var room := int(Rules.section("rounds")[kind]["max"]) - int(player.all_rounds().get(kind, 0))
+			player.rounds[kind] = int(player.rounds.get(kind, 0)) + clampi(more[id], 0, maxi(0, room))
+			continue
 		loot[id] = loot.get(id, []) + more[id] if id == "guns" else loot.get(id, 0) + more[id]
 
 
@@ -6718,7 +6788,7 @@ func _can_use(id: String) -> bool:
 	return player.ammo[id] > 0 and (mode == "watch" or player.shots_left > 0) and player.fired.get(id, 0) < int(data.get("max_shots", 99))
 
 func _needs_reload(id: String) -> bool:
-	return player.ammo.has(id) and player.ammo[id] < player.capacity(id)
+	return player.ammo.has(id) and player.can_reload(id)
 
 
 ## Lataa tähdättävän aseen, muuten sen jossa on vähiten jäljellä suhteessa kokoon.
@@ -6729,7 +6799,7 @@ func _reload_target() -> String:
 	var best_part := 1.0
 	for id: String in player.weapons:
 		var part := float(player.ammo[id]) / float(player.capacity(id))
-		if part < best_part:
+		if part < best_part and player.can_reload(id):
 			best = id
 			best_part = part
 	return best
@@ -6761,7 +6831,7 @@ func _refresh_player_view() -> void:
 	var ammo := {"tnt": [player.count(thrown), maxi(player.count(thrown), 1)], "knife": [player.knives.size(), _knife_limit()], "trap": [player.count("trap"), _traps], "bandage": [player.bandages, maxi(player.bandages, 1)]}
 	var usable := {"tnt": any, "knife": any, player.melee_weapon: any, "trap": any, "bandage": any and player.bandages > 0}
 	for id: String in player.weapons:
-		ammo[id] = [player.ammo[id], player.capacity(id)]
+		ammo[id] = [player.ammo[id], player.capacity(id), player.spare(id)]
 		usable[id] = any or _can_use(id)
 	_hud.show_guns(ammo, usable, "knife" if weapon == "fists" else ("tnt" if weapon in THROWN and weapon != "trap" else weapon))
 	_hud.show_buttons({

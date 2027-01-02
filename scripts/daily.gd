@@ -57,7 +57,7 @@ static func setup(date: String) -> Dictionary:
 		"daily": date, "objective": objective, "kind": pick.call(kinds), "seed": dice.randi_range(1, 99999),
 		"biome": pick.call(Biomes.ALL.keys()), "difficulty": int(rules["skulls"]), "setting": "normal", "hour": float(dice.randi_range(7, 21)),
 		"person": _dressed(Pals.roll(dice)["person"], date), "perks": perks, "weapons": weapons,
-		"melee": "" if Rules.base(blade) == "knife" else blade, "tnt": 2, "bandages": 2, "kits": 0, "knives": 2 if Rules.base(blade) == "knife" else 0, "healed": 4,
+		"melee": "" if Rules.base(blade) == "knife" else blade, "tnt": 1, "bandages": 2, "kits": 0, "knives": 2 if Rules.base(blade) == "knife" else 0, "healed": 4,
 		"items": {"smoke": 1, "fire": 1, "nail": 0, "ap": 0, "slug": 0, "plate": dice.randi_range(0, 1)},
 	}
 

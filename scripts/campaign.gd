@@ -18,6 +18,10 @@ static var state: Dictionary = {}
 static var draft: Dictionary = {}     # nimetty hahmo, jonka seikkailu ei ole vielä alkanut (esim. prologi jäi kesken)
 
 
+const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail"]   # samassa slotissa (kohta 178)
+static var plenty := false            # testit: panokset eivät lopu
+
+
 # --- Aloitus ja tallennus ---
 
 ## person: aseenkantolupa {"first", "last", "woman"}.
@@ -27,11 +31,13 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 	state = {
 		"uid": "%d-%d" % [int(Time.get_unix_time_from_system()), randi()], "ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
-		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "plate": 0, "healed": 0, "kill_points": 0, "stock": {}, "refill": {},
+		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "fire_arrow": 0, "poison_arrow": 0, "plate": 0, "chest": {}, "rounds": {}, "healed": 0, "kill_points": 0, "stock": {}, "refill": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0,
 		"late": false, "new_pay": true, "wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
 	}
+	for kind: String in _round_kinds():
+		state["rounds"][kind] = int(Rules.section("rounds")[kind]["clip"]) * int(rules["start_clips"])
 	fill_bosses()
 	sign_license(person)
 	draft = {}
@@ -71,7 +77,7 @@ static func resume() -> bool:
 
 ## Vanhoista tallennuksista puuttuu uusia tietoja, ja niissä voi olla poistettuja perkkejä.
 static func _update_old_save() -> void:
-	for key: String in ["kits", "cloth", "iron", "alcohol", "healed", "powder", "smoke", "fire", "nail", "ap", "slug", "plate"]:
+	for key: String in ["kits", "cloth", "iron", "alcohol", "healed", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "fire_arrow", "poison_arrow"]:
 		if not state.has(key):
 			state[key] = 0
 	for extra: Array in [["farm", []], ["road", []], ["deeds", {}], ["known", []], ["reputation", 0], ["tries", 0], ["successes", 0]]:
@@ -98,6 +104,10 @@ static func _update_old_save() -> void:
 		state["knives"] = [new_knife()]
 		state["tally"] = {}
 		state["earned"] = 0
+	if not state.has("rounds"):   # kohta 177: vanha tallennus saa täydet panokset
+		state["rounds"] = {}
+		for kind: String in _round_kinds():
+			state["rounds"][kind] = rounds_max(kind)
 	if not state.has("kill_points"):
 		state["kill_points"] = number("kills") / int(Rules.section("campaign")["kills_per_point"])
 	# Poistetut varusteet hyvitetään.
@@ -130,6 +140,14 @@ static func _update_old_save() -> void:
 			roll_missions()
 	var known: Array = state["perks"].filter(func(id: String) -> bool: return Rules.section("perks").has(id))
 	# "sitkea" oli vanhassakin puussa: perkin pitää myös olla puussa ehjän ketjun päässä.
+	if not state.has("chest"):   # kohta 178: slottiin mahtumattomat heitettävät varastoon
+		state["chest"] = {}
+		for id: String in ["smoke", "fire", "nail", "tnt"]:
+			while throw_room() < 0 and number(id) > 0:
+				stow(id)
+	for id: String in Rules.section("shop"):
+		if state.has("stock") and not state["stock"].has(id):
+			state["stock"][id] = full_stock(id)
 	known = known.filter(func(id: String) -> bool:
 			var needs: String = Rules.section("perks")[id]["needs"]
 			return needs == "" or needs in known)
@@ -358,11 +376,92 @@ static func refill_in(id: String) -> int:
 	return 0 if in_stock(id) >= full_stock(id) else maxi(1, int(state["refill"].get(id, 0)) - number("day"))
 
 
+## Omien aseiden panoslajit, myös varastossa olevien.
+static func _round_kinds() -> Array:
+	var out: Array = []
+	for id: String in state["arms"].values() + state["stash"]:
+		var kind: String = Rules.weapon(id).get("rounds", "") if id != "" else ""
+		if kind != "" and not kind in out:
+			out.append(kind)
+	return out
+
+
+## Asekaupassa näkyvät lajit: omien aseiden ja ne, joita on jo.
+static func round_kinds() -> Array:
+	return Rules.section("rounds").keys().filter(func(kind: String) -> bool: return rounds(kind) > 0 or kind in _round_kinds())
+
+
+static func rounds(kind: String) -> int:
+	return int(state["rounds"].get(kind, 0))
+
+
+static func rounds_max(kind: String) -> int:
+	return int(Rules.section("rounds")[kind]["max"])
+
+
+static func buy_rounds(kind: String, amount: int) -> bool:
+	if amount <= 0 or rounds(kind) + amount > rounds_max(kind) or not pay(cost(Rules.section("rounds")[kind]["price"]) * amount):
+		return false
+	state["rounds"][kind] = rounds(kind) + amount
+	save()
+	return true
+
+
+static func sell_rounds(kind: String, amount: int) -> bool:
+	if amount <= 0 or rounds(kind) < amount:
+		return false
+	state["rounds"][kind] = rounds(kind) - amount
+	state["money"] = number("money") + resale("rounds", kind) * amount
+	save()
+	return true
+
+
+## Ostettu ase tulee ladattuna.
+static func _load_new(id: String) -> void:
+	var kind: String = Rules.weapon(id).get("rounds", "")
+	if kind != "":
+		state["rounds"][kind] = mini(rounds_max(kind), rounds(kind) + int(Rules.weapon(id)["capacity"]))
+
+
+## "Side  1 / 3". Heitettävistä oma määrä ja yhteisen slotin tilanne.
+static func carried(id: String, called: String) -> String:
+	if id in THROWN:
+		return Lang.f("%s  %d (paikkoja %d / %d)", [called, number(id), throw_slot() - throw_room(), throw_slot()])
+	return Lang.f("%s  %d / %d", [called, number(id), max_of(id)])
+
+
+static func throw_slot() -> int:
+	return int(Rules.section("campaign")["throw_slot"]) + 2 * int(effects().get("pockets", 0))
+
+
+static func throw_room() -> int:
+	return throw_slot() - THROWN.reduce(func(sum: int, id: String) -> int: return sum + number(id), 0)
+
+
+## Heitettävä varastoon tai sieltä mukaan.
+static func stow(id: String) -> bool:
+	if number(id) <= 0:
+		return false
+	state[id] = number(id) - 1
+	state["chest"][id] = int(state["chest"].get(id, 0)) + 1
+	return true
+
+
+static func unstow(id: String) -> bool:
+	if int(state["chest"].get(id, 0)) <= 0 or throw_room() <= 0:
+		return false
+	state[id] = number(id) + 1
+	state["chest"][id] = int(state["chest"][id]) - 1
+	return true
+
+
 ## Montako tarviketta mahtuu mukaan.
 static func max_of(id: String) -> int:
 	var pockets := int(effects().get("pockets", 0))
 	if id == "knife":
 		return int(Rules.section("melee")["max_knives"]) + pockets * 2
+	if id in THROWN:
+		return number(id) + maxi(0, throw_room())
 	var rules: Dictionary = Rules.section("recipes")[id] if Rules.section("recipes").has(id) else Rules.section("shop")[id]
 	return int(rules["max"]) + pockets
 
@@ -390,10 +489,15 @@ static func parts_of(id: String) -> Dictionary:
 	return recipe["cheap"] if effects().has("cheap") and recipe.has("cheap") else recipe["parts"]
 
 
+## Naulapommi vie slotista siihen käytetyn dynamiitin paikan.
+static func swaps(id: String) -> bool:
+	return id in THROWN and parts_of(id).keys().any(func(part: String) -> bool: return part in THROWN)
+
+
 static func can_craft(id: String) -> bool:
 	var recipe: Dictionary = Rules.section("recipes")[id]
 	var parts := parts_of(id)
-	return recipe["perk"] in state["perks"] and number(id) < max_of(id) \
+	return recipe["perk"] in state["perks"] and (number(id) < max_of(id) or swaps(id)) \
 			and parts.keys().all(func(part: String) -> bool: return number(part) >= int(parts[part]))
 
 
@@ -580,6 +684,7 @@ static func buy_weapon(id: String) -> bool:
 		state["knives"].append({"tier": Rules.tier(id), "mods": Rules.mods(id)})
 	else:
 		_take_gun(id)
+		_load_new(id)
 	save()
 	return true
 
@@ -1109,6 +1214,8 @@ static func finish(result: Dictionary) -> Dictionary:
 		meet("boss_" + mission["series"])
 	for key: String in result.get("items", {}):
 		state[key] = int(result["items"][key])
+	for kind: String in result.get("rounds", {}):
+		state["rounds"][kind] = clampi(int(result["rounds"][kind]), 0, rounds_max(kind))
 	state["knives"] = result.get("knives", state["knives"])   # ennen saalista: muuten saaliin puukko katoaisi
 	out["loot"] = _keep_loot(result.get("loot", {}))
 	state["fallen"] = []
@@ -1251,6 +1358,8 @@ static func _keep_loot(loot: Dictionary) -> Dictionary:
 
 
 static func item_name(id: String) -> String:
+	if id.begins_with("rounds:"):
+		return Rules.section("rounds")[id.trim_prefix("rounds:")]["name"]
 	return Rules.section("shop")[id]["name"] if Rules.section("shop").has(id) else Rules.section("recipes")[id]["name"]
 
 
@@ -1611,7 +1720,7 @@ static func memory_of(grave: Dictionary) -> Dictionary:
 	if known.call(arms.get("one2", "")) and effects_of(perks).has("dual"):
 		weapons.insert(1, arms["one2"] + (":2" if arms["one2"] == one else ""))
 	var items := {}
-	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate"]:
+	for id: String in ["smoke", "fire", "nail", "ap", "slug", "plate", "fire_arrow", "poison_arrow"]:
 		items[id] = int(grave.get(id, 0))
 	return {"weapons": weapons, "melee": arms.get("melee", "") if known.call(arms.get("melee", "")) else "", "items": items, "perks": perks,
 			"gear": grave.get("gear", []), "healed": int(grave.get("healed", 0)), "person": grave.get("person", {}), "knives": grave.get("knives", []).size(), "own_knives": grave.get("knives", []),
@@ -1624,7 +1733,7 @@ static func bury(killer: String, tally: Dictionary, cause := "", retired := fals
 		remember_rival(load("res://scripts/foes.gd").as_real(slayer))   # foes.gd lataa tämän tiedoston
 	_add_tally(tally)
 	var grave := {"killer": killer, "cause": cause, "retired": retired, "story": state["story"], "person": state.get("person", {}), "date": Time.get_date_string_from_system(), "max_hp": max_hp(), "farm": state.get("farm", []), "helped": int(state.get("deeds", {}).get("helped", 0))}
-	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:
+	for key: String in ["level", "day", "wins", "kills", "earned", "perks", "gear", "injuries", "healed", "arms", "stash", "knives", "powder", "smoke", "fire", "nail", "ap", "slug", "fire_arrow", "poison_arrow", "plate", "cloth", "iron", "alcohol", "tally", "ironman", "tnt", "bandages", "kits", "money"]:
 		grave[key] = state[key]
 	var all := graves()
 	if all.is_empty() and FileAccess.file_exists(grave_path):

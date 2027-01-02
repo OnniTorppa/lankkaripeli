@@ -35,13 +35,13 @@
     "cover_angle_deg": 60
   },
   "weapons": {
-    "revolver": { "name": "Revolveri", "price": 100, "class": "one", "tags": ["pistol", "revolver"], "capacity": 6, "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
-    "pistol": { "name": "Pistooli", "price": 250, "class": "one", "tags": ["pistol", "pistooli"], "capacity": 11, "damage": [15, 30], "hit": 2, "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
-    "sawnoff": { "name": "Sahattu haulikko", "price": 200, "class": "one", "tags": ["pistol", "shotgun", "sawnoff"], "capacity": 2, "damage": [35, 55], "damage_both": [75, 105], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 90, "optimal_range": 3, "range": 3, "half_cover_absorb": 0.75 },
-    "shotgun": { "name": "Haulikko", "price": 250, "class": "two", "tags": ["shotgun", "haulikko"], "capacity": 2, "damage": [40, 60], "damage_both": [80, 110], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 35, "optimal_range": 4, "range": 4, "half_cover_absorb": 0.75 },
-    "rifle": { "name": "Kivääri", "price": 450, "class": "two", "tags": ["rifle", "kivaari"], "capacity": 4, "damage": [40, 55], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_min": 4, "optimal_range": 8, "penalty_per_tile": -1 },
-    "elephant": { "name": "Norsupyssy", "price": 600, "class": "two", "tags": ["rifle", "norsu"], "capacity": 1, "damage": [80, 120], "crit_chance": 0, "optimal_range": 8, "penalty_per_tile": -1, "actions": 2, "max_shots": 1, "prop_multiplier": 3, "metal_multiplier": 1 },
-    "bow": { "name": "Jousi", "price": 150, "class": "two", "tags": ["rifle", "bow"], "capacity": 6, "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 5, "penalty_per_tile": -1, "max_shots": 1, "silent": true },
+    "revolver": { "name": "Revolveri", "price": 100, "class": "one", "tags": ["pistol", "revolver"], "capacity": 6, "rounds": "revolver", "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
+    "pistol": { "name": "Pistooli", "price": 250, "class": "one", "tags": ["pistol", "pistooli"], "capacity": 11, "rounds": "pistol", "damage": [15, 30], "hit": 2, "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 6, "penalty_per_tile": -1 },
+    "sawnoff": { "name": "Sahattu haulikko", "price": 200, "class": "one", "tags": ["pistol", "shotgun", "sawnoff"], "capacity": 2, "rounds": "shell", "damage": [35, 55], "damage_both": [75, 105], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 90, "optimal_range": 3, "range": 3, "half_cover_absorb": 0.75 },
+    "shotgun": { "name": "Haulikko", "price": 250, "class": "two", "tags": ["shotgun", "haulikko"], "capacity": 2, "rounds": "shell", "damage": [40, 60], "damage_both": [80, 110], "crit_chance": 0.05, "crit_chance_both": 0.10, "cone_deg": 35, "optimal_range": 4, "range": 4, "half_cover_absorb": 0.75 },
+    "rifle": { "name": "Kivääri", "price": 450, "class": "two", "tags": ["rifle", "kivaari"], "capacity": 4, "rounds": "rifle", "damage": [40, 55], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_min": 4, "optimal_range": 8, "penalty_per_tile": -1 },
+    "elephant": { "name": "Norsupyssy", "price": 600, "class": "two", "tags": ["rifle", "norsu"], "capacity": 1, "rounds": "elephant", "damage": [80, 120], "crit_chance": 0, "optimal_range": 8, "penalty_per_tile": -1, "actions": 2, "max_shots": 1, "prop_multiplier": 3, "metal_multiplier": 1 },
+    "bow": { "name": "Jousi", "price": 150, "class": "two", "tags": ["rifle", "bow"], "capacity": 6, "rounds": "arrow", "damage": [25, 40], "headshot_multiplier": 3, "crit_chance": 0.10, "optimal_range": 5, "penalty_per_tile": -1, "max_shots": 1, "silent": true },
     "knife": { "name": "Puukko", "price": 40, "class": "melee", "tags": ["melee", "knife"], "damage": [20, 35], "crit_chance": 0.10, "throw_range": 4, "throw_crit": 0.40 },
     "fists": { "name": "Nyrkit", "class": "melee", "tags": ["melee"], "damage": [10, 15], "crit_chance": 0.10 },
     "pick": { "name": "Hakku", "price": 110, "class": "melee", "tags": ["melee", "heavy", "pick"], "damage": [45, 60], "hit": -2, "crit_chance": 0.05, "prop_multiplier": 5, "metal_multiplier": 0 },
@@ -257,7 +257,7 @@
     "petty": ["varasti karjaa", "huijasi korteissa", "varasti hevosen", "poltti ladon", "ryösti postivaunut", "pakeni vankilasta", "jätti saluunan laskun maksamatta", "möi väärää lääkettä"],
     "major_kills": 3, "branch": [1, 2, 3, 4, 5], "grow_hp": 10, "escape_hp": 0.3, "escape_actions": 0.5, "max_escapes": 3, "double_shot_skulls": 3, "least_skulls": 3 },
   "campaign": {
-    "start_money": 60, "start_tnt": 0, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": [40, 80, 140, 220, 340], "kills_per_point": 12,
+    "start_money": 60, "start_tnt": 0, "start_clips": 5, "foe_rounds": [0.4, 1.0], "throw_slot": 3, "xp_base": 150, "xp_step": 30, "kill_xp": 0, "mission_xp": [40, 80, 140, 220, 340], "kills_per_point": 12,
     "rewards": [80, 140, 230, 360, 550], "rest_price": 40, "rough_heal": 25, "doctor_price": 150, "pal_doctor": 15,
     "practice_difficulty": 1, "exit_radius": 3.5, "group_gap": 7
   },
@@ -282,12 +282,22 @@
     "tnt": { "name": "Dynamiitti", "price": 40, "max": 5, "stock": 3, "restock_days": 2, "text": "Rikkoo suojat, tuet ja kassakaapit." },
     "smoke": { "name": "Savupommi", "price": 30, "sell": 8, "max": 2, "stock": 1, "restock_days": 3, "text": "Halkaisija 5. Estää näkemisen 2 vuoroa." },
     "fire": { "name": "Polttopullo", "price": 45, "sell": 13, "max": 2, "stock": 1, "restock_days": 4, "text": "Halkaisija 3, 15-25 vauriota vuorossa. Tuli leviää puurakenteita pitkin." },
-    "cloth": { "name": "Kangas", "price": 6, "max": 10, "stock": 4, "restock_days": 1, "text": "Siteiden valmistukseen." },
+    "cloth": { "name": "Kangas", "price": 6, "max": 10, "stock": 4, "restock_days": 1, "text": "Siteiden, pommien ja tulinuolten valmistukseen." },
     "powder": { "name": "Ruuti", "price": 10, "max": 10, "stock": 4, "restock_days": 1, "text": "Räjähteiden ja luotien valmistukseen." },
-    "iron": { "name": "Rauta", "price": 15, "max": 10, "stock": 2, "restock_days": 1, "text": "Lääkärinlaukun, levyn ja luotien valmistukseen." },
-    "alcohol": { "name": "Viski", "price": 20, "max": 5, "stock": 1, "restock_days": 2, "text": "Lääkärinlaukun ja polttopullon valmistukseen." },
+    "iron": { "name": "Rauta", "price": 15, "max": 10, "stock": 2, "restock_days": 1, "text": "Lääkärinlaukun, levyn, luotien, naulapommin ja myrkkynuolten valmistukseen." },
+    "alcohol": { "name": "Viski", "price": 20, "max": 5, "stock": 1, "restock_days": 2, "text": "Lääkärinlaukun, polttopullon ja erikoisnuolten valmistukseen." },
+    "fire_arrow": { "name": "Tulinuoli", "place": "guns", "price": 20, "sell": 5, "max": 6, "stock": 3, "restock_days": 2, "text": "Osuma sytyttää kohteen ruudun." },
+    "poison_arrow": { "name": "Myrkkynuoli", "place": "guns", "price": 15, "sell": 5, "max": 6, "stock": 3, "restock_days": 2, "text": "Osuma myrkyttää: 10 vauriota vuorossa 3 vuoroa." },
     "bandages": { "name": "Side", "place": "doctor", "price": 25, "max": 3, "stock": 2, "restock_days": 1, "heal": 35, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },
     "kits": { "name": "Lääkärinlaukku", "place": "doctor", "price": 200, "sell": 35, "max": 1, "stock": 1, "restock_days": 6, "text": "Parantaa valitun vamman ja 20 % max HP:sta. Maksaa 2 toimintoa." }
+  },
+  "rounds": {
+    "revolver": { "name": "Revolverin panokset", "price": 2, "clip": 6, "max": 60 },
+    "pistol": { "name": "Pistoolin panokset", "price": 2, "clip": 11, "max": 110 },
+    "shell": { "name": "Haulikon panokset", "price": 3, "clip": 2, "max": 20 },
+    "rifle": { "name": "Kiväärin panokset", "price": 4, "clip": 4, "max": 40 },
+    "elephant": { "name": "Norsupyssyn panokset", "price": 15, "clip": 1, "max": 10 },
+    "arrow": { "name": "Nuolet", "price": 2, "clip": 6, "max": 60 }
   },
   "recipes": {
     "bandages": { "name": "Side", "perk": "siteet", "max": 3, "parts": { "cloth": 2 }, "cheap": { "cloth": 1 }, "text": "Parantaa 35 HP taistelussa, maksaa toiminnon." },
@@ -298,6 +308,8 @@
     "nail": { "name": "Naulapommi", "perk": "naula", "max": 2, "parts": { "tnt": 1, "iron": 1 }, "text": "Halkaisija 5, 50-80 vauriota. Ei riko rakennuksia." },
     "ap": { "name": "Läpäisevät luodit", "perk": "ap", "max": 6, "makes": 6, "parts": { "iron": 1, "powder": 1 }, "text": "6 luotia. Matala suoja haittaa vain -2. Ei haulikoihin." },
     "slug": { "name": "Täyteisluodit", "perk": "slug", "max": 4, "makes": 4, "parts": { "iron": 1, "powder": 1 }, "text": "4 luotia haulikkoon: yksi kohde, 60-80, 8 ruutua." },
+    "fire_arrow": { "name": "Tulinuoli", "perk": "nuolet", "max": 6, "makes": 3, "parts": { "cloth": 1, "alcohol": 1 }, "text": "3 nuolta jouseen. Osuma sytyttää kohteen ruudun." },
+    "poison_arrow": { "name": "Myrkkynuoli", "perk": "nuolet", "max": 6, "makes": 3, "parts": { "iron": 1, "alcohol": 1 }, "text": "3 nuolta jouseen. Osuma myrkyttää: 10 vauriota vuorossa 3 vuoroa." },
     "plate": { "name": "Rintalevy", "perk": "levy", "max": 1, "parts": { "iron": 2 }, "text": "Ensimmäinen vartalo-osuma puolittuu eikä tee vammaa." }
   },
   "gear": {
@@ -344,6 +356,7 @@
     "kototnt": { "tree": "craft", "needs": "paja", "at": [1, 1], "name": "Kotitekoinen dynamiitti", "effects": { "fuse": 1 }, "text": "Voit valmistaa dynamiittia: 2 ruutia ja kangas. Voit myös valita dynamiitin viiveen [H]. Todellinen viive on valittu -1, 0 tai +1 vuoroa." },
     "poltto": { "tree": "craft", "needs": "kototnt", "at": [1, 2], "name": "Polttopullo", "effects": {}, "text": "Voit valmistaa polttopullon: kangas ja viski. Tuli palaa 3 ruudun alueella 3 vuoroa, tekee 15-25 vauriota vuorossa ja leviää hitaasti puurakenteita pitkin." },
     "naula": { "tree": "craft", "needs": "poltto", "at": [1, 3], "name": "Naulapommi", "effects": {}, "text": "Voit valmistaa naulapommin: dynamiitti ja rauta. Halkaisija 5, vaurio 50-80. Ei riko rakennuksia." },
+    "nuolet": { "foe": false, "tree": "craft", "needs": "poltto", "at": [2, 3], "name": "Erikoisnuolet", "effects": {}, "text": "Voit valmistaa tulinuolia (kangas ja viski) ja myrkkynuolia (rauta ja viski), 3 kerralla." },
     "lanka": { "tree": "craft", "needs": "kototnt", "at": [0, 2], "name": "Ansalanka", "effects": { "wire": 1 }, "text": "Voit virittää dynamiitin ansaksi: valitse viiveen kohdalta lanka [H]. Dynamiitti räjähtää heti, kun vihollinen astuu ruutuun tai sen viereen." },
     "muutos": { "tree": "craft", "needs": "paja", "at": [3, 1], "name": "Asemuutokset", "effects": { "smith": 1 }, "text": "Voit nostaa oman aseesi tasolle I asekaupassa ja sahata haulikon sahatuksi haulikoksi." },
     "ap": { "foe": "!shotgun", "tree": "craft", "needs": "muutos", "at": [3, 2], "name": "Läpäisevät luodit", "effects": {}, "text": "Voit valmistaa 6 läpäisevää luotia: rauta ja ruuti. Matalan suojan -5 on niillä -2. Vaihda luoteihin taistelussa [L]." },
@@ -352,7 +365,7 @@
     "levy": { "tree": "craft", "needs": "paja", "at": [5, 1], "name": "Rintalevy", "effects": {}, "text": "Voit valmistaa rintalevyn: 2 rautaa. Taistelun ensimmäinen vartalo-osuma tekee puolet vauriosta eikä anna vammaa, sitten levy hajoaa." },
     "levy2": { "tree": "craft", "needs": "levy", "at": [5, 2], "name": "Vahvistettu levy", "effects": { "plate": 1 }, "text": "Rintalevy kestää kaksi osumaa." },
     "koukku": { "foe": false, "tree": "craft", "needs": "levy", "at": [4, 2], "name": "Heittokoukku", "effects": { "hook": 1 }, "text": "[K] Nouse ylempään kerrokseen enintään 3 ruudun päähän. 1 toiminto." },
-    "taskut": { "foe": false, "tree": "craft", "needs": "levy", "at": [6, 2], "name": "Isommat taskut", "effects": { "pockets": 1 }, "text": "Jokaista tarviketta mahtuu yksi enemmän, puukkoja kaksi enemmän." },
+    "taskut": { "foe": false, "tree": "craft", "needs": "levy", "at": [6, 2], "name": "Isommat taskut", "effects": { "pockets": 1 }, "text": "Jokaista tarviketta mahtuu yksi enemmän, heitettäviä ja puukkoja kaksi enemmän." },
     "taito": { "foe": "!shotgun", "tree": "kill", "needs": "", "at": [4.5, 0], "levels": 3, "name": "Asetaito", "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla joka tasolla." },
     "vartio": { "tree": "kill", "needs": "taito", "at": [6.2, 1], "name": "Vartio", "effects": { "overwatch": 1 }, "text": "[O] Vartioi 60 asteen aluetta ja päätä vuoro, 1 toiminto. Alueella liikkuvia ampuu, kunnes lipas on tyhjä, jokaista kerran. -2 osumiin, vain vartaloon. Jousi ja norsupyssy ampuvat vain kerran." },
     "hiipija": { "foe": false, "tree": "kill", "needs": "taito", "at": [2.9, 0.7], "levels": 2, "name": "Hiipijä", "effects": { "sneak": 1 }, "text": "[V] Hiivi: -1 ruutu liikettä, ja viholliset huomaavat sinut joka tasolla 1 ruutua lähempää, 2 ruutua lähitaisteluase tai jousi kädessä. Loppuu, kun joku huomaa sinut." },

@@ -40,6 +40,7 @@ var _mouse := Vector2.ZERO
 
 
 func _initialize() -> void:
+	Campaign.plenty = true   # panokset lasketaan vain osassa "ammo"
 	_watchdog()
 	_run()
 
@@ -132,6 +133,7 @@ func _run() -> void:
 		"music": await _test_music()
 		"breach": await _test_breach()
 		"doors": await _test_doors()
+		"ammo": await _test_ammo()
 		"slots": await _test_slots()
 		"looks": await _test_looks()
 		"town": await _test_town()
@@ -184,6 +186,8 @@ func _test_clinic() -> void:
 	s["money"] = 5000
 	_check(Campaign.buy_item("smoke") and not Campaign.buy_item("smoke") and Campaign.buy_item("fire") and s["smoke"] == 1 and s["fire"] == 1 and s["money"] == 4925, "savupommi ja polttopullo ilman perkkiä")
 	_check(Campaign.refill_in("smoke") == 3 and Campaign.refill_in("fire") == 4 and Campaign.refill_in("tnt") == 0, "täydennys alkaa ostosta")
+	s["smoke"] = 0   # tilaa muille heitettäville
+	s["fire"] = 0
 	# Uusi osto ei siirrä päivää
 	Campaign.buy_item("tnt")
 	Campaign._next_day()
@@ -763,8 +767,8 @@ func _test_campaign() -> void:
 	_check(not Campaign.can_learn("hp1") and not Campaign.can_learn("siteet"), "perkki vaatii edeltävän perkin")
 	_check(Campaign.learn("sitkea") and Campaign.can_learn("hp1") and Campaign.can_learn("siteet") and not Campaign.can_learn("hp2") and Campaign.max_hp() == 120 and Campaign.number("hp") == 120, "Sitkeä: 120 HP")
 	s["money"] = 670
-	s["tnt"] = 3
-	_check(Campaign.buy_item("tnt") and Campaign.buy_item("tnt") and not Campaign.buy_item("tnt"), "TNT:tä mahtuu 5")
+	s["tnt"] = 1
+	_check(Campaign.buy_item("tnt") and Campaign.buy_item("tnt") and not Campaign.buy_item("tnt"), "TNT:tä mahtuu 3")
 	_check(Campaign.buy_gear("liivi") and not Campaign.buy_gear("liivi") and Campaign.number("money") == 240, "varuste ostetaan kerran")
 	s["injuries"].append("vatsa")
 	_check(Campaign.max_hp() == 90 and Campaign.heal_injury("vatsa") and Campaign.max_hp() == 120, "lääkäri parantaa vatsavamman")
@@ -862,6 +866,7 @@ func _test_campaign() -> void:
 			for k in hands:
 				u.injuries.append("kammen")
 			u.ammo[gun] = 0
+			u.rounds[Rules.weapon(gun)["rounds"]] = 99
 			u.reload(gun)
 			loads.append(u.ammo[gun])
 			u.reload(gun)
@@ -1455,7 +1460,7 @@ func _test_crosses() -> void:
 			town.close()
 	_check(Rules.title("sawnoff").ends_with(" 1k") and Rules.title("rifle~1~hit=1").ends_with(" 2k") and Rules.title("axe") == "Kirves" and Rules.title("bow").ends_with(" 2k"), "aseen kädet nimen perässä")
 	var hall: Object = town._cart("guns")
-	Campaign.state["money"] = Campaign.cost(Rules.weapon("sawnoff")["price"]) + 10
+	Campaign.state["money"] = Campaign.cost(Rules.weapon("sawnoff")["price"])
 	hall.add("guns", "sawnoff", 0)
 	town.open("guns")
 	_check(town._panel.find_children("hinta*", "Label", true, false).all(func(tag: Label) -> bool: return tag.get_theme_color("font_color") == Ui.SHORT), "kärryn sisältö vähennetään rahoista")
@@ -2545,6 +2550,7 @@ func _test_arms() -> void:
 	var p: Unit = b.player
 	var a: Unit = b.enemies[0]
 	var c: Unit = b.enemies[1]
+	_check((b.enemies + b.friends).all(func(u: Unit) -> bool: return u.weapons.all(func(id: String) -> bool: return u.spare(id) > 0)), "jokaisella on varapanoksia")
 	for cell: Vector3i in b.grid.props.keys():
 		if cell.y > 7 and cell.y < 14 and cell.x < 11:
 			b.grid.props[cell].node.queue_free()
@@ -2789,6 +2795,7 @@ func _test_arms() -> void:
 	setup.call(guns, "", {}, "", "", near)
 	p.parry_on = true
 	a.hp = a.max_hp
+	a.rounds[Rules.weapon(a.weapons[0])["rounds"]] = 10   # edelliset vaiheet kuluttivat panokset
 	a.reload(a.weapons[0])
 	_check(b._prefers_melee(a, a.weapons[0]) == (a.weapons[0] == "revolver"), "rosvo vaihtaa iholla puukkoon")
 	# Työntö katolta
@@ -2853,7 +2860,7 @@ func _test_craft() -> void:
 	s["stash"].append("shotgun~1~range=1")
 	_check(Campaign.saw(1) and Rules.base(s["stash"][1]) == "sawnoff" and Rules.mods(s["stash"][1]).size() == 1 and not Rules.mods(s["stash"][1]).has("range"), "haulikon sahaus vaihtaa sopimattoman parannuksen")
 	_check(Campaign.upgrade(["knives", 0]) and int(s["knives"][0]["tier"]) == 1 and Campaign.sell_knife(0) and s["knives"].is_empty() and Campaign.buy_weapon("knife") and not Campaign.sell_knife(0), "puukon parannus ja myynti")
-	_check(Campaign.max_of("knife") == 5 and Campaign.max_of("smoke") == 3, "Isommat taskut")
+	_check(Campaign.max_of("knife") == 5 and Campaign.throw_slot() == 5, "Isommat taskut")
 	for id: String in ["cloth", "powder", "iron", "alcohol"]:
 		s[id] = 9
 	s["tnt"] = 2
@@ -3618,7 +3625,7 @@ func _test_graves() -> void:
 	current_scene.practice()
 	await _wait(1.5)
 	var b: Node = current_scene
-	_check(b.player.weapons.map(Rules.base) == ["revolver", "revolver", "shotgun"] and Rules.mods(b.player.weapons[0]).size() == 2 and b.player.count("ap") == 6 and b.player.plate == 1 and b.player.melee_weapon != "" and b.player.stat("fan") == 1.0 and b.player.max_hp == 225 and b.player.tnt == 5, "harjoitus alkaa valituilla aseilla ja perkeillä")
+	_check(b.player.weapons.map(Rules.base) == ["revolver", "revolver", "shotgun"] and Rules.mods(b.player.weapons[0]).size() == 2 and b.player.count("ap") == 6 and b.player.plate == 1 and b.player.melee_weapon != "" and b.player.stat("fan") == 1.0 and b.player.max_hp == 225 and b.player.tnt == 2, "harjoitus alkaa valituilla aseilla ja perkeillä")
 	await _shot("65_harjoitus")
 	# Kuolema ilman ironmania: valinta latauksen ja hautaamisen välillä
 	Campaign.start(false, {"last": "Virtanen", "woman": true})
@@ -9677,6 +9684,144 @@ func _test_doors() -> void:
 	b._stray(p, "revolver", foe.cell, p.stats("revolver"))
 	_check(mate.hp == hp, "todennäköisyys 0: ei osu")
 	Rules.section("combat")["stray_chance"] = 0.25
+
+
+## Kohdat 177-179: panokset, heitettävien slotti ja erikoisnuolet.
+func _test_ammo() -> void:
+	_test_paths()
+	Engine.time_scale = 8.0
+	Campaign.plenty = false
+	Campaign.start(false, {"last": "Lehto"})
+	var s := Campaign.state
+	_check(Campaign.rounds("revolver") == 30 and Campaign.round_kinds() == ["revolver"], "uusi hahmo saa 5 lipasta: %s" % [s["rounds"]])
+	s["money"] = 1000
+	_check(Campaign.buy_rounds("revolver", 30) and s["money"] == 1000 - 30 * Campaign.cost(2) and not Campaign.buy_rounds("revolver", 1), "enintään 60")
+	_check(Campaign.buy_weapon("shotgun") and Campaign.rounds("shell") == 2, "ostettu ase tulee ladattuna")
+	var cart: RefCounted = load("res://scripts/cart.gd").new()
+	s["money"] = 100
+	_check(cart.add_rounds("rounds", "shell", 2) and cart.total() == 2 * Campaign.cost(3) and cart.add_rounds("rounds", "shell", 99) and cart.count("rounds", "shell") == 18, "kärryyn vain sen verran kuin mahtuu")
+	cart.remove(0)
+	_check(cart.count("rounds", "shell") == 16 and cart.pay() and Campaign.rounds("shell") == 18, "kärrystä pois lipas kerrallaan, maksu kerralla")
+	_check(cart.add_rounds("sell_rounds", "shell", 2) and cart.pay() and Campaign.rounds("shell") == 16, "panoksia voi myydä")
+	# Heitettävät
+	s["money"] = 1000
+	s["stock"]["tnt"] = 9
+	s["stock"]["smoke"] = 2
+	_check(cart.add("item", "tnt") and cart.add("item", "tnt") and cart.add("item", "smoke") and not cart.add("item", "fire") and cart.why_not("item", "tnt") == Lang.t("Täynnä"), "kolme heitettävää, lajeja saa sekoittaa")
+	_check(cart.pay() and Campaign.throw_room() == 0 and s["tnt"] == 2 and not Campaign.buy_item("fire"), "slotti on täynnä")
+	_check(Campaign.stow("tnt") and Campaign.throw_room() == 1 and Campaign.unstow("tnt") and not Campaign.unstow("tnt") and s["tnt"] == 2, "varastoon ja takaisin")
+	s["perks"] = ["paja", "kototnt", "poltto", "naula", "nuolet"]
+	s["iron"] = 3
+	s["alcohol"] = 2
+	s["cloth"] = 2
+	_check(Campaign.craft("nail") and s["tnt"] == 1 and s["nail"] == 1 and Campaign.throw_room() == 0, "naulapommi vie dynamiitin paikan")
+	_check(Campaign.craft("fire_arrow") and s["fire_arrow"] == 3 and Campaign.craft("poison_arrow") and s["poison_arrow"] == 3, "erikoisnuolia syntyy kolme")
+	# Vanha tallennus
+	for key: String in ["rounds", "chest", "fire_arrow", "poison_arrow"]:
+		s.erase(key)
+	s["tnt"] = 4
+	s["smoke"] = 2
+	s["nail"] = 0
+	s["stock"].erase("fire_arrow")
+	Campaign.save()
+	_check(Campaign.resume(), "vanha tallennus aukeaa")
+	s = Campaign.state
+	_check(Campaign.rounds("revolver") == 60 and Campaign.rounds("shell") == 20 and Campaign.in_stock("fire_arrow") == 3, "vanha tallennus saa täydet panokset")
+	_check(Campaign.throw_room() == 0 and s["tnt"] == 3 and int(s["chest"]["smoke"]) == 2 and int(s["chest"]["tnt"]) == 1, "ylimääräiset menevät varastoon: %s" % [s["chest"]])
+	# Taistelu: oikea tehtävä
+	s["rounds"] = {"revolver": 8, "shell": 1}
+	s["arms"]["two"] = "shotgun"
+	s["mission"] = s["missions"][0].merged({"objective": "kill", "kind": "ranch", "seed": 74, "difficulty": 2}, true)
+	Battle.mission = s["mission"]
+	Battle.practice = {}
+	change_scene_to_file("res://battle.tscn")
+	await _wait(0.6)
+	var b: Node = current_scene
+	var p: Unit = b.player
+	_check(p.ammo["revolver"] == 6 and p.spare("revolver") == 2 and p.ammo["shotgun"] == 1 and p.spare("shotgun") == 0, "lippaat täyttyvät ensin: %s %s" % [p.ammo, p.rounds])
+	b.state = b.State.PLAYER
+	_check(not b._needs_reload("shotgun"), "ilman panoksia ei voi ladata")
+	p.ammo["revolver"] = 0
+	_check(await b.try_reload("revolver") and p.ammo["revolver"] == 2 and p.spare("revolver") == 0, "lataus ottaa loput")
+	p.ammo["revolver"] = 0
+	b.weapon = "revolver"
+	_check(b._why_not() == Lang.t("Panokset loppuivat"), "vihje kertoo, että panokset loppuivat")
+	await _wait(0.3)
+	await _shot("177_lippaat")
+	# Saalis: vain lipas
+	var foe: Unit = b.enemies[0]
+	for e: Unit in b.enemies:
+		e.last_breath_used = true
+		e.perks = []
+	foe.arm(["revolver"], "", [], Voxels.guns())
+	foe.ammo["revolver"] = 4
+	b._ration(foe)
+	_check(foe.spare("revolver") + 6 >= 24 and foe.spare("revolver") + 6 <= 60, "vihollisella on 40-100 %%: %d" % (foe.spare("revolver") + 6))
+	var bags: int = b._bags.size()
+	b._drop_loot(foe)
+	_check(b._bags.size() == bags + 1 and b._bags[-1]["loot"].get("rounds:revolver", 0) == 4, "lippaassa olevat jäävät saaliiksi")
+	b._gain(b._bags[-1]["loot"])
+	_check(p.spare("revolver") == 4 and not b.loot.has("rounds:revolver"), "ne saa heti käyttöön")
+	_check(b._loot_words({"rounds:revolver": 4}).contains("4"), "loki nimeää panokset: %s" % b._loot_words({"rounds:revolver": 4}))
+	_check(p.all_rounds()["revolver"] == 4 and p.all_rounds()["shell"] == 1, "taistelun jälkeen jää %s" % [p.all_rounds()])
+	# Vihollisen panokset loppuvat: lähitaisteluun
+	for c: Vector3i in b.grid.props.keys():
+		b.grid.props[c].node.queue_free()
+	b.grid.props.clear()
+	b.grid.doors.clear()
+	b.grid.blocked.clear()
+	b.grid.changed()
+	for e: Unit in b.enemies:
+		if e != foe:
+			_place(b, e, b.grid.nearest_free(Vector3i(b.grid.size.x - 2, b.grid.size.y - 2, 0)))
+	_place(b, p, b.grid.nearest_free(Vector3i(8, 10, 0)))
+	_place(b, foe, b.grid.nearest_free(Vector3i(13, 10, 0)))
+	p.max_hp = 100000
+	p.hp = 100000
+	foe.max_hp = 5000
+	foe.hp = 5000
+	foe.tnt = 0
+	foe.items = {}
+	foe.ammo["revolver"] = 0
+	foe.rounds = {"revolver": 0}
+	foe.alert = true
+	EnemyAI.view = 12
+	b._look(foe)
+	var away := Combat.distance(foe.cell, p.cell)
+	for i in 3:
+		await b._run_unit(foe)
+	_check(Combat.distance(foe.cell, p.cell) < away and foe.ammo["revolver"] == 0, "tyhjä vihollinen tulee lähelle: %d -> %d" % [away, Combat.distance(foe.cell, p.cell)])
+	_check(p.hp < 100000, "ja lyö")
+	# Nuolet
+	p.arm(["bow"], "", [], Voxels.guns())
+	p.items = {"fire_arrow": 2, "poison_arrow": 2}
+	_check(b._modes("bow") == ["", "head", "fire_arrow", "poison_arrow"], "jousen tavat: %s" % [b._modes("bow")])
+	p.effects = {"hit": 30.0}
+	_place(b, foe, b.grid.nearest_free(Vector3i(12, 10, 0)))
+	var spare := p.spare("bow")
+	b.state = b.State.BUSY
+	await b._shoot(p, "bow", "poison_arrow", foe, 0)
+	_check(foe.poison == 3 and p.count("poison_arrow") == 1, "myrkkynuoli myrkyttää 3 vuoroksi")
+	_check(p.ammo["bow"] == 5 and p.spare("bow") == spare + 1, "tavallinen nuoli säästyy")
+	await b._shoot(p, "bow", "fire_arrow", foe, 0)
+	_check(b.fires.has(foe.cell) and b.fires.size() == 1 and p.count("fire_arrow") == 1, "tulinuoli sytyttää yhden ruudun")
+	b.state = b.State.PLAYER
+	# Kaupan, muistikirjan ja valmistuksen kuvat
+	s["arms"]["two"] = "bow"
+	s["rounds"] = {"revolver": 31, "shell": 4, "arrow": 12}
+	s["mission"] = {}
+	s["money"] = 300
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	current_scene.open("guns")
+	await _wait(0.5)
+	await _shot("177_kauppa")
+	for page: String in ["arms", "craft"]:
+		current_scene.close()
+		current_scene._book(page)
+		await _wait(0.5)
+		await _shot("177_" + page)
+	Campaign.plenty = true
 
 
 func _test_breach() -> void:

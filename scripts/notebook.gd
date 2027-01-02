@@ -310,6 +310,16 @@ func _arms() -> void:
 			side.append(Ui.label("mukana" if packed else "varastossa", 16, PerkTree.LEARNED if packed else Ui.FADED.lightened(0.25)))
 		columns[1].add_child(_gun(Rules.knife_id(Campaign.state["knives"][i]), side))
 
+	columns[1].add_child(Ui.label(Lang.f("Heitettävät  %d / %d", [Campaign.throw_slot() - Campaign.throw_room(), Campaign.throw_slot()]), 19, Ui.GOLD))
+	for id: String in Campaign.THROWN:
+		var kept := int(Campaign.state["chest"].get(id, 0))
+		if Campaign.number(id) + kept > 0:
+			columns[1].add_child(Ui.row([Pictures.of(id, 30.0), Ui.label(Lang.f("%s  %d, varastossa %d", [Campaign.item_name(id), Campaign.number(id), kept]), 17, Ui.PAPER, 250),
+					Ui.button(Lang.t("Ota mukaan"), _do.bind("arms", Campaign.unstow.bind(id), Lang.f("Mukana: %s", Campaign.item_name(id))), kept > 0 and Campaign.throw_room() > 0, 15),
+					Ui.button(Lang.t("Varastoon"), _do.bind("arms", Campaign.stow.bind(id), Lang.f("Varastoon: %s", Campaign.item_name(id))), Campaign.number(id) > 0, 15)], 8))
+	columns[0].add_child(Ui.label(Lang.t("Panokset"), 19, Ui.GOLD))
+	columns[0].add_child(Ui.label(Lang.join("   ", Campaign.round_kinds().map(func(kind: String) -> String: return Lang.f("%s %d / %d", [Rules.section("rounds")[kind]["name"], Campaign.rounds(kind), Campaign.rounds_max(kind)]))), 16, Ui.PAPER, 560))
+
 
 ## Kaksi riviä: kuva, nimi ja napit sekä niiden alla luvut.
 func _gun(id: String, buttons: Array) -> VBoxContainer:
@@ -332,11 +342,11 @@ func _craft() -> void:
 		var parts := Campaign.parts_of(id)
 		var need := Lang.join(", ", parts.keys().map(func(part: String) -> String: return Lang.f("%s %d", [Campaign.item_name(part).to_lower(), parts[part]])))
 		var known: bool = recipe["perk"] in Campaign.state["perks"]
-		var full := Campaign.number(id) >= Campaign.max_of(id)
+		var full := Campaign.number(id) >= Campaign.max_of(id) and not Campaign.swaps(id)
 		var words := VBoxContainer.new()
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.add_theme_constant_override("separation", 0)
-		words.add_child(Ui.label(Lang.f("%s  %d / %d", [recipe["name"], Campaign.number(id), Campaign.max_of(id)]), 19))
+		words.add_child(Ui.label(Campaign.carried(id, recipe["name"]), 19))
 		words.add_child(Ui.label(need, 15, Ui.GOLD, 300))
 		words.add_child(Ui.label(recipe["text"], 15, Ui.FADED, 300))
 		var make := Ui.button(Lang.t("Vaatii perkin") if not known else (Lang.t("Täynnä") if full else Lang.t("Valmista")), _do.bind("craft", Campaign.craft.bind(id), Lang.f("Valmistit: %s", recipe["name"])), Campaign.can_craft(id), 16)

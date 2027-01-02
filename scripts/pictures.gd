@@ -136,6 +136,11 @@ static func item(id: String) -> Dictionary:
 				Voxels.box(v, Vector3i(0, 0, i * 4), Vector3i(3, 1, 3), brass.darkened(0.3))
 				Voxels.box(v, Vector3i(0, 7, i * 4), Vector3i(3, 2, 3), steel)
 				Voxels.box(v, Vector3i(1, 9, i * 4 + 1), Vector3i(1, 2, 1), steel.lightened(0.3))
+		"fire_arrow", "poison_arrow":   # kolme nuolta, kärjessä tuli tai myrkky
+			for i in 3:
+				Voxels.box(v, Vector3i(0, 0, i * 4 + 1), Vector3i(1, 14, 1), Color("c9a66a"))
+				Voxels.box(v, Vector3i(-1, 0, i * 4 + 1), Vector3i(3, 3, 1), Color("efe6cf"))
+				Voxels.box(v, Vector3i(-1, 13, i * 4), Vector3i(3, 4, 3), Color("f08a2c") if id == "fire_arrow" else Color("6fbf3a"))
 		"slug":   # haulikon täyteisluodit
 			for i in 3:
 				Voxels.box(v, Vector3i(0, 0, i * 5), Vector3i(4, 2, 4), brass)

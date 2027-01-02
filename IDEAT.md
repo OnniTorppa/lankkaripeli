@@ -2080,30 +2080,79 @@ Käyttäjä kysyi tavaroiden ajanmukaisista nimistä ja hyväksyi ehdotuksen: "V
 - **175. Ovet.** Suljettu ovi on näköeste ja korkea suoja, 60 HP, hajoaa suoraan ilman matalaa vaihetta. Käyttäjä: oven voi avata ilmaiseksi klikkaamalla sitä. Klikkaus toimii viereisestä ruudusta, sulkee myös, ja reitti oven läpi avaa sen (oletus). Viholliset avaavat ovia, ja avaaminen kuuluu 4 ruutuun (oletus).
 - **176. Hudit jatkavat matkaa.** Ohi mennyt laukaus osuu 25 %:n todennäköisyydellä ensimmäiseen kohteen takana samalla linjalla olevaan hahmoon tai esineeseen, täysi vaurio, kaikki puolet. Ei haulikoille, paitsi täyteisluodille. Pelastettava vanki ei voi kuolla harhaluotiin.
 
+Kehityssession säädöt pakettiin 1 (versio 64, oletuksia):
+- Suomenkieliset nimet: Yllätetty, Lamauttava tuli, Tarkat silmät, Kotkan silmät.
+- Lamauttava tuli on Hajonnan vieressä. Tarkat silmät vaatii Kovat panokset. Viholliset eivät saa näitä perkkejä.
+- Ovista noin 75 % on alussa kiinni. Ladoissa, farmilla ja kaupungissa ei ole ovia. Hiipiessä ovi kuuluu 2 ruutuun, muuten 4. Ovea ei voi sulkea, jos aukossa on joku tai jotain.
+- Harhaluoti osuu vain samassa kerroksessa, aina vartaloon, ilman kriittistä osumaa.
+- Myös räjähdyksellä tai tulella voi yllättää.
+
 **Paketti 2: varusteet yhdessä**
 - **177. Ammukset.** Käyttäjän oma malli: kaikissa aseissa lasketaan panokset, maksimi 10 x lipas, vihollisella 40-100 % maksimista. Saaliiksi pelaaja saa sen, mitä vihollisen lippaassa on kuollessa, ei hänen varastoaan.
   - Hinnat / kpl (oletus): revolveri ja pistooli 2 $, haulikot 3 $, kivääri 4 $, norsupyssy 15 $, nuoli 2 $. Haulikko ja sahattu käyttävät samoja. Uusi hahmo saa 5 lipasta, ja vanha tallennus täytetään maksimiin. Lähitaistelu toimii aina.
 - **178. Heitettävien slotti.** Kaikki heitettävät yhdessä slotissa, enintään 3, taskuperkillä 5. Lajeja saa sekoittaa. Tehtävän lainadynamiitti ja lainalangat eivät vie tilaa. Vanhan tallennuksen ylimääräiset menevät varastoon (oletus). Puukot erikseen kuten nyt (oletus).
 - **179. Tuli- ja myrkkynuolet.** Kaupasta tai perkillä Craft Special Arrows (Valmistus, vaatii Polttopullon). Tulinuoli sytyttää yhden ruudun, myrkky 10 vauriota / vuoro 3 vuoroa.
 
+Kehityssession säädöt pakettiin 2 (versio 65, oletuksia):
+- Ostettu ase tulee ladattuna. Panokset myydään asekaupassa lipas kerrallaan tai täyteen.
+- Tovereilla on taistelun alussa täydet panokset, eivätkä ne vie pelaajan panoksia.
+- Erikoisluoti tai -nuoli säästää tavallisen panoksen. Panokseton vihollinen vaihtaa asetta tai tulee lähitaisteluun.
+- Heitettäviä siirretään varastoon ja takaisin muistikirjan sivulla Aseet.
+- Erikoisnuolet: tulinuoli 20 $, myrkkynuoli 15 $, enintään 6 kumpaakin. Valmistus tekee 3: tuli = kangas ja viski, myrkky = rauta ja viski.
+- Päivän haasteessa on 1 dynamiitti (ennen 2), jotta slotin raja pitää.
+
 **Paketti 3: seuralaiset**
-- **180. Seuralaiset vain pelastetuista.** Kaupungista ei voi palkata. Pelastetut liikkuvat kaupungissa, satunnaiset perkit. Toveri-perkki antaa luvan ottaa yhden mukaan ilmaiseksi, Sheriffi toisen.
+- **180. Seuralaiset vain pelastetuista.** Kaupungista ei voi palkata. Pelastetut liikkuvat kaupungissa, satunnaiset perkit. Toveri-perkki antaa luvan ottaa yhden mukaan, Sheriffi toisen.
+  - **Palkka pysyy (käyttäjä 2.1.2027: "sheriffi palkat yhä ovat").** Korvaa aiemman kohdan "ilmaiseksi". Hinta kuten ennen: 200 $ + 25 $ / perkki kertamaksuna, maine vaikuttaa hintaan, Sheriffi puolittaa. Kaupunkiin jätetyn paluu ei maksa uudestaan (oletus). Vanhan tallennuksen jo koulutetun toverin kertavaihto on käytetty (kehityssession oletus).
   - Käyttäjä: jos pelaajalla ei ole seuralaisia, kartalla on vähintään yksi pelastustehtävä, mutta "ei missään nimessä kaikista missioista". Taattuja on siis yksi, muut arvotaan kuten nyt ja pelastuksia on yhtä aikaa enintään 2 (oletus). Vanhan tallennuksen toverit jäävät (oletus).
-- **181. Seuralaiset kehittyvät** kuten pelaaja. Perkit valitaan automaattisesti varusteiden mukaan. Koulutus-perkillä pelaaja valitsee uudet perkit.
+- **181. Seuralaiset kehittyvät** kuten pelaaja. Perkit valitaan automaattisesti varusteiden mukaan. Koulutus-perkillä pelaaja saa kerran toveria kohti vaihtaa kaikki hänen perkkinsä ja valitsee sen jälkeen jokaisen uuden perkin (käyttäjä 2.1.2027).
+
+Kehityssession säädöt pakettiin 3 (versio 66, oletuksia):
+- Toverit otetaan mukaan ja jätetään saluunassa. Jätetty toveri säilyttää perkkinsä ja voi palata. Kuollut poistuu myös kaupungista.
+- Perkit (2-8) arvotaan pelastetun nimestä, joten ne eivät vaihdu.
+- Pelastustehtäviä ovat Vapauta vanki ja Pelasta tuomittu. Taattu tehtävä on sivutehtävissä. Myös suojeltu matkalainen muuttaa kaupunkiin.
+- Toveri saa saman tehtäväkokemuksen kuin pelaaja ilman lisiä ja tappopuun pisteen 12 omasta taposta.
+- Koulutus: uudet perkit odottavat pelaajan valintaa.
+- Kohdan 171 korjaus (yllätys vihollista kohti) tulee versioon 66.
 
 **Paketti 4: kentät**
 - **182. Luontokentät.** Leiri tiheän metsän keskellä, jokia ja järviä. Joen yli kahlataan 1 ruutu / toiminto tai mennään puu- tai kivisiltaa. Vesi sammuttaa palavan hahmon. Ensin metsä, joki ja sillat, kukkulat viimeisenä. Fps mitataan tiheässä metsässä.
-- **183. Moniosaiset kentät.** 2-3 osaa: helpompi alue ensin, siirtymänä kanjonin silta tai räjäytettävä luolan suuaukko ja tunnelikenttä. HP ja tavarat säilyvät, palkkio joka osasta, takaisin saa kääntyä. Räjäytykseen lainadynamiittia. Vaikeustaso vapaa.
+- **183. Moniosaiset kentät.** 2-3 osaa: helpompi alue ensin, siirtymänä kanjonin silta tai räjäytettävä luolan suuaukko ja tunnelikenttä. HP ja tavarat säilyvät, takaisin saa kääntyä. **Käyttäjä 2.1.2027: "vain viimeinen kenttä on missio aiemmat ovat vain matkustusta".** Välikentissä ei ole tehtävää eikä palkkiota, vaan niiden läpi pitää päästä uloskäynnille. Vihollisia ei tarvitse tappaa (oletus), ja tapoista saa kokemusta ja saaliin kuten muuallakin (oletus). Räjäytykseen lainadynamiittia. Vaikeustaso vapaa.
+
+Kehityssession säädöt kohtaan 182 (versio 67, oletuksia):
+- Metsäleiri on viides tavallinen kenttätyyppi, maasto Metsä, noin 290 puuta. Nopeus sama kuin rosvoleirissä.
+- Joki kulkee kentän poikki, kaksi siltaa: puu ja kivi. **Käyttäjä 2.1.2027: molemmat sillat voi räjäyttää, puusillan myös polttaa. Jos kenttää ei voi sen takia läpäistä, pelaaja epäonnistuu.** Sillalla oleva putoaa veteen (oletus). Tehtävä epäonnistuu vasta, kun tavoitteeseen ei pääse myöskään kahlaamalla, ja pelaaja palaa elossa kaupunkiin (oletus).
+- Osassa kentistä on järvi: reunoilla kahlataan, keskellä on liian syvää. Vesi ei syty.
+- Kukkulat tehdään kohdan 183 jälkeen.
 
 **Paketti 5**
-- **184. Näkyvät vammat, arvet ja raajat.** Vammat näkyvät kehossa ja jättävät kevyitä arpia (asetus päälle / pois). 100+ vauriota torsoon: 25 % menettää raajan (käsi x2, jalka x2), korvaa tavallisen vamman, enintään yksi taistelussa. Puinen korvike on huonompi kuin oma raaja. Koskee myös vihollisia. Lisäksi silmälappu, puuttuva korva, puuttuvat sormet, palanut iho, ontuminen ja verinen side.
-- **185. Plate Armour.** Pimeä kauppa, hyvin harvinainen ja kallis. -35 kaikesta vauriosta, vähintään 5 menee läpi. Hajoaa, kun on pysäyttänyt 150 vauriota, korjaus raudalla. -1 liike, -2 optimietäisyys ja näkö.
+- **184. Näkyvät vammat, arvet ja raajat.** Vammat näkyvät kehossa ja jättävät kevyitä arpia (asetus päälle / pois). 100+ vauriota torsoon: 25 % menettää raajan (käsi x2, jalka x2), muuten heitetään tavallinen vamma. Puinen korvike on huonompi kuin oma raaja. Koskee myös vihollisia. Lisäksi silmälappu, puuttuva korva, puuttuvat sormet, palanut iho, ontuminen ja verinen side.
+  - **Käyttäjä 2.1.2027:** raajan menetys poistaa kaikki sen raajan aiemmat vammat. Raajoja voi menettää useita samassa taistelussa, mutta yhdestä vauriosta tulee enintään yksi vamma. Molemmat kädet poissa: ei voi hyökätä. Molemmat jalat poissa: 1 ruutu / toiminto.
+  - Käden vammoja ovat Käsi, Kämmen ja Olka, jalan Jalka (oletus). Menetettyyn raajaan ei voi enää saada niitä.
+  - Yksi käsi poissa: ei kahden käden aseita. Yksi jalka poissa: -1 liike (oletus). Puukäsi sallii kahden käden aseet, -2 osumiin. Puujalka: -0,5 liikettä (oletus).
+  - Korvike lääkäriltä 300 $ (oletus). Jos molemmat kädet puuttuvat eikä rahaa ole, lääkäri antaa yhden puukäden velaksi, jotta peli ei jää jumiin (oletus).
+- **185. Plate Armour.** Pimeä kauppa, hyvin harvinainen ja kallis. -35 kaikesta vauriosta. Käyttäjä 2.1.2027: levy voi ottaa kaiken vaurion itseensä, eli vähimmäisvauriota ei ole. Hajoaa, kun on pysäyttänyt 150 vauriota, korjaus raudalla. -1 liike, -2 optimietäisyys ja näkö.
 - **186. Farmi vaatii materiaaleja.** Lankkuja, rautaa, kiviä ja nauloja, hinnat +25 %. Materiaalit menevät suoraan farmille. Niitä saa palkkiona ja kaupasta. Jo ostetut huoneet pysyvät (oletus).
 
 **Paketti 6**
 - **187. Partner mode ja coop.** Yksi pelaaja ohjaa kahta hahmoa tai kaksi pelaajaa kumpikin omaansa. Downed: 100 HP, ei voi tehdä mitään, makaa pidellen kylkeään, vuotaa 10 HP / vuoro (Vaikea 20), viholliset kohtelevat normaalisti. Nosto vie 2 toimintoa ja lääkärinlaukun tai 2 sidettä. Enemmän vihollisia. Ensin yksinpeli, sitten coop samalla koneella, verkkopeli viimeisenä.
 
 ## Harkinnassa
+
+### 188. Vapaa liikkuminen kartalla ja hienompi kartta (suunta hyväksytty 2.1.2027, yksityiskohdat auki)
+Käyttäjä: "lisätään batlebrothers tyylinen mapissa liikkuminen ja hienompi ja yksityiskohtaisempi kartta". EI SAA TOTEUTTAA ennen kuin yksityiskohdat on hyväksytty. Nyt kartta (`travel_map.gd`) on kuva, jolta valitaan tehtävä, ja matka on välitön. Omat mallit ja säännöt, ei kopioita.
+
+Ehdotus:
+- **Liikkuminen:** pelaajan hahmo ratsastaa kartalla klikattuun paikkaan. Aika kuluu vain liikkuessa, ja matkan voi pysäyttää.
+- **Maasto:** tie 1x, preeria 0,8x, metsä 0,5x, vuoret 0,4x. Joen yli vain silloista ja kahlaamoista. Koko kartan yli noin 2 päivää.
+- **Liikkuvat ryhmät:** rosvojoukkoja, kauppiaita, seriffin miehiä ja etsityn pomon jengi. Ryhmän pääkallot näkyvät, ja ne ajavat takaa tai pakenevat. Kiinni jäädessä taistelu alkaa sen maaston kentällä. Nykyinen väijytys tiellä sulautuu tähän.
+- **Näkö:** pelaaja näkee ryhmät vain läheltä, yöllä lyhyemmältä. Muu kartta tuntuu siksi elävältä.
+- **Ulkoasu:** voxelityylinen kartta, jossa on metsiä, vuoria, jokia, rautatie, kaupunki, farmi ja hylättyjä paikkoja. Käydyt paikat jäävät näkyviin.
+- **Päivät:** nyt yksi tehtävä on yksi päivä. Uudessa aika tulee matkasta, joten kaupan täydennys (1-6 päivää) ja tehtävien vaihtuminen pitää tasapainottaa uudelleen.
+- Ei ruokaa eikä päiväpalkkoja, jotta matkasta ei tule kirjanpitoa.
+- Sopii yhteen kohdan 183 kanssa: kanjonin silta tai tunneli voi olla kartalla portti seuraavalle alueelle.
+- Heikkoudet: iso työ (samaa luokkaa kuin partner mode), ja matka voi alkaa tuntua odottelulta. Siksi nopeutus ja suora matka jo käytyihin paikkoihin.
+- Ehdotettu järjestys: paketin 5 jälkeen, ennen partner modea.
 
 ### Varmistus kertaostoksille (kohta 109)
 Lääkäri, saluunan huone, farmin huoneet ja toverin palkkaus tapahtuvat yhdellä klikkauksella ilman kärryä.
