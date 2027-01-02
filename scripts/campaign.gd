@@ -1199,13 +1199,38 @@ static func _settle_in(person: Dictionary) -> String:
 
 # --- Tehtävät ---
 
+const MAX_TAKEN := 3      # hyväksyttyjä tehtäviä kerralla (kohta 202)
+
+
+static func taken() -> Array:
+	return state["missions"].filter(func(m: Dictionary) -> bool: return m.get("taken", false))
+
+
+## Hyväksyy tehtävän tai luopuu siitä.
+static func take(i: int, yes := true) -> void:
+	var mission: Dictionary = state["missions"][i]
+	if not yes:
+		mission.erase("taken")
+	elif taken().size() < MAX_TAKEN:
+		mission["taken"] = true
+	save()
+
+
+## Hyväksytyt tehtävät säilyvät, muut vaihtuvat.
 static func roll_missions() -> void:
 	var rng := _dice()
 	var places := PLACES.duplicate()
+	var kept := taken()
+	for mission: Dictionary in kept:
+		places.erase(mission["place"])
 	state["missions"] = []
 	for id: String in state["story"]:
 		var step: Dictionary = state["story"][id]
 		if step["won"]:
+			continue
+		var old := kept.filter(func(m: Dictionary) -> bool: return m["series"] == id)
+		if not old.is_empty():
+			state["missions"].append(old[0])
 			continue
 		var done := mini(int(step["done"]), story_length())
 		var boss: Dictionary = Rules.section("bosses")[id]
@@ -1224,18 +1249,31 @@ static func roll_missions() -> void:
 	# Yksinäiselle seikkailijalle on aina tarjolla ainakin yksi pelastustehtävä (kohta 180).
 	var saved := rng.randi_range(0, spots.size() - 1) if state["pals"].is_empty() and _rescues() == 0 else -1
 	for i in 3:
+		var old := kept.filter(func(m: Dictionary) -> bool: return int(m.get("slot", -1)) == i)
+		if not old.is_empty():
+			state["missions"].append(old[0])
+			continue
 		var limits: Array = Rules.section("story")["side"][i]
 		var skulls := rng.randi_range(int(limits[0]), int(limits[1]))
 		var pool := hidden_bosses()
 		var hunt := i != saved and not pool.is_empty() and skulls >= int(Rules.section("nemesis")["hunt_skulls"]) and rng.randf() < float(Rules.section("nemesis")["hunt"])
 		state["missions"].append(_new_mission(rng, "hunt" if hunt else RESCUES[rng.randi_range(0, RESCUES.size() - 1)] if i == saved else _roll_objective(rng), skulls, places, spots[i]))
+		state["missions"][-1]["slot"] = i
 		if hunt:
 			state["missions"][-1]["boss"] = pool[rng.randi_range(0, pool.size() - 1)]["name"]
 	for mission: Dictionary in state["missions"]:
-		_split(mission)
+		if not mission.get("taken", false):
+			_split(mission)
 	var shown := shown_rivals()
 	for i in shown.size():
+		var old := kept.filter(func(m: Dictionary) -> bool: return m.get("rival", "") == shown[i]["name"] or (m["objective"] == "nemesis" and m["boss"] == shown[i]["name"]))
+		if not old.is_empty():
+			state["missions"].append(old[0])
+			continue
 		state["missions"].append(_rival_mission(rng, places, shown[i], Rules.section("nemesis")["at"][i]))
+	# Kaupassa on dynamiittia, kun kartalla on sitä vaativa tehtävä (kohta 204).
+	if state.has("stock") and state["missions"].any(needs_tnt):
+		state["stock"]["tnt"] = maxi(in_stock("tnt"), 3)
 
 
 ## Hahmon tappaja omalla merkillään kartalla. Pääkallot ovat samat kuin kuolemassa.
@@ -1315,7 +1353,12 @@ static func _roll_objective(rng: RandomNumberGenerator) -> String:
 
 ## Palkkio ennen perkkejä ja lisiä.
 static func base_reward(objective: String, skulls: int) -> int:
-	return roundi(float(Rules.section("campaign")["rewards"][clampi(skulls, 1, 5) - 1]) * float(Rules.section("objectives")[objective]["bonus"]) / 5.0) * 5
+	return roundi(float(Rules.section("campaign")["rewards"][clampi(skulls, 1, 5) - 1]) * float(Rules.section("objectives")[objective]["bonus"]) / 5.0) * 5 + int(Rules.section("objectives")[objective].get("extra", 0))
+
+
+## Vaatiiko tehtävä omaa dynamiittia (kohta 204).
+static func needs_tnt(mission: Dictionary) -> bool:
+	return mission["objective"] == "demolition" or "cavemouth" in _way(mission)
 
 
 static func mission_xp(skulls: int) -> int:
@@ -1338,12 +1381,10 @@ static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: 
 
 static func goal_text(mission: Dictionary) -> String:
 	var text: String = Rules.section("objectives")[mission["objective"]]["text"]
-	if mission["objective"] == "ambush":
-		return Lang.f(text, traps(int(mission["difficulty"])))
 	return Lang.f(text, mission["boss"]) if mission["objective"] in ["boss", "nemesis"] else Lang.t(text)
 
 
-## Väijytykseen lainattavat ansalangat.
+## Harjoituksen ja päivän haasteen väijytykseen lainattavat ansalangat.
 static func traps(skulls: int) -> int:
 	return int(Rules.section("objectives")["ambush"]["traps"][clampi(skulls, 1, 5) - 1])
 
@@ -1436,6 +1477,10 @@ static func is_night(hour: float) -> bool:
 ## Palauttaa tehtävän, johon matka päättyy: se voi olla jengin väijytys matkalla.
 static func travel(mission: Dictionary) -> Dictionary:
 	var trap := _road_trap(mission)
+	if trap.is_empty():   # aloitettu tehtävä poistuu kirjasta
+		for other: Dictionary in state["missions"]:
+			if other["place"] == mission["place"] and other["seed"] == mission["seed"]:
+				other.erase("taken")
 	state["mission"] = trap if not trap.is_empty() else _first_part(mission) if mission.has("way") and not mission.has("part") else mission
 	if named_of(state["mission"]) and not named_foe(state["mission"]).is_empty():
 		state["mission"]["foe"] = named_foe(state["mission"])["name"]

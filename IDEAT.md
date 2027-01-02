@@ -2176,27 +2176,25 @@ Säännöt:
 - Heikkoudet: iso työ (samaa luokkaa kuin partner mode), ja matka voi alkaa tuntua odottelulta. Siksi nopeutus ja suora matka jo käytyihin paikkoihin.
 - Järjestys: paketin 5 jälkeen, ennen partner modea.
 
-## Harkinnassa
-
-### 189-202. Käyttäjän toinen idealista: elävä maailmankartta (2.1.2027)
-EI SAA TOTEUTTAA ennen käyttäjän lupaa. "K" = käyttäjän oma sääntö, "E" = ideointisession ehdotus, jota käyttäjä ei ole hyväksynyt.
+### 189-202. Käyttäjän toinen idealista: elävä maailmankartta (hyväksytty 2.1.2027)
+**Käyttäjä antoi aloitusluvan kehityssessiolle 2.1.2027 ("aloita").** "K" = käyttäjän oma sääntö, "E" = ideointisession ehdotus. Käyttäjä hyväksyi ehdotukset 2.1.2027 ("muut ok") kahdella muutoksella: nälkä ja jano voivat tappaa.
 
 - **189. Linnat ja katedraalit.** K: todella harvinaisia, haastavia, aina moniosaisia. Linnan 1. kenttä on ulkopuoli: osa vihollisista muureilla, osa ulkona, pelaajan pitää päästä sisään. Portti on heikko kohta, mutta paljon kestävämpi kuin tavallinen seinä. Pelaaja ei voi avata sitä, mutta sen voi polttaa. Muurit ovat hyvin kestävää kiveä. 2. kenttä on muurien sisällä, ja pelaaja aloittaa siitä kohdasta, josta murtautui, myös itse räjäytetystä reiästä.
-  - E: teemana vanha espanjalainen linnoitus ja lähetysasema, jotta ne sopivat länteen. 4-5 pääkalloa. Portti 1500 HP, muuri 4000 HP (dynamiitti tekee 800-1400 rakenteisiin): portti 2 dynamiittia, muuri 3-5. Lainaksi 3 dynamiittia, jotta kenttä ei jää jumiin.
+  - E: teemana vanha espanjalainen linnoitus ja lähetysasema, jotta ne sopivat länteen. 4-5 pääkalloa. Portti 1500 HP, muuri 4000 HP (dynamiitti tekee 800-1400 rakenteisiin): portti 2 dynamiittia, muuri 3-5. Ei lainadynamiittia (kohta 204), portin voi myös polttaa.
 - **190. Ruoka.** K: ruokaa saa kantaa rajattomasti, mutta se pilaantuu. Monta ruokalajia, joiden hinta-laatusuhde vaihtelee. Vain osa on myynnissä, arvotaan joka täydennyksessä. Korvaa kohdan 188 säännön "ei ruokaa".
-  - E: yksi annos / vuorokausi. Pavut, kuivaliha, leipä, liha, hedelmät ja säilykkeet, 1-15 vuorokautta säilyviä. Ilman ruokaa HP ei palaudu ja max HP laskee 10 / vuorokausi, enintään -40. Nälkä ei tapa.
+  - E: yksi annos / vuorokausi. Pavut, kuivaliha, leipä, liha, hedelmät ja säilykkeet, 1-15 vuorokautta säilyviä. Ilman ruokaa HP ei palaudu ja max HP laskee 10 / vuorokausi. K: nälkä voi tappaa, eli alarajaa ei ole. Syöminen palauttaa max HP:ta 20 / vuorokausi (oletus). Selvä varoitus ennen kuolemaa (oletus).
 - **191. Näkyvät paikat.** K: linnat ja muut suuret paikat näkyvät kartalla. Jos niissä ei ole tehtävää, ne ovat hylättyjä ja niitä voi tutkia.
 - **192. Piilopaikat.** K: löytyvät sattumalta kartalta, vähintään 3 pääkalloa. Lähettävät joukkoja, joiden voima on enintään leirin voima - 1. Tuhoamisesta 50 $ x pääkallot kaupungista, ja leiristä satunnaisia tarvikkeita, aarteita ja harvoin paranneltu ase.
   - E: joukko lähtee 2-4 päivän välein, enintään 2 / leiri yhtä aikaa. Uusi leiri syntyy 10-15 päivän kuluttua, enintään 4 kerralla.
 - **193. Vesi ja leili.** K: täyttö ilmaiseksi kaupungissa, joissa ja järvissä. Riittää 2 vuorokautta, ei pilaannu. Valmistuspuuhun perkki Better Water Storage x3, +1 vuorokausi / taso (enintään 5).
-  - E: ilman vettä -1 liike ja 10 HP / 12 tuntia, alaraja 20 HP. Jano ei tapa.
+  - E: ilman vettä -1 liike ja 10 HP / 12 tuntia. K: jano voi tappaa, eli alarajaa ei ole. Selvä varoitus, ja kartta pysähtyy, kun HP on 20 (oletus).
 - **194. Ei paluuta kaupunkiin taistelun jälkeen.** K: voiton, paon ja häviön jälkeen pelaaja on kartalla taistelupaikan vieressä. Haettu esine tai ihminen pitää viedä kaupunkiin, ja viholliset voivat yrittää siepata matkalla. Suojeltavat ovat aseistettuja mutta varovaisia. Pelastettu ottaa aseensa läheltä, esim. hirtettävän ase roikkuu paalussa.
   - E: tapporetken palkkio tulee heti, vain haku- ja pelastustehtävät viedään kaupunkiin. Sieppaus enintään kerran / tehtävä.
 - **195. Kaatunut puu.** K: puusta tulee nyt typerän näköinen ruskea 1x1-tukki, ja asteittainen tuhoutuminen korvaa sen. Koodissa syy on `prop.gd`:n malli `T_half`. E: sama runko säilyy, lehvistö ja yläosa katoavat ja runko kuluu osumakohdasta kannoksi.
 - **196. Tehtävä vie kellon verran aikaa.** K: ei enää vuorokautta. E: 1 kierros = 2 minuuttia, vähintään 15 minuuttia. Päiviin sidotut asiat (kauppa, pomot, tehtävien vaihtuminen) lasketaan kellosta, tehtävät vaihtuvat 3 päivän välein.
 - **197. Aika kulkee koko ajan kartalla.** K: välilyönti pysäyttää. Korvaa kohdan 188 säännön, jossa aika kuluu vain liikkuessa. E: kartta avautuu pysäytettynä, ja valikot, kohtaamiset ja taistelut pysäyttävät ajan.
 - **198. Kartan ulkonäkö muuttuu kellonajan mukaan** (K).
-- **199. Puolueettomat ryhmät ja rikollisuus.** K: karavaaneja, matkalaisia, palkkionmetsästäjiä, lainvalvojia ja muita. Rosvot taistelevat niiden kanssa, ja pelaaja voi auttaa tai ryöstää. Viattomien ryöstämisestä kertyy palkkio pelaajan päästä, ja mitä suurempi se on, sitä kovemmat jahtaavat ja pidemmälle. Nyt pelissä on vain kauppiaat ja seriffin miehet.
+- **199. Puolueettomat ryhmät ja rikollisuus.** K: karavaaneja, matkalaisia, palkkionmetsästäjiä, lainvalvojia ja muita. Rosvot taistelevat niiden kanssa, ja pelaaja voi auttaa tai ryöstää. Viattomien ryöstämisestä kertyy palkkio pelaajan päästä, ja mitä suurempi se on, sitä kovemmat jahtaavat ja pidemmälle. Nyt pelissä on vain kauppiaat ja seriffin miehet. Seriffin miehet rauhanvartijoina: kohta 205.
   - E: pois pääsee maksamalla seriffille palkkion 1,5-kertaisena tai se laskee 10 $ / päivä. Kaupunkiin pääsee aina, jotta peli ei lukkiudu. Ryöstö laskee mainetta.
 - **200. Viattomalle kuolleen ase ei ole saatavissa** eikä tappajasta tule etsintäkuulutettua (K).
 - **201. Todella iso maailmankartta** (K). Nyt 84 x 64 ruutua ja noin 2 vuorokautta laidasta laitaan. E: 168 x 128 eli 4x pinta-ala, noin 4 vuorokautta, ja 2-3 pientä kylää tai kauppa-asemaa, koska muuten paluu kaupunkiin on liian pitkä. Fps mitataan.
@@ -2205,6 +2203,38 @@ EI SAA TOTEUTTAA ennen käyttäjän lupaa. "K" = käyttäjän oma sääntö, "E"
 
 E, järjestys: A) 195, 198, 200, 202. B) 194, 196, 197. C) 201, 191, 190, 193. D) 192, 199. E) 189.
 Suurin riski: ruoka, vesi, iso kartta ja paluumatkat lisäävät kaikki matkustamista. Taistelun pitää pysyä pääasiana, joten nopeutus on tarpeen ja osuus peliajasta mitataan.
+
+### 203. Muita suuria kenttiä (hyväksytty 2.1.2027)
+Käyttäjä: nämä tulevat linnan ja katedraalin lisäksi, öljykenttää ei oteta. Tehdään paketissa E. Samat säännöt kuin kohdassa 189: harvinainen, moniosainen, 4-5 pääkalloa, näkyy kartalla.
+- **Vankila:** 1) piha, muuri ja vartiotornit, 2) sellisiipi. Vankeja voi vapauttaa taistelemaan puolella, mutta osa heistä kääntyy pelaajaa vastaan. Uusi seuralainen mahdollinen.
+- **Pato:** 1) laakso ja työmaa, 2) padon harja ja koneisto. Padon voi räjäyttää: vesi pyyhkii alemman tason ja kaikki sillä, mutta saalis menee mukana.
+- **Jokilaiva:** 1) satama, 2) siipirataslaiva kolmessa kerroksessa. Höyrykattila räjähtää, ja laivan voi upottaa.
+- **Kalliokylä:** 1) nousu kanjonin seinää, 2) hylätty kaupunki kalliokielekkeellä. Köysisiltoja, tikkaita ja putoamisia.
+- Järjestys: Vankila, Jokilaiva, Kalliokylä, Pato (oletus). Pato on teknisesti riskialttein (liikkuva vesi), joten vesi nousee ruutu kerrallaan vuorojen välissä.
+
+### 204. Tehtävät eivät anna ilmaisia esineitä (hyväksytty 2.1.2027)
+Käyttäjä: "missiot ei saa antaa ilmaisia esineitä vaan pelaaja pitää itse varustautua haluamallaan tavalla". Korvaa aiemmat lainat, myös väijytyksen lainalangat (päätös 27.12.2026). Tehdään paketissa A.
+- Lainat poistuvat: `cavemouth` (3 dynamiittia), `demolition` (3 dynamiittia) ja `ambush` (2-4 ansalankaa). Myöskään uudet suuret kentät eivät lainaa mitään.
+- Koskee lainoja tehtävän alussa. Palkkiot, saalis ja aarteet pysyvät (oletus). Prologin opetuslaina ja päivän haaste pysyvät, koska ne eivät ole seikkailun tehtäviä (oletus).
+- Kartta ja tehtäväkirja kertovat ennen lähtöä, mitä tehtävä vaatii, esim. "Vaatii dynamiittia", ja varoittavat, jos sitä ei ole mukana (oletus). Lähteä saa silti.
+- Ilman dynamiittia luolan suulta voi kääntyä takaisin. Myös muu riittävä vaurio murtaa kivet ja sillan tuet (oletus).
+- Kaupungin kaupassa on aina vähintään 3 dynamiittia, jos kartalla on sitä vaativa tehtävä (oletus). Sillan räjäytyksen palkkio nousee 120 $ korvaamaan ostetut 3 dynamiittia (oletus).
+- Väijytyksessä pelaaja käyttää omia ansojaan, dynamiittia ja sijoittumista 4 vuoron aikana.
+
+### 205. Seriffin miehet ovat rauhanvartijoita (hyväksytty 2.1.2027)
+Käyttäjä: "Seriffin miehet eivät kerro pelajalle mitään lokaatioita vaan ne ovat ns friendly peace ceeppereitä teillä".
+- Vihje rosvojen sijainnista poistuu (`travel_map.gd`, `tip`, `tip_hours`).
+- He partioivat teillä, taistelevat rosvoja vastaan ja auttavat pelaajaa, jos taistelu alkaa heidän lähellään (oletus). Jahtaavat vain etsintäkuulutettua pelaajaa (kohta 199). Vihjeen poisto paketissa A, muu paketissa D.
+
+### 206. Ryhmän ruoka, vesi ja varusteet (hyväksytty 2.1.2027, tarkentaa kohtia 190 ja 193)
+Käyttäjä: "seuralaiset tarvitsevat myös ruokaa coopissa kummatkin pelaajat manageevat omaa inventoriaan ja ruokia ja vettä soolo kahden ukon pelissä pelaajilla on kaksi vesi leiliä toverit eivät kanna itse mitään".
+- **Toverit** syövät ja juovat pelaajan varastosta: 1 annos ja 1 vuorokauden vesi / toveri. He eivät kanna mitään.
+- Leilissä on 2 vuorokausiannosta, ja ryhmä jakaa sen (käyttäjä 2.1.2027: "eli kaikki ukot kuluttaa"): yksin 2 vuorokautta, yhden toverin kanssa 1, kahden kanssa 16 tuntia. Better Water Storage +1 annos / taso.
+- **Kaksi hahmoa yksin:** kaksi leiliä, yhteinen ruoka ja varasto (oletus). Riittää 2 vuorokautta.
+- **Coop (sama kone ja verkko):** kummallakin omat tavarat, ruoka ja leili. Tavaroita voi antaa toiselle, kun hahmot ovat vierekkäin tai kartalla (oletus). Rahat ja farmi pysyvät yhteisinä (oletus).
+- Nälkäinen tai janoinen toveri kärsii samat haitat kuin pelaaja ja voi kuolla (oletus).
+
+## Harkinnassa
 
 ### Taustatietoa: 300 reilua bottipeliä versiolla 21 (28.12.2026)
 100 peliä joka vaikeustasolla, ironman, ei huijauksia. Kukaan ei läpäissyt peliä. Lähde: `testaaja/tulokset300/`. Alla olevissa taisteluluvuissa ei ole mukana tiejengin väijytyksiä, joista botti pakeni aina.
@@ -2265,6 +2295,7 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
+- **Öljykenttä suurena kenttänä (203):** käyttäjä 2.1.2027: ei oteta mukaan. Muut ehdotetut kentät hyväksyttiin.
 - **Varmistus kertaostoksille (109):** käyttäjä 2.1.2027 testaajan istunnossa: "Ei varmistusta".
 - **Junan lattia palaa kuten lautalattia:** käyttäjä hylkäsi 30.12.2026. Koko juna syttyisi, ja tehtävästä tulisi joko mahdoton tai liian helppo. Junan lattia pysyy palamattomana kuten nyt (palaa enintään 3 kierrosta kuten tyhjä maa). Kokeessa palava lattia levitti tulen 4 palossa 4:stä vaunusta toiseen.
 - **Auto loot -perkki** (kohta 138): käyttäjä perui 30.12.2026, koska peli kerää saaliin jo itsestään, kun kaikki viholliset ovat poissa.

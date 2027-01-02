@@ -13,6 +13,7 @@ const Voxels := preload("res://scripts/voxels.gd")
 const Pals := preload("res://scripts/pals.gd")
 
 signal chosen(mission: Dictionary)
+signal to_board
 signal closed
 signal retired
 signal to_farm
@@ -40,6 +41,8 @@ var _details := VBoxContainer.new()
 var _frame := SubViewportContainer.new()
 var _view := SubViewport.new()
 var _camera := Camera3D.new()
+var _sun := DirectionalLight3D.new()
+var _lamps: Array[OmniLight3D] = []
 var _over := Control.new()
 var _pins: Array = []                  # [ohjain, paikka maailmassa, siirto ruudulla]
 var _rider: Node3D
@@ -89,6 +92,8 @@ func _ready() -> void:
 	_pin(Ui.button(Lang.t("Pölylaakso"), go_home, true, 19), Vector2(World.TOWN), Vector2(0, 30))
 	_pin(Ui.button(Lang.t("Farmi"), go_farm, true, 16), Vector2(World.FARM), Vector2(0, 22))
 	for i in _missions.size():
+		if not _missions[i].get("taken", false):
+			continue   # vain hyväksytyt tehtävät näkyvät kartalla (kohta 202)
 		var at := Vector2(World.cell_of(_missions[i]))
 		_add_model("flag", at)
 		_pin(Ui.button(_missions[i]["place"], select.bind(i), true, 17), at, Vector2(0, 24))
@@ -132,10 +137,14 @@ func _build_land() -> void:
 	var ground := MeshInstance3D.new()
 	ground.mesh = _mesh
 	_view.add_child(ground)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_energy = 1.15
-	_view.add_child(sun)
+	_view.add_child(_sun)
+	for at: Vector2i in [World.TOWN, World.FARM]:
+		var lamp := OmniLight3D.new()   # ikkunoiden valo illalla
+		lamp.light_color = Color("ffb04a")
+		lamp.omni_range = 6.0 if at == World.TOWN else 3.5
+		lamp.position = _on_land(Vector2(at)) + Vector3(0, 2.2, 0.6)
+		_view.add_child(lamp)
+		_lamps.append(lamp)
 	var around := WorldEnvironment.new()
 	var air := Environment.new()
 	air.background_mode = Environment.BG_COLOR
@@ -322,13 +331,26 @@ func _update_view() -> void:
 				node.queue_free()
 		_figures.erase(id)
 	var hour := World.clock()
-	var dark := clampf(1.0 - minf(absf(hour - 1.0), absf(hour - 25.0)) / 6.5, 0.0, 1.0)
-	_frame.modulate = Color.WHITE.lerp(Color(0.42, 0.48, 0.78), minf(1.0, dark * 1.6))
+	_light(hour)
 	_clock.text = Lang.f("Päivä %d, klo %02d:%02d", [Campaign.number("day"), int(hour), int(fmod(hour, 1.0) * 60.0)])
 	_pace.text = Lang.t("Nopeus 3x") if fast else Lang.t("Nopeus 1x")
 	_camp.visible = World.is_away()
 	_camp.disabled = is_moving() or _met
 	_over.queue_redraw()
+
+
+
+## Aurinko kiertää idästä länteen: aamu ja ilta ovat oransseja, yö sininen (kohta 198).
+func _light(hour: float) -> void:
+	var day := (fposmod(hour, 24.0) - 5.0) / 16.0   # aurinko on ylhäällä klo 5-21
+	var high := sin(PI * day) if day > 0.0 and day < 1.0 else 0.0
+	var light := smoothstep(0.0, 0.3, high)
+	_sun.rotation_degrees = Vector3(-22.0 - 38.0 * high, lerpf(75.0, -75.0, day), 0) if high > 0.0 else Vector3(-52, -38, 0)
+	_sun.light_color = Color("8fa4e0").lerp(Color("ff9650"), smoothstep(0.0, 0.16, high)).lerp(Color("fff6e6"), smoothstep(0.2, 0.7, high))
+	_sun.light_energy = lerpf(0.5, 1.15, light)
+	_frame.modulate = Color(0.68, 0.74, 1.0).lerp(Color.WHITE, light)
+	for lamp: OmniLight3D in _lamps:
+		lamp.light_energy = 3.0 * (1.0 - light)
 
 
 func _draw_route() -> void:
@@ -556,8 +578,7 @@ func _meet(band: Dictionary) -> void:
 			_trade(band)
 		"law":
 			band["met"] = World.now() + 24.0
-			Campaign.state["tip"] = World.now() + float(Rules.section("world")["tip_hours"])
-			_panel(NAMES["law"], "Seriffin miehet kertovat, missä ryhmät liikkuvat. Näet ne kartalla puoli vuorokautta.")
+			_panel(NAMES["law"], "Seriffin miehet partioivat teillä ja pitävät yllä järjestystä.")
 			_details.add_child(Ui.button(Lang.t("Jatka matkaa"), _go_on))
 		_:
 			var text := "He saivat sinut kiinni."
@@ -618,6 +639,44 @@ static func time_of_day(hour: int) -> String:
 	return out
 
 
+
+## Tehtävän tiedot kartan reunaan tai tehtäväkirjaan.
+static func describe(box: Control, m: Dictionary) -> void:
+	var foe: Dictionary = Campaign.rival(m["boss"]) if m["objective"] == "nemesis" else {}
+	box.add_child(Ui.label(m["place"], 28))
+	if m.get("series", "") != "":
+		var boss: Dictionary = Rules.section("bosses")[m["series"]]
+		box.add_child(Ui.label(boss["name"] if m["objective"] == "boss" else Lang.f("%s: tehtävä %d / %d", [boss["name"], int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]), 19, Color("ff9a70"), 330))
+	elif m.has("rival"):
+		box.add_child(Ui.label(Lang.f("Pääpomo %s: tehtävä %d / %d", [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1]), 19, Color("ff9a70"), 330))
+	elif not foe.is_empty():
+		box.add_child(Ui.label(Lang.f("Hän on %s. Uhrit: %s", [Campaign.rank(foe), Campaign.shorten(foe["victims"], 2)]), 19, Color("ff9a70"), 330))
+		box.add_child(Ui.label(Lang.f("Kantaa: %s%s", [Campaign.names_of([foe["gun"]] + ([foe["melee"]] if foe.get("melee", "") != "" else [])), Lang.f(". Karannut %d", int(foe["escapes"])) if int(foe["escapes"]) > 0 else ""]), 19, Ui.PAPER, 330))
+		var stored := Campaign.stored_guns(foe)
+		if not stored.is_empty():
+			box.add_child(Ui.label(Lang.f("Varastossa: %s", Campaign.names_of(stored, 3)), 19, Ui.PAPER, 330))
+	else:
+		box.add_child(Ui.label(Lang.t("Sivutehtävä"), 19, Ui.FADED.lightened(0.2)))
+	box.add_child(Ui.label(Lang.f("%s, %s", [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()]), 20, Ui.FADED.lightened(0.3)))
+	box.add_child(Ui.label(Campaign.goal_text(m), 22, Ui.PAPER, 330))
+	if Campaign.parts_of_mission(m) > 1:
+		box.add_child(Ui.label(Lang.f("%d osaa: %s", [Campaign.parts_of_mission(m), "ensin kanjonin silta" if m["way"] == "canyon" else "ensin luolan suu ja luola"]), 19, Ui.GOLD, 330))
+	box.add_child(Ui.Skulls.new(int(m["difficulty"]), 4.0, Campaign.elite_of(m)))
+	if Campaign.elite_of(m):
+		box.add_child(Ui.label(Lang.t("Eliittikenttä"), 19, Color("ff6a5a")))
+	box.add_child(Ui.label(Campaign.enemy_text(m), 20, Color("ff9a70")))
+	box.add_child(Ui.label(Lang.f("Kokemus: %d XP", Campaign.mission_xp(int(m["difficulty"]))), 20))
+	box.add_child(Ui.label(Lang.f("Palkkio: %d $", Campaign.reward_of(m)), 22, Ui.GOLD))
+	var sky := Campaign.weather_of(m)
+	if sky != "":
+		box.add_child(Ui.label(Lang.f("%s: %s", [Rules.section("weather")[sky]["name"], Rules.section("weather")[sky]["text"]]), 19, Color("9fc8e8"), 330))
+	var dare := Campaign.challenge_of(m)
+	if dare != "":
+		box.add_child(Ui.label(Lang.f("Haaste, +50 %% rahaa: %s", Rules.section("challenges")[dare]["text"].to_lower()), 19, Ui.GOLD, 330))
+	if Campaign.needs_tnt(m):
+		box.add_child(Ui.label(Lang.t("Vaatii dynamiittia") + ("" if Campaign.number("tnt") > 0 else Lang.t(". Sinulla ei ole sitä")), 20, Ui.PAPER if Campaign.number("tnt") > 0 else Color("ff6a5a"), 330))
+
+
 func select(i: int) -> void:
 	if _met:
 		return
@@ -630,6 +689,10 @@ func select(i: int) -> void:
 	_details.add_child(Ui.row([head] + ([] if World.is_away() else [Ui.Cross.new(func() -> void: closed.emit())])))
 	if i < 0:
 		_details.add_child(Ui.label(Lang.t("Klikkaa paikkaa kartalla, niin ratsastat sinne. Oikea nappi pysäyttää."), 18, Ui.FADED.lightened(0.3), 330))
+		if Campaign.taken().is_empty():
+			_details.add_child(Ui.label(Lang.t("Sinulla ei ole tehtävää. Tehtävät ovat kaupungin ilmoitustaululla."), 20, Ui.PAPER, 330))
+			if not World.is_away():
+				_details.add_child(Ui.button(Lang.t("Ilmoitustaululle"), func() -> void: to_board.emit(), true, 22))
 		if World.is_away():
 			_details.add_child(Ui.button(Lang.t("Ratsasta kaupunkiin"), go_home, true, 22))
 		for id: String in Campaign.state["story"]:
@@ -644,37 +707,7 @@ func select(i: int) -> void:
 			_details.add_child(Ui.button(Lang.t("Jää eläkkeelle"), func() -> void: retired.emit()))
 	else:
 		var m: Dictionary = _missions[i]
-		var foe: Dictionary = Campaign.rival(m["boss"]) if m["objective"] == "nemesis" else {}
-		_details.add_child(Ui.label(m["place"], 28))
-		if m.get("series", "") != "":
-			var boss: Dictionary = Rules.section("bosses")[m["series"]]
-			_details.add_child(Ui.label(boss["name"] if m["objective"] == "boss" else Lang.f("%s: tehtävä %d / %d", [boss["name"], int(Campaign.state["story"][m["series"]]["done"]) + 1, Campaign.story_length()]), 19, Color("ff9a70"), 330))
-		elif m.has("rival"):
-			_details.add_child(Ui.label(Lang.f("Pääpomo %s: tehtävä %d / %d", [m["rival"], Campaign.branch_done() + 1, Campaign.branch_length() - 1]), 19, Color("ff9a70"), 330))
-		elif not foe.is_empty():
-			_details.add_child(Ui.label(Lang.f("Hän on %s. Uhrit: %s", [Campaign.rank(foe), Campaign.shorten(foe["victims"], 2)]), 19, Color("ff9a70"), 330))
-			_details.add_child(Ui.label(Lang.f("Kantaa: %s%s", [Campaign.names_of([foe["gun"]] + ([foe["melee"]] if foe.get("melee", "") != "" else [])), Lang.f(". Karannut %d", int(foe["escapes"])) if int(foe["escapes"]) > 0 else ""]), 19, Ui.PAPER, 330))
-			var stored := Campaign.stored_guns(foe)
-			if not stored.is_empty():
-				_details.add_child(Ui.label(Lang.f("Varastossa: %s", Campaign.names_of(stored, 3)), 19, Ui.PAPER, 330))
-		else:
-			_details.add_child(Ui.label(Lang.t("Sivutehtävä"), 19, Ui.FADED.lightened(0.2)))
-		_details.add_child(Ui.label(Lang.f("%s, %s", [Maps.NAMES[m["kind"]], Biomes.of(m["biome"])["name"].to_lower()]), 20, Ui.FADED.lightened(0.3)))
-		_details.add_child(Ui.label(Campaign.goal_text(m), 22, Ui.PAPER, 330))
-		if Campaign.parts_of_mission(m) > 1:
-			_details.add_child(Ui.label(Lang.f("%d osaa: %s", [Campaign.parts_of_mission(m), "ensin kanjonin silta" if m["way"] == "canyon" else "ensin luolan suu ja luola"]), 19, Ui.GOLD, 330))
-		_details.add_child(Ui.Skulls.new(int(m["difficulty"]), 4.0, Campaign.elite_of(m)))
-		if Campaign.elite_of(m):
-			_details.add_child(Ui.label(Lang.t("Eliittikenttä"), 19, Color("ff6a5a")))
-		_details.add_child(Ui.label(Campaign.enemy_text(m), 20, Color("ff9a70")))
-		_details.add_child(Ui.label(Lang.f("Kokemus: %d XP", Campaign.mission_xp(int(m["difficulty"]))), 20))
-		_details.add_child(Ui.label(Lang.f("Palkkio: %d $", Campaign.reward_of(m)), 22, Ui.GOLD))
-		var sky := Campaign.weather_of(m)
-		if sky != "":
-			_details.add_child(Ui.label(Lang.f("%s: %s", [Rules.section("weather")[sky]["name"], Rules.section("weather")[sky]["text"]]), 19, Color("9fc8e8"), 330))
-		var dare := Campaign.challenge_of(m)
-		if dare != "":
-			_details.add_child(Ui.label(Lang.f("Haaste, +50 %% rahaa: %s", Rules.section("challenges")[dare]["text"].to_lower()), 19, Ui.GOLD, 330))
+		describe(_details, m)
 		var way := World.route(Vector2i(_spot.round()), World.cell_of(m))
 		_preview = way
 		var long := World.hours(Vector2i(_spot.round()), way)

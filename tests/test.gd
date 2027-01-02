@@ -139,6 +139,7 @@ func _run() -> void:
 		"world": await _test_world()
 		"pair": await _test_pair()
 		"net": await _test_net()
+		"jobs": await _test_jobs()
 		"net_guest": await _net_guest()
 		"twin", "twin2": await _test_twin(part)
 		"limbs": await _test_limbs()
@@ -1483,7 +1484,7 @@ func _test_crosses() -> void:
 	await _shot("103_kirja")
 	town.close()
 	# Suurennettu lappu: raksi palaa tauluun
-	town.open("board")
+	town.open("posters")
 	await _wait(0.3)
 	var sheets := get_nodes_in_group("laput")
 	_check(not sheets.is_empty(), "taululla on lappuja")
@@ -5130,7 +5131,7 @@ func _test_spoils() -> void:
 	current_scene._panel.select(Campaign._find_mission(func(m: Dictionary) -> bool: return m["objective"] == "nemesis"))
 	await _wait(0.3)
 	await _shot("141_kartta")
-	current_scene.open("board")
+	current_scene.open("posters")
 	await _wait(0.6)
 	await _shot("141_taulu")
 	# Heikompi uhri ei laske tasoa. Ladattu kuolema tuo vain yhden kopion
@@ -5225,6 +5226,9 @@ func _test_board() -> void:
 	await _until(func() -> bool: return town._panel != null)
 	await _wait(2.0)
 	await _shot("80_taulu")
+	_check(get_nodes_in_group("laput").is_empty(), "taulu aukeaa tehtävistä")
+	town.open("posters")
+	await _wait(0.5)
 	var sheets: Array = get_nodes_in_group("laput")
 	_check(sheets.size() == 9, "taulussa yhdeksän lappua: %d" % sheets.size())
 	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "taulu mahtuu ruudulle")
@@ -5252,7 +5256,8 @@ func _test_board() -> void:
 	_check(get_nodes_in_group("zoomaus").is_empty(), "klikkaus viereen sulkee suurennoksen")
 	await click.call(sheets[0].get_global_rect().get_center())
 	var buttons: Array = get_nodes_in_group("zoomaus")[0].find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return not x is Ui.Cross)
-	_check(buttons.size() == 1 and buttons[0].text == "Näytä kartalla", "suurennoksesta pääsee kartalle")
+	_check(buttons.size() == 1 and buttons[0].text == "Näytä tehtävä", "suurennoksesta pääsee kartalle")
+	Campaign.state["missions"][sheet["mission"]]["taken"] = true
 	buttons[0].pressed.emit()
 	await _wait(0.3)
 	_check(town._panel.get("_selected") == sheet["mission"], "kartta aukeaa bossin tehtävästä")
@@ -5294,7 +5299,7 @@ func _test_board() -> void:
 	_check("Sheriffiltä loppuivat naulat." in town._message.text, "kirjasta tulee ilmoitus")
 	await _shot("80_kirja_kaupunki")
 	clock = Time.get_ticks_msec()
-	town.open("board")
+	town.open("posters")
 	print("MITTA kirja aukeaa %d ms" % (Time.get_ticks_msec() - clock))
 	clock = Time.get_ticks_msec()
 	town._panel.find_children("*", "VBoxContainer", true, false).filter(func(c: Node) -> bool: return c.get("page") != null)[0].turn(0)
@@ -5305,7 +5310,7 @@ func _test_board() -> void:
 	var fallen: Array = Campaign.state["fallen"]
 	Campaign.state["fallen"] = [Campaign.wanted()[0].merged({"dead": true, "name": "Wilhelmiina Kettunen", "listed": "Aa-Kettunen, Wilhelmiina", "bounty": 1100, "deeds": [["Kazimierz Zieliński", "varasti karjaa"], ["Rémy Rousseau", ""], ["Wilhelmiina Harjumäki", "varasti karjaa"]].map(func(d: Array) -> Dictionary: return {"name": d[0], "gun": "shotgun", "place": "Punakallio", "petty": d[1]})}, true)]
 	_check(Campaign.crimes(Campaign.state["fallen"][0]).size() == 5, "viisi rikosta kirjassa")
-	town.open("board")
+	town.open("posters")
 	await _wait(2.0)
 	await _shot("80_kirja2")
 	var dated: Dictionary = Campaign.state["fallen"][0].merged({"crimes": ["Murhasi Moggus Geggusin, revolveri, Punakallio"]}, true)
@@ -5313,7 +5318,7 @@ func _test_board() -> void:
 	Campaign.state["fallen"] = [dated]
 	_check(Campaign.wanted().any(func(p: Dictionary) -> bool: return p["crimes"] == ["Murhasi Moggus Geggusin"]), "vanhasta lapusta jää vain uhrin nimi")
 	Campaign.state["fallen"] = fallen
-	town.open("board")
+	town.open("posters")
 	await _wait(0.5)
 	var book: Control = town._panel.find_children("*", "VBoxContainer", true, false).filter(func(c: Node) -> bool: return c.get("page") != null)[0]
 	_check(book.pages() == 4 and book.page == 0, "aukeamia %d" % book.pages())
@@ -5347,16 +5352,17 @@ func _test_board() -> void:
 	await _wait(0.3)
 	var to_map: Array = []
 	for i in book.pages():
-		to_map = book.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == "Näytä kartalla")
+		to_map = book.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == "Näytä tehtävä")
 		if not to_map.is_empty():
 			break
 		book.turn(1)
+	Campaign.state["missions"].map(func(m: Dictionary) -> void: m.erase("taken"))
 	to_map[0].pressed.emit()
 	await _wait(0.3)
-	_check(int(town._panel.get("_selected")) >= 0, "kirjasta pääsee suoraan kartalle")
+	_check(town._panel.find_children("*", "HBoxContainer", true, false).any(func(n: Node) -> bool: return n.has_method("show_job")), "hyväksymätön tehtävä aukeaa tehtäväkirjaan")
 	town.close()
 	Campaign.state["bosses"] = []
-	town.open("board")
+	town.open("posters")
 	await _wait(0.5)
 	_check(town._panel.find_children("*", "VBoxContainer", true, false).all(func(c: Node) -> bool: return c.get("page") == null) and town._sheets == Campaign.wanted().size(), "laput palaavat")
 
@@ -6058,7 +6064,7 @@ func _test_plots() -> void:
 	Campaign.state["tnt"] = 2
 	var ambush: Dictionary = Campaign.state["missions"][-1].duplicate(true)
 	ambush.merge({"objective": "ambush", "kind": "ranch", "difficulty": 4, "seed": 78, "challenge": "", "weather": "", "hour": 12, "reward": 100}, true)
-	_check("lainaksi 4 ansalankaa" in Campaign.goal_text(ambush), "tehtävän teksti: %s" % Campaign.goal_text(ambush))
+	_check(not "%" in Campaign.goal_text(ambush) and not "laina" in Campaign.goal_text(ambush), "tehtävän teksti: %s" % Campaign.goal_text(ambush))
 	Campaign.travel(ambush)
 	Battle.mission = ambush
 	change_scene_to_file("res://battle.tscn")
@@ -6066,7 +6072,7 @@ func _test_plots() -> void:
 	await process_frame
 	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
 	b = current_scene
-	_check(b.player.count("trap") == 4 and b.player.tnt == 2, "neljällä pääkallolla neljä lankaa")
+	_check(b.player.count("trap") == 0 and b.player.tnt == 2, "väijytyksessä ei lainata mitään")
 	b._finish("win")
 	_check(Campaign.number("tnt") == 2 and not Campaign.state.has("trap"), "langat palautetaan")
 
@@ -6082,11 +6088,11 @@ func _test_plots() -> void:
 	await process_frame
 	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
 	b = current_scene
-	_check(b.player.tnt == 4, "oma TNT ja lainatut")
+	_check(b.player.tnt == 1, "räjäytyksessä ei lainata dynamiittia")
 	var money := Campaign.number("money")
 	var base := Campaign.reward_of(mission)
 	b._finish("win")
-	_check(Campaign.number("money") - money == base + roundi(base * 0.5) and Campaign.number("tnt") == 1, "haasteesta +50 %%: %d, lainattu TNT palautetaan" % (Campaign.number("money") - money))
+	_check(Campaign.number("money") - money == base + roundi(base * 0.5) and Campaign.number("tnt") == 1, "haasteesta +50 %%: %d, oma TNT säilyy" % (Campaign.number("money") - money))
 	await _wait(0.3)
 	await _shot("125_palkkio")
 
@@ -7341,22 +7347,6 @@ func _test_fixes() -> void:
 	b.grid.changed()
 	_check(not await b._slip_away(held), "saarrettu nemesis ei jää seisomaan")
 
-	# Laina kuluu ennen omia.
-	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
-	Campaign.state["tnt"] = 3
-	for used: Array in [[0, 3], [2, 3], [3, 3], [5, 1]]:
-		Campaign.state["tnt"] = 3
-		var plan: Dictionary = Campaign.state["missions"][-1].duplicate(true)
-		plan.merge({"objective": "demolition", "kind": "mine", "difficulty": 1, "series": "", "challenge": ""}, true)
-		Battle.mission = Campaign.travel(plan)
-		change_scene_to_file("res://battle.tscn")
-		await process_frame
-		await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
-		b = current_scene
-		b.player.tnt -= used[0]
-		b._loan_used = used[0]
-		b._finish("flee")
-		_check(Campaign.number("tnt") == used[1], "laina kuluu ensin: käytetty %d, jää %d" % [used[0], Campaign.number("tnt")])
 
 	# Kaupungin nimet esitellään vain kerran, vaikka peli suljettaisiin heti.
 	Campaign.state["town_seen"] = false
@@ -8163,6 +8153,18 @@ func _test_eyes() -> void:
 				if prop.level != level or (level > 0 and not is_equal_approx(prop.level_hp(), bar)):
 					wrong.append([kind, hit, prop.level, level, prop.level_hp(), bar])
 					break
+	# Kohta 195: pystyyn jää sama runko ilman lehviä
+	var oak := Prop.new("T", Vector3i.ZERO)
+	oak.voxels = load("res://scripts/voxels.gd").prop("T", Vector3i.ZERO)
+	oak.node = MeshInstance3D.new()
+	oak._level_voxels = oak.voxels.size()
+	for round in 6:
+		oak.damage(40)
+		oak.carve(Vector3(0.5, 0.5, 0.5))
+		if oak.level == 2:
+			_check(oak.voxels.keys().any(func(v: Vector3i) -> bool: return v.y > 20), "pystyssä oleva puu pysyy puuna: %d palaa" % oak.voxels.size())
+	_check(oak.level == 1 and not oak.voxels.is_empty() and oak.voxels.keys().all(func(v: Vector3i) -> bool: return v.y < 12), "katkenneesta puusta jää kanto: taso %d, %d palaa" % [oak.level, oak.voxels.size()])
+	oak.node.free()
 	_check(wrong.is_empty(), "suojat putoavat ja tuhoutuvat samassa kohdassa kuin ennen: %s" % [wrong.slice(0, 4)])
 	var tree := Prop.new("T", Vector3i.ZERO)
 	var seen := [tree.max_hp()]
@@ -10208,7 +10210,7 @@ func _test_parts() -> void:
 	Battle.mission = Campaign.travel(big)
 	_check(s["mission"]["objective"] == "cavemouth" and int(s["mission"]["difficulty"]) == 2 and int(s["mission"]["part"]) == 1 and s["mission"]["next"]["objective"] == "tunnel" and s["mission"]["next"]["next"]["objective"] == "kill", "osat: suuaukko, luola ja tehtävä")
 	var b: Node = await _next_part()
-	_check(b.player.hp == 73 and b.player.tnt == 4 and not b._way_open(), "1. osa: omat HP:t ja lainadynamiitti")
+	_check(b.player.hp == 73 and b.player.tnt == 1 and not b._way_open(), "1. osa: omat HP:t ja oma dynamiitti")
 	await _shot("183_suu_alku")
 	for e: Unit in b.enemies.duplicate():
 		b.grid.units.erase(e.cell)
@@ -10242,7 +10244,7 @@ func _test_parts() -> void:
 	s = Campaign.state
 	Battle.mission = Campaign.go_on()
 	b = await _next_part()
-	_check(b._cave and b.player.hp == 51 and b.player.tnt == 1, "2. osa: luola, lainat palautettiin (%d)" % b.player.tnt)
+	_check(b._cave and b.player.hp == 51 and b.player.tnt == 1, "2. osa: luola, oma dynamiitti tallella (%d)" % b.player.tnt)
 	await _wait(1.5)
 	b._rig.focus(b.player.position, true)
 	await _wait(0.8)
@@ -10601,7 +10603,6 @@ func _test_world() -> void:
 	await _shot("188_kauppiaat")
 	map._go_on()
 	map._meet(World._spawn(World._dice(), "law", at))
-	_check(World.now() < float(s["tip"]), "seriffin miehet kertovat ryhmistä")
 	map._go_on()
 	map._search("kaivos")
 	_check("kaivos" in s["searched"], "hylätty paikka tutkitaan kerran")
@@ -11071,3 +11072,73 @@ func _twin_pick(b: Node) -> Array:
 		if away.get(c, INF) < away.get(best, INF) or (away.get(c, INF) == away.get(best, INF) and str(c) < str(best)):
 			best = c
 	return ["move", best] if best != p.cell else ["end"]
+
+
+## Kohdat 198, 200, 202 ja 204: tehtäväkirja, kartan valo ja oma dynamiitti.
+func _test_jobs() -> void:
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	Campaign.state["town_seen"] = true
+	Campaign.state["tnt"] = 0
+	change_scene_to_file("res://town.tscn")
+	await _wait(0.8)
+	var town := current_scene
+	town.open("map")
+	await _wait(0.3)
+	_check(town._panel._pins.size() == 2, "kartalla ei ole tehtäviä ennen hyväksymistä: %d" % town._panel._pins.size())
+	await _shot("202_tyhja_kartta")
+	town._panel.to_board.emit()
+	await _wait(0.3)
+	var found: Array = town._panel.find_children("*", "HBoxContainer", true, false).filter(func(n: Node) -> bool: return n.has_method("show_job"))
+	_check(found.size() == 1, "kartalta pääsee tehtäväkirjaan")
+	var jobs: Node = found[0]
+	var all: Array = Campaign.state["missions"]
+	all[6].merge({"objective": "demolition", "kind": "mine", "reward": Campaign.base_reward("demolition", 2), "difficulty": 2}, true)
+	_check(int(all[6]["reward"]) == roundi(float(Rules.section("campaign")["rewards"][1]) * 1.4 / 5.0) * 5 + 120, "räjäytyksen palkkio korvaa dynamiitin: %d" % int(all[6]["reward"]))
+	for i: int in [0, 6, 7]:
+		jobs.show_job(i)
+		jobs._set_taken(true)
+	jobs.show_job(6)
+	await _wait(0.2)
+	_check(jobs.find_children("*", "Label", true, false).any(func(x: Label) -> bool: return "Vaatii dynamiittia" in x.text and "ei ole" in x.text), "kirja varoittaa puuttuvasta dynamiitista")
+	_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "kirja mahtuu ruudulle")
+	await _shot("202_kirja")
+	jobs.show_job(1)
+	jobs._set_taken(true)
+	_check(Campaign.taken().size() == 3 and not all[1].get("taken", false), "enintään kolme tehtävää")
+	# Hyväksytyt säilyvät, kun muut vaihtuvat
+	var kept := [all[0].duplicate(true), all[6].duplicate(true), all[7].duplicate(true)]
+	var other: int = all[5]["seed"]
+	Campaign.state["stock"]["tnt"] = 0
+	Campaign.roll_missions()
+	var now: Array = Campaign.state["missions"]
+	_check(now.size() == 8 and now[0] == kept[0] and now[6] == kept[1] and now[7] == kept[2] and now[5]["seed"] != other, "hyväksytyt tehtävät säilyvät")
+	_check(Campaign.in_stock("tnt") == 3, "kaupassa on dynamiittia räjäytystä varten")
+	town.open("map")
+	await _wait(0.3)
+	var map: Node = town._panel
+	_check(map._pins.size() == 8, "kolme tehtävää näkyy kartalla: %d" % map._pins.size())
+	var looks := {}
+	for hour: float in [2.0, 6.0, 12.0, 20.0]:
+		map._light(hour)
+		looks[[map._sun.light_color, map._sun.rotation_degrees]] = true
+		map.set_process(false)
+		await _wait(0.2)
+		await _shot("198_klo_%d" % int(hour))
+	_check(looks.size() == 4 and map._lamps[0].light_energy < 3.0, "valo muuttuu kellonajan mukaan")
+	# Aloitettu tehtävä poistuu kirjasta
+	Campaign.state["calm"] = 999999.0
+	var mission: Dictionary = now[6]
+	mission["rode"] = true
+	Campaign.travel(mission)
+	_check(Campaign.taken().size() == (2 if not Campaign.state["mission"].has("road") else 3), "aloitettu tehtävä poistuu kirjasta: %d" % Campaign.taken().size())
+	# Viattoman tappama ei saa etsintäkuulutettua tappajaa
+	var b := await _open_battle("ranch", "kill", 12, {"difficulty": 1})
+	b.mission = {"objective": "kill", "difficulty": 1, "biome": "preeria", "seed": 1}
+	b._attacker = b.enemies[0]
+	b._weapon_used = "revolver"
+	_check(not b._slayer().is_empty(), "rosvosta tulee etsintäkuulutettu")
+	b.enemies[0].unit_id = "farmer"
+	_check(b._slayer().is_empty(), "viattomasta ei tule etsintäkuulutettua")
+	b.mission = {}

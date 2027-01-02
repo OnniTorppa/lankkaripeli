@@ -291,7 +291,7 @@ static func gap(band: Dictionary, at: Vector2) -> float:
 
 ## Näkeekö pelaaja ryhmän: läheltä, tai kun seriffin miehet ovat kertoneet niistä.
 static func is_seen(band: Dictionary, at: Vector2) -> bool:
-	return gap(band, at) <= sight() or now() < float(Campaign.state.get("tip", 0.0))
+	return gap(band, at) <= sight()
 
 
 ## Rauhassa pelaajaa ei ajeta takaa: juuri taistelun jälkeen ja kaupungin lähellä.

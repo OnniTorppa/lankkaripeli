@@ -53,7 +53,7 @@ static func _percent(part: float) -> int:
 
 static func _start() -> Array:
 	return [
-		Lang.t("Valitse talleilta kartalta tehtävä. Pääkallot kertovat vaikeuden: aloita yhdestä pääkallosta."),
+		Lang.t("Hyväksy ilmoitustaululta enintään kolme tehtävää, lähde talleilta ja ratsasta niihin kartalla. Pääkallot kertovat vaikeuden: aloita yhdestä pääkallosta."),
 		Lang.t("Tee tehtävä ja palaa kaupunkiin. Nuku saluunassa, osta tarvikkeita kaupasta ja valitse uudet perkit tästä kirjasta."),
 		Lang.t("Taistelussa klikkaa sinistä ruutua, niin liikut. Valitse ase numeronäppäimellä ja klikkaa vihollista. Välilyönti päättää vuoron."),
 		Lang.t("Mene suojaan ennen kuin päätät vuoron."),
@@ -260,7 +260,7 @@ static func _missions() -> Array:
 		if goal.get("special", false) or id == "boss":
 			continue
 		var text := Lang.t(goal["text"])
-		out.append("- " + (text % int(goal["traps"][0]) if goal.has("traps") else text) + ".")
+		out.append("- " + text + ".")
 	return out
 
 
@@ -280,7 +280,7 @@ static func _town() -> Array:
 	return [
 		Lang.t("Tallit: kartta, josta lähdet tehtäviin."),
 		Lang.t("Kartalla aika kuluu vain liikkuessa. Tie on nopein, metsä ja vuoret hitaimmat, ja joen yli pääsee silloista ja kahlaamoista."),
-		Lang.t("Rosvot ajavat sinua takaa, mutta heikommat pakenevat. Ryhmät näkyvät vain läheltä, yöllä vielä lähempää. Kauppiailta saa tarvikkeita halvemmalla, ja seriffin miehet kertovat, missä muut ryhmät liikkuvat."),
+		Lang.t("Rosvot ajavat sinua takaa, mutta heikommat pakenevat. Ryhmät näkyvät vain läheltä, yöllä vielä lähempää. Kauppiailta saa tarvikkeita halvemmalla, ja seriffin miehet partioivat teillä."),
 		Lang.f("Saluuna: huone yöksi (%d $) ja toverit. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
 		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),
 		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),

@@ -206,7 +206,7 @@ static func line(sheet: Control, grid: Vector2i, wide: float, text: String, at: 
 
 
 static func map_button(grid: Vector2i, wide: float, at: Rect2, action: Callable, color: Color, size: int) -> Button:
-	var out := Ui.button(Lang.t("Näytä kartalla"), action, true, size)
+	var out := Ui.button(Lang.t("Näytä tehtävä"), action, true, size)
 	for look: Array in [["normal", 0.0], ["hover", 0.14], ["pressed", 0.28]]:
 		out.add_theme_stylebox_override(look[0], Ui.box(Color(color, look[1]), color, 0, 0))
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color"]:

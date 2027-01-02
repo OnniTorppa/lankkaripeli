@@ -836,10 +836,10 @@ func _prepare_goal(map: Dictionary) -> void:
 	_target = map.get("safe", map.get("target", NO_CELL))
 	if map.has("mouth"):
 		grid.props[map["mouth"]].hp = float(Rules.section("missions")["rubble_hp"])   # irtokivet: yksi dynamiitti riittää aina
-	_loan = int(goal.get("tnt", 0))
+	_loan = int(goal.get("tnt", 0)) if mission.is_empty() else 0   # seikkailussa pelaaja varustautuu itse (kohta 204)
 	player.tnt += _loan
 	player.show_tnt()
-	if goal.has("traps"):
+	if goal.has("traps") and mission.is_empty():
 		_traps = Campaign.traps(int(mission.get("difficulty", practice.get("difficulty", 1))))
 		player.items["trap"] = _traps
 	if goal.has("deadline"):
@@ -2737,7 +2737,7 @@ func _slain() -> String:
 
 ## Vihollinen, joka tappoi hahmon ja jäi henkiin, odottaa seuraavaa seikkailua. Tyhjä = ei bossia.
 func _slayer() -> Dictionary:
-	if mission.is_empty() or _group() == "prologue" or not is_instance_valid(_attacker) or _attacker.side != 1 or _attacker.hp <= 0 \
+	if mission.is_empty() or _group() == "prologue" or not is_instance_valid(_attacker) or _attacker.side != 1 or _attacker.hp <= 0 or _attacker.unit_id in Rules.section("missions")["innocent"] \
 			or _attacker.unit_id.begins_with("boss") or _weapon_used in ["fall", "debris", "herd", "cart", ""]:
 		return {}
 	return Foes.new_nemesis(_attacker, Campaign.spoils(tally["by"]), int(mission["difficulty"]), Campaign.state.get("setting", "normal"), player.display_name, _named_foe if _attacker == _named else _rival,

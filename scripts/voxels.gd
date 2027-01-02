@@ -192,7 +192,7 @@ static func prop(kind: String, cell: Vector3i, letter := "", links: Array = [], 
 		"Y": _stakes(v, links, rng)
 		"R": _rock(v, rng)
 		"T": _tree(v, rng)
-		"T_half", "L":  # kaatunut runko
+		"L":  # kaatunut runko
 			var bark := Color("6e4e36")
 			for x in 12:
 				for y in 9:

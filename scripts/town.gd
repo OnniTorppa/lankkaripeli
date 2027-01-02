@@ -22,6 +22,7 @@ const Looks := preload("res://scripts/looks.gd")
 const Foes := preload("res://scripts/foes.gd")
 const Pictures := preload("res://scripts/pictures.gd")
 const VoxelProps := preload("res://scripts/voxel_props.gd")
+const Jobs := preload("res://scripts/jobs.gd")
 const Board := preload("res://scripts/board.gd")
 const Poster := preload("res://scripts/poster.gd")
 const Cart := preload("res://scripts/cart.gd")
@@ -33,7 +34,7 @@ const Residents := preload("res://scripts/residents.gd")
 const Night := preload("res://scripts/night.gd")
 
 const TREES := Notebook.TREES
-const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Etsintäkuulutukset", "farm": "Farmille", "graveyard": "Hautausmaa"}
+const PLACES := {"saloon": "Saluuna", "store": "Kauppa", "guns": "Asekauppa", "doctor": "Lääkäri", "map": "Tallit", "board": "Ilmoitustaulu", "farm": "Farmille", "graveyard": "Hautausmaa"}
 const ROADS: Array[String] = ["farm", "graveyard", "town"]   # näihin siirrytään kävelemällä perille
 
 static var next: Dictionary = {}   # mihin seuraava kaupunkinäkymä avautuu: {"place": "farm", "door": "bed"}
@@ -555,6 +556,7 @@ func open(id: String) -> void:
 			var map := TravelMap.new(Campaign.state["missions"])
 			map.closed.connect(close)
 			map.chosen.connect(_leave)
+			map.to_board.connect(open.bind("board"))
 			map.to_farm.connect(func() -> void: _travel_to({"place": "farm", "door": "town"}))
 			map.retired.connect(func() -> void:
 				Campaign.bury("", {}, "", true)
@@ -563,10 +565,19 @@ func open(id: String) -> void:
 			_panel = map
 		"saloon": _saloon()
 		"board":
+			var box := _begin(Lang.t("Tehtävät"), 1140)
+			box.add_child(Ui.row([Ui.button(Lang.t("Etsintäkuulutukset"), open.bind("posters")), Ui.button(Lang.t("Kartta"), open.bind("map"))]))
+			box.add_child(Jobs.new())
+		"posters":
 			var sheets := _begin(Lang.t("Etsintäkuulutukset"), 1140)
+			sheets.add_child(Ui.row([Ui.button(Lang.t("Tehtävät"), open.bind("board"))]))
 			var show_map := func(i: int) -> void:
-				open("map")
-				_panel.select(i)
+				if Campaign.state["missions"][i].get("taken", false):
+					open("map")
+					_panel.select(i)
+				else:   # ensin pitää hyväksyä tehtävä
+					open("board")
+					_panel.find_children("*", "HBoxContainer", true, false).filter(func(n: Node) -> bool: return n is Jobs)[0].show_job(i)
 			Board.fill(sheets, Campaign.wanted(), func(poster: Dictionary, gray: bool) -> void:
 				_panel.add_child(Poster.new(poster, gray, show_map)), show_map)
 		"pals": _pals()

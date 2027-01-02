@@ -217,14 +217,9 @@ func carve(impact: Vector3) -> Array:
 
 	if level != _shown_level:
 		_shown_level = level
-		if kind in ["T", "U", "J"]:
-			for v: Vector3i in voxels:
-				removed.append([_to_world(v), voxels[v]])
-			voxels = Voxels.prop("T_half", cell)
-		else:
-			for v: Vector3i in voxels.keys():
-				if v.y >= HALF_HEIGHT - absi(hash(Vector3i(v.x, v.z, 0))) % 3:
-					_remove(v, removed)
+		for v: Vector3i in voxels.keys():
+			if v.y >= HALF_HEIGHT - absi(hash(Vector3i(v.x, v.z, 0))) % 3:
+				_remove(v, removed)
 		_level_voxels = voxels.size()
 
 	var keep := roundi(_level_voxels * lerpf(MIN_LEFT, 1.0, level_hp() / (_own_hp if level == Level.FULL else half_hp())))
@@ -234,6 +229,8 @@ func carve(impact: Vector3) -> Array:
 		var keys := voxels.keys()
 		for i in keys.size():
 			var ragged := float(absi(hash(keys[i])) % 100) / 60.0
+			if kind in ["T", "U", "J"] and level == Level.FULL and absi(keys[i].x - 5) <= 3 and absi(keys[i].z - 5) <= 3:
+				ragged += 1000.0   # pystyssä oleva puu menettää ensin oksansa, runko kestää
 			order.append(Vector2((Vector3(keys[i]) + Vector3.ONE * 0.5).distance_to(local) + ragged, i))
 		order.sort()
 		for i in voxels.size() - keep:
