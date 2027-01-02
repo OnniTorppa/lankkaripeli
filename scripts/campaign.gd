@@ -1055,9 +1055,10 @@ static func mission_xp(skulls: int) -> int:
 static func _new_mission(rng: RandomNumberGenerator, objective: String, skulls: int, places: Array, at: Array) -> Dictionary:
 	var goal: Dictionary = Rules.section("objectives")[objective]
 	var kinds: Array = goal.get("kinds", Maps.KINDS)
-	var biomes: Array = Biomes.ALL.keys()
+	var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+	var biome: String = Biomes.OPEN[rng.randi_range(0, Biomes.OPEN.size() - 1)]
 	return {
-		"kind": kinds[rng.randi_range(0, kinds.size() - 1)], "biome": biomes[rng.randi_range(0, biomes.size() - 1)], "objective": objective,
+		"kind": kind, "biome": Maps.biome_for(kind, biome), "objective": objective,
 		"difficulty": skulls, "seed": rng.randi_range(1, 99999), "hour": rng.randi_range(6, 22), "series": "", "boss": "",
 		"reward": base_reward(objective, skulls),
 		"place": places.pop_at(rng.randi_range(0, places.size() - 1)),

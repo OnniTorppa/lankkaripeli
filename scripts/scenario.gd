@@ -53,7 +53,7 @@ static func rows(box: Container, choice: Dictionary, changed: Callable) -> void:
 	add.call(Lang.t("Tehtävä: ") + (Lang.t("Tapa pomo") if boss else ""), "" if boss else goal_name(choice["objective"]), "objective",
 			Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false)), not boss)
 	add.call(Lang.f("Maasto: %s", (Biomes.of(choice["biome"])["name"].to_lower() if choice["biome"] != "" and not boss else Lang.t("pomon oma") if boss else "satunnainen")), "",
-			"biome", [""] + Biomes.ALL.keys(), not boss)
+			"biome", [""] + Biomes.OPEN, not boss and choice["kind"] != "forest_camp")
 	add.call(Lang.f("Vaikeus: %d / 5 pääkalloa", choice["skulls"]), "", "skulls", [1, 2, 3, 4, 5])
 
 

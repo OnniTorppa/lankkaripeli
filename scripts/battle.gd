@@ -391,6 +391,7 @@ func _ready() -> void:
 ## Rakentaa kentän mallit ja hahmot kartasta (maps.gd).
 func _build_map(map: Dictionary) -> void:
 	var spawns := Maps.fill(map, grid)
+	Unit.sunken = grid.water
 	_faces.seed = hash([map_seed, "ulkonäkö"])
 	_debris.grid = grid
 	add_child(_ground)
@@ -4025,6 +4026,7 @@ func _find_reach() -> void:
 	var budget := 0.0 if stuck else player.move_range * _own_pace() * player.actions
 	var bonus := 0.0 if player.prone else maxf(_dash_bonus(), _charge_bonus())
 	var rest := 0.0 if stuck else float(_rest.get("left", 0.0))
+	grid.pace = _own_pace()
 	_reach = grid.flood(player.cell, maxf(budget + bonus, rest), false, true)
 	_move_cost = _reach["cost"].duplicate()
 	for c: Vector3i in _move_cost:
@@ -6005,6 +6007,8 @@ func _ignite(center: Vector3i, owner: Unit, cells: Array[Vector3i] = []) -> void
 ## fresh: juuri syttynyt ruutu poltti jo, joten saman kierroksen lopussa se ei polta uudestaan.
 ## age: montako kierrosta palo on kestänyt. Lautalattia syttyy vain kerran ja jää hiiltyneenä paikalleen.
 func _kindle(c: Vector3i, owner: Unit, turns: int, fresh: bool, age := 0) -> void:
+	if grid.water.has(c):
+		return
 	var plank := _is_plank(c)
 	if plank:
 		_planks.erase(Vector2i(c.x, c.y))
@@ -6155,9 +6159,10 @@ func _put_off(unit: Unit) -> void:
 ## Sade kastelee taivasalla olevan ruudun.
 ## Sade sammuttaa heti, kun palava hahmo tulee taivasalle.
 func _rinse(unit: Unit) -> void:
-	if unit.burning > 0 and _rained_on(unit.cell):
+	var wet := grid.water.has(unit.cell)
+	if unit.burning > 0 and (wet or _rained_on(unit.cell)):
 		_put_off(unit)
-		_say(unit, Lang.t("sammui sateessa"), Lang.t("Sammui"), Color("9fd0ff"))
+		_say(unit, Lang.t("sammui vedessä") if wet else Lang.t("sammui sateessa"), Lang.t("Sammui"), Color("9fd0ff"))
 
 
 func _rained_on(c: Vector3i) -> bool:
@@ -6901,6 +6906,7 @@ func _set_fast(on: bool) -> void:
 
 
 func _exit_tree() -> void:
+	Unit.sunken = {}
 	_set_fast(false)
 	if _filming:
 		_stop_film()

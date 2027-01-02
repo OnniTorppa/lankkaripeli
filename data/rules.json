@@ -249,7 +249,7 @@
   },
   "challenge": { "chance": 0.35, "bonus": 0.5, "turns": 10 },
   "nature": {
-    "tower_area": 2.5, "herd_damage": [25, 45], "crop": { "see": 2, "rustle": 3, "max": 90, "spread": 0.8, "ghost_town": 0.4, "sheaves": [3, 5] }, "herd_run": 14, "cow": { "wander": 0.25, "run": 6, "shot": 6, "blast": 12, "scared": 2, "fire_sight": 4 }, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "ambush_middle": 8, "ambush_start": [5, 12], "ambush_away": 18, "ambush_covers": 2, "lamp_sight": 5
+    "forest": { "trees": 430 }, "tower_area": 2.5, "herd_damage": [25, 45], "crop": { "see": 2, "rustle": 3, "max": 90, "spread": 0.8, "ghost_town": 0.4, "sheaves": [3, 5] }, "herd_run": 14, "cow": { "wander": 0.25, "run": 6, "shot": 6, "blast": 12, "scared": 2, "fire_sight": 4 }, "cart_push": 4, "cart_damage": [20, 40], "ambush_turns": 4, "ambush_middle": 8, "ambush_start": [5, 12], "ambush_away": 18, "ambush_covers": 2, "lamp_sight": 5
   },
   "elite": { "chance": 0.2, "enemies": 0.5, "perks": 2, "min_perks": 1, "attacks": 2, "reward": 0.5 },
   "named": { "chance": { "3": 0.15, "4": 0.25, "5": 0.35 }, "guns": ["revolver", "shotgun", "rifle"], "base_perks": ["sitkea", "hp1"], "extra_kill": 0.3 },

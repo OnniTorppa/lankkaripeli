@@ -21,6 +21,8 @@ var units: Dictionary = {}   # ruutu -> hahmo
 var blocked: Dictionary = {} # ruutu -> nimi, esim. nuotio: ei voi seistä, ei anna suojaa
 var smoke: Dictionary = {}   # savun peittämät ruudut: ei näe läpi
 var crop: Dictionary = {}    # korkea vilja: näkölinja kulkee vain parin ruudun läpi
+var water: Dictionary = {}   # matala vesi: yksi ruutu vie koko toiminnon (kohta 182)
+var pace := 1.0              # pelaajan liikkeen kerroin, sama kuin liikealueen laskussa
 var hot: Dictionary = {}     # palavat ruudut tekoälyn vuorolla: niihin ei kävellä. Pelaajan vuorolla tyhjä
 var sight: Dictionary = {}   # näkyvyyden ja vaaran välimuisti (enemy_ai.gd, threat)
 var deck: Dictionary = {}    # junan lattia: Vector2i -> true. Tyhjä = maata on kaikkialla
@@ -68,6 +70,14 @@ func is_shut(c: Vector3i) -> bool:
 	return doors.has(c) and props.has(c)
 
 
+## Veteen astumisen hinta: liikkujan koko toiminto.
+func _wade(start: Vector3i) -> float:
+	var unit: Object = units.get(start)
+	if unit == null:
+		return 3.0
+	return maxf(1.0, unit.move_range * (pace if unit.side == 0 else 1.0)) - 0.001
+
+
 ## Halvimmat reitit ruudusta start. Palauttaa {cost: ruutu->hinta, from: ruutu->edellinen, jump: ruutu->kerrokset}.
 ## ignore_units: laske etäisyydet kuin muita hahmoja ei olisi.
 ## Tunnelin raja koskee vain oikeita liikkeitä, ei ignore_units-laskuja.
@@ -85,6 +95,8 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 	var cost := {start: 0.0}
 	var from := {}
 	var low := capped and not ignore_units
+	var wet := not water.is_empty()
+	var wade := _wade(start) if wet else 0.0
 	# Jono on lokeroitu hinnan mukaan puolen ruudun tarkkuudella, joten pienintä ei tarvitse etsiä.
 	var buckets := {0: [start], "last": 0}
 	var free := {}   # ruutu -> mahtuuko siihen; samaa kysytään monesta suunnasta
@@ -121,7 +133,9 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 					free[next] = fits
 				open.append(fits)
 				if fits:
-					_reach(next, here + 1.0, cur, budget, low, cost, from, buckets)
+					var step := wade if wet and water.has(next) else 1.0
+					# Ensimmäinen vesiruutu onnistuu aina, vaikka liike olisi lyhentynyt.
+					_reach(next, minf(step, maxf(budget, 1.0)) if cur == start else here + step, cur, budget, low, cost, from, buckets)
 				elif cur.z > 0 and not floors.has(next) and _passable(next + BELOW, ignore_units):
 					_reach(next + BELOW, here + drop, cur, budget, low, cost, from, buckets)  # hyppy reunalta alas
 			for i in range(4, 8):
@@ -129,14 +143,17 @@ func flood(start: Vector3i, budget: float, ignore_units := false, high_jumps := 
 				# Kulman saa oikaista, mutta kahden vinottaisen esteen välistä ei mahdu.
 				if open[0 if d.x > 0 else 1] or open[2 if d.y > 0 else 3]:
 					var next := cur + d
-					if here + diagonal >= cost.get(next, INF):
+					var c := here + diagonal
+					if wet and water.has(next):
+						c = minf(wade, maxf(budget, diagonal)) if cur == start else here + wade
+					if c >= cost.get(next, INF):
 						continue
 					var fits: Variant = free.get(next)
 					if fits == null:
 						fits = _passable(next, ignore_units)
 						free[next] = fits
 					if fits:
-						_reach(next, here + diagonal, cur, budget, low, cost, from, buckets)
+						_reach(next, c, cur, budget, low, cost, from, buckets)
 			if climbs.has(cur) and _passable(climbs[cur], ignore_units):
 				_reach(climbs[cur], here + ladder, cur, budget, low, cost, from, buckets)
 			last = maxi(last, buckets["last"])

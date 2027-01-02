@@ -22,7 +22,13 @@ const ALL := {
 		"strata": [Color("96432a"), Color("b25a38"), Color("7f3622"), Color("c4714a")],
 		"scatter": "RRRUUCv", "tufts": ["pebble", "pebble", "dry", "bone"], "cactus": true, "sun": Color("ffe8d8"),
 	},
+	"metsa": {
+		"name": "Metsä", "low": Color("5d6b3a"), "high": Color("7c8448"), "line": Color("4f5a30"),
+		"strata": [Color("5f6b3c"), Color("4d5a34"), Color("6d7444"), Color("5a5238")],
+		"scatter": "TTTJJJvvR", "tufts": ["grass", "grass", "grass", "flower", "pebble"], "cactus": false, "sun": Color("f2f6dc"),
+	},
 }
+const OPEN: Array = ["aavikko", "preeria", "vuoristo", "punakallio"]   # näistä arvotaan. Metsä on vain metsäleirissä
 
 
 static func of(id: String) -> Dictionary:

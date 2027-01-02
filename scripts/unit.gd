@@ -4,8 +4,10 @@ extends Node3D
 signal stepped
 @warning_ignore("unused_signal")
 signal _never   # ei tule koskaan, katso draw
+static var sunken: Dictionary = {}   # kentän vesiruudut
 var _roamed := 0.0             # kävelty matka edellisestä pysähdyksestä
 
+const WADE_DEPTH := 0.38      # näin syvällä vedessä seistään
 const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Prop := preload("res://scripts/prop.gd")
@@ -951,7 +953,7 @@ func _draw_bar(shown: float) -> void:
 # --- Tila ---
 
 static func cell_to_world(c: Vector3i) -> Vector3:
-	return Vector3(c.x + 0.5, c.z * Prop.LEVEL_HEIGHT, c.y + 0.5)
+	return Vector3(c.x + 0.5, c.z * Prop.LEVEL_HEIGHT - (WADE_DEPTH if sunken.has(c) else 0.0), c.y + 0.5)
 
 
 ## Palauttaa vuoron alussa parantuneet HP:t.

@@ -49,6 +49,8 @@ func setup(size: Vector2i, hour: float, map: Dictionary) -> void:
 		_room_lamp(light[0], light[1])
 	for at: Vector3 in map["lanterns"]:
 		_lantern(at)
+	for bridge: Array in map.get("bridges", []):
+		_bridge_rails(bridge[0], bridge[1], bridge[2])
 	for fire: Vector2i in map["fires"]:
 		_campfire(Vector3(fire.x + 0.5, 0, fire.y + 0.5))
 	var biome := Biomes.of(map["biome"])
@@ -345,6 +347,25 @@ func _wagon(at: Vector3) -> void:
 				if (r <= 7.3 and r > 5.7) or r < 1.7 or (r <= 6.0 and (y == 0 or z == 0 or absi(y) == absi(z))):
 					v[wheel + Vector3i(0, y, z)] = Voxels.IRON if r > 6.6 else wood.darkened(0.25)
 	_add(v, at)
+
+
+## Sillan kaiteet veden puolella. across = joki virtaa vaakaan, joten silta kulkee pystyyn.
+func _bridge_rails(r: Rect2i, across: bool, wood: bool) -> void:
+	var shade := Color("8d6c48") if wood else Color("8c8982")
+	var length := (r.size.y if across else r.size.x) * 12
+	for edge: int in [-2, (r.size.x if across else r.size.y) * 12]:
+		var v := {}
+		var part := func(along: int, up: int, size: Vector3i, color: Color) -> void:
+			Voxels.box(v, Vector3i(edge, up, along) if across else Vector3i(along, up, edge), Vector3i(size.z, size.y, size.x) if across else size, color)
+		if wood:
+			for i in range(0, length + 1, 12):
+				part.call(mini(i, length - 2), 0, Vector3i(2, 9, 2), shade.darkened(0.2))
+			part.call(0, 7, Vector3i(length, 2, 2), shade)
+		else:
+			part.call(0, 0, Vector3i(length, 5, 2), shade)
+			for i in range(0, length, 6):
+				part.call(i, 5, Vector3i(3, 1, 2), shade.lightened(0.12))
+		_add(v, Vector3(r.position.x + 0.5, 0, r.position.y + 0.5))
 
 
 func _fence(at: Vector3, cells: int) -> void:

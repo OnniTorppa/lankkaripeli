@@ -133,6 +133,7 @@ func _run() -> void:
 		"music": await _test_music()
 		"breach": await _test_breach()
 		"doors": await _test_doors()
+		"forest": await _test_forest()
 		"ammo": await _test_ammo()
 		"slots": await _test_slots()
 		"looks": await _test_looks()
@@ -9992,3 +9993,119 @@ func _test_breach() -> void:
 	_place(b, p, Vector3i(8, 8, 0))
 	_check(not await b._ai_breach(a, "shotgun", p) and a.ammo["shotgun"] == 2, "toveri ei ammu pelaajan yli")
 	a.side = 1
+
+
+## Kohta 182: metsäleiri, joki, sillat ja kahlaaminen.
+func _test_forest() -> void:
+	Engine.time_scale = 4.0
+	var bad := []
+	var slow := 0
+	var tries := 0
+	var trees := 0
+	var lakes := 0
+	var goals: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return not id in ["prologue", "boss"] and "forest_camp" in Rules.section("objectives")[id].get("kinds", Maps.KINDS))
+	for i in 40:
+		var goal: String = goals[i % goals.size()]
+		var clock := Time.get_ticks_msec()
+		var map := Maps.create("forest_camp", 1820 + i, {"difficulty": 1 + i % 5, "objective": goal})
+		slow = maxi(slow, Time.get_ticks_msec() - clock)
+		tries += map.get("attempts", 1000)
+		var g := Grid.new()
+		var spawns := Maps.fill(map, g)
+		var start: Array = spawns.filter(func(s: Array) -> bool: return s[0] == "P")
+		lakes += int(not map.get("deep", {}).is_empty())
+		trees += g.props.values().filter(func(p: Prop) -> bool: return p.kind in ["T", "J"]).size()
+		if start.size() != 1 or g.water.size() < 60 or map["bridges"].size() != 2 or map["biome"] != "metsa" or spawns.any(func(s: Array) -> bool: return g.water.has(s[1])):
+			bad.append([i, goal, "rakenne"])
+			continue
+		var cost := g.routes_to(start[0][1])
+		if not spawns.all(func(s: Array) -> bool: return cost.has(s[1])):
+			bad.append([i, goal, "reitti"])
+		# Molemmilta silloilta pääsee yli kastumatta
+		for bridge: Array in map["bridges"]:
+			var r: Rect2i = bridge[0]
+			for x in r.size.x:
+				for y in r.size.y:
+					if not g.is_free(Vector3i(r.position.x + x, r.position.y + y, 0)) or g.water.has(Vector3i(r.position.x + x, r.position.y + y, 0)):
+						bad.append([i, goal, "silta"])
+	_check(bad.is_empty(), "40 metsäleiriä on pelattavia: %s" % [bad])
+	_check(lakes > 5 and trees / 40 > 150 and slow < 15000, "puita keskimäärin %d, järviä %d, yrityksiä %.1f, hitain %d ms" % [trees / 40, lakes, tries / 40.0, slow])
+	_check(str(Maps.create("forest_camp", 7)["layers"]) == str(Maps.create("forest_camp", 7)["layers"]), "sama siemen antaa saman metsän")
+	# Kahlaaminen: yksi ruutu toimintoa kohti
+	var flat := Grid.new()
+	flat.size = Vector2i(20, 9)
+	for y in 9:
+		for x in range(6, 9):
+			flat.water[Vector3i(x, y, 0)] = true
+	var wader := Unit.new()
+	wader.move_range = 3.0
+	wader.side = 1
+	flat.units[Vector3i(5, 4, 0)] = wader
+	var one: Dictionary = flat.flood(Vector3i(5, 4, 0), 3.0)["cost"]
+	var two: Dictionary = flat.flood(Vector3i(5, 4, 0), 6.0)["cost"]
+	_check(one.has(Vector3i(6, 4, 0)) and not one.has(Vector3i(7, 4, 0)) and two.has(Vector3i(7, 4, 0)) and not two.has(Vector3i(8, 4, 0)), "vedessä pääsee ruudun toiminnolla")
+	flat.units.clear()
+	flat.units[Vector3i(6, 4, 0)] = wader
+	_check(flat.flood(Vector3i(6, 4, 0), 1.5)["cost"].has(Vector3i(7, 4, 0)), "loukkaantunutkaan ei jää jumiin veteen")
+	flat.units.clear()
+	flat.units[Vector3i(4, 4, 0)] = wader
+	_check(not flat.flood(Vector3i(4, 4, 0), 3.0)["cost"].has(Vector3i(6, 4, 0)), "vajaalla toiminnolla ei pääse veteen")
+	wader.free()
+	# Taistelussa
+	var b: Node = await _open_battle("forest_camp", "kill", 1822)
+	var p: Unit = b.player
+	var shore := b.NO_CELL as Vector3i
+	for c: Vector3i in b.grid.water:
+		var beside := c + Vector3i(1, 0, 0)
+		if b.grid.is_free(c) and b.grid.is_free(beside) and not b.grid.water.has(beside) and b.grid.water.has(c - Vector3i(1, 0, 0)):
+			shore = beside
+			break
+	for e: Unit in b.enemies.duplicate():
+		e.alert = false
+	_place(b, p, shore)
+	p.start_turn()
+	b._rest = {}
+	b._refresh_player_view()
+	_check(b._move_price(shore - Vector3i(1, 0, 0)) == 1 and b._move_price(shore - Vector3i(2, 0, 0)) == 2, "pelaajan hinta vedessä: %s, %s" % [b._move_price(shore - Vector3i(1, 0, 0)), b._move_price(shore - Vector3i(2, 0, 0))])
+	_check(is_equal_approx(Unit.cell_to_world(shore - Vector3i(1, 0, 0)).y, -Unit.WADE_DEPTH) and Unit.cell_to_world(shore).y == 0.0, "vedessä seistään syvemmällä")
+	b._set_alight(p, null)
+	var lit: bool = p.burning > 0
+	await b._move_unit(p, [shore - Vector3i(1, 0, 0)] as Array[Vector3i], 1)
+	_check(lit and p.burning == 0, "vesi sammuttaa palavan hahmon")
+	b._kindle(shore - Vector3i(1, 0, 0), null, 3, true)
+	_check(not b.fires.has(shore - Vector3i(1, 0, 0)), "vesi ei syty")
+	b._rig.focus(p.position, true)
+	await _wait(0.8)
+	await _shot("182_kahlaus")
+	b._rig._distance = 30.0
+	for i in 2:
+		var r: Rect2i = Maps.create("forest_camp", 1822, {"difficulty": 1, "objective": "kill"})["bridges"][i][0]
+		b._rig._distance = 11.0
+		b._rig.focus(Vector3(r.position.x + 1.5, 0, r.position.y + 1.5), true)
+		await _wait(0.6)
+		await _shot("182_silta%d" % i)
+	b._rig.focus(Vector3(30, 0, 27), true)
+	b._rig._distance = 30.0
+	await _wait(1.0)
+	await _shot("182_metsa")
+	Engine.time_scale = 1.0
+	var begun := Time.get_ticks_usec()
+	for i in 60:
+		await process_frame
+	print("ok    metsä kaukaa: ", snappedf(60000000.0 / (Time.get_ticks_usec() - begun), 0.1), " fps, esteitä ", b.grid.props.size())
+	b._rig.focus(Vector3(b.enemies[0].position), true)
+	b._rig._distance = 12.0
+	await _wait(0.6)
+	await _shot("182_leiri")
+	begun = Time.get_ticks_usec()
+	for i in 60:
+		await process_frame
+	print("ok    metsä läheltä: ", snappedf(60000000.0 / (Time.get_ticks_usec() - begun), 0.1), " fps")
+	Engine.time_scale = 8.0
+	p.max_hp = 9999
+	p.hp = 9999
+	for i in 6:
+		var turn: int = b.turn_number
+		b.end_turn()
+		await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number > turn or b.state == b.State.OVER)
+	_check(b.turn_number > 6 or b.state == b.State.OVER, "vihollisten vuorot kulkevat metsässä")

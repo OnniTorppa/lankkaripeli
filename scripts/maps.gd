@@ -14,8 +14,8 @@ const Ground := preload("res://scripts/ground.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 
 const TEST_PATH := "res://data/test_map.txt"
-const KINDS: Array[String] = ["bandit_camp", "ghost_town", "ranch", "mine"]
-const NAMES := {"bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranch": "Karjatila", "mine": "Kaivos",
+const KINDS: Array[String] = ["bandit_camp", "ghost_town", "ranch", "mine", "forest_camp"]
+const NAMES := {"forest_camp": "Metsäleiri", "bandit_camp": "Rosvoleiri", "ghost_town": "Aavekaupunki", "ranch": "Karjatila", "mine": "Kaivos",
 	"black_street": "Musta katu", "iron_mine": "Rautakaivos", "treetops": "Latvaleiri", "smoke_gorge": "Savurotko", "silver_fort": "Hopealinnake", "farm": "Kotifarmi", "train": "Juna"}
 ## Pomojen omat kentät: tyyppi -> pomon tunnus.
 const BOSS_KINDS := {"black_street": "jack", "iron_mine": "rautaleuka", "treetops": "tex", "smoke_gorge": "kalkkaro", "silver_fort": "hopea"}
@@ -39,7 +39,8 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 		rng.seed = hash(Vector3i(map_seed, attempt, KINDS.find(kind)))
 		var biome: String = options.get("biome", "")
 		if biome == "":
-			biome = Biomes.ALL.keys()[rng.randi_range(0, Biomes.ALL.size() - 1)]
+			biome = Biomes.OPEN[rng.randi_range(0, Biomes.OPEN.size() - 1)]
+		biome = biome_for(kind, biome)
 		var cars := 4 if int(options.get("difficulty", 1)) <= 3 else 5
 		var builder := Builder.new(rng, biome, Vector2i(cars * 13 + 5, 17) if kind == "train" else SIZE)
 		builder.crowded = attempt >= 4
@@ -72,6 +73,10 @@ static func create(kind: String, map_seed: int, options := {}) -> Dictionary:
 	return _from_file(TEST_PATH, "Testikenttä")
 
 
+static func biome_for(kind: String, biome: String) -> String:
+	return "metsa" if kind == "forest_camp" else biome
+
+
 ## Pellot valmiiseen kenttään omilla nopilla, joten kentät pysyvät muuten ennallaan. Lyhteillä on aina tyhjää ympärillä, joten reitit eivät katkea.
 static func _sow(map: Dictionary, kind: String, dice_seed: int) -> void:
 	map["crops"] = {}
@@ -89,6 +94,8 @@ static func _sow(map: Dictionary, kind: String, dice_seed: int) -> void:
 		for y in range(2, grid.size.y - 2):
 			var c := Vector3i(x, y, 0)
 			var flat := Vector2i(x, y)
+			if grid.water.has(c):
+				continue
 			good[flat] = not map["layers"][0][y][x] in [",", "H"] and not grid.props.has(c) and not grid.blocked.has(c) and not grid.floors.has(c - Grid.BELOW) \
 					and not map["roads"].has(flat) and not map["rails"].has(flat) and Combat.distance(c, map["start"]) >= 4 \
 					and spots.all(func(s: Vector3i) -> bool: return Combat.plan(c - s).length() >= 2.0) \
@@ -340,9 +347,15 @@ static func fill(map: Dictionary, grid: Grid) -> Array:
 				if here == "." or (level == 0 and here in [",", "H"]):
 					continue
 				var c := Vector3i(x, y, level)
+				if here == "~":
+					if map.get("deep", {}).has(Vector2i(x, y)):
+						grid.blocked[c] = "Syvä vesi"
+					else:
+						grid.water[c] = true
+					continue
 				var tone: int = map["tones"].get(Vector2i(x, y), 0)
 				if here in ["R", "X"]:
-					tone = 1 if map["biome"] in ["vuoristo", "preeria"] else 0   # harmaa kivi
+					tone = 1 if map["biome"] in ["vuoristo", "preeria", "metsa"] else 0   # harmaa kivi
 				if level > 0:
 					grid.floors[c] = Prop.new("-", c, "", _links(layers[level], x, y)) if here == "-" else Prop.new("=", c, "", [], tone)
 				if here == "P" or ENEMIES.has(here):
@@ -415,7 +428,11 @@ static func ground_kinds(map: Dictionary) -> Dictionary:
 	for y in rows.size():
 		for x in rows[y].size():
 			var here: String = rows[y][x]
-			if here in [",", "W", "I"] or (here != "." and here != "H" and _count_near(rows, x, y) >= 2):
+			if here == "~":
+				out[Vector2i(x, y)] = Ground.Kind.DEEP if map.get("deep", {}).has(Vector2i(x, y)) else Ground.Kind.WATER
+			elif map.get("stones", {}).has(Vector2i(x, y)):
+				out[Vector2i(x, y)] = Ground.Kind.STONE
+			elif here in [",", "W", "I"] or (here != "." and here != "H" and _count_near(rows, x, y) >= 2):
 				out[Vector2i(x, y)] = Ground.Kind.PLANK
 	return out
 
@@ -478,6 +495,9 @@ static func _place_player(map: Dictionary, rng: RandomNumberGenerator) -> bool:
 			return false
 	if map.has("train"):
 		edge.assign([map["train"]["start"]])
+	edge = edge.filter(func(c: Vector3i) -> bool: return not grid.water.has(c))
+	if edge.is_empty():
+		return false
 	# Pomojen kentillä korkealta näkee kauas, mutta pelaajan huomaa vasta läheltä.
 	var far := 20 if map.has("boss_unit") else (START_DISTANCE if map.has("train") else 999)
 	for i in 60:
@@ -735,6 +755,7 @@ class Builder:
 			"ghost_town": _ghost_town()
 			"ranch": _ranch()
 			"mine": _mine()
+			"forest_camp": _forest()
 			"black_street": _black_street()
 			"iron_mine": _iron_mine()
 			"treetops": _treetops()
@@ -744,6 +765,12 @@ class Builder:
 		_put_target(objective)
 		if BOSS_KINDS.has(kind):
 			scatter(rng.randi_range(70, 100))
+			return
+		if kind == "forest_camp":
+			for what: String in ["outcrop", "log_camp", "small_camp", "old_cabin"]:
+				if rng.randf() < 0.6:
+					_spot(what)
+			_grow_trees()
 			return
 		# Vaihtelevat kohteet täyttävät ison kentän, joten jokainen kenttä on erilainen.
 		var spots := ["graves", "wreck", "outcrop", "outcrop", "log_camp", "fort", "orchard", "old_cabin", "powder", "corral", "small_camp"]
@@ -981,6 +1008,115 @@ class Builder:
 		if fit(Vector2i(5, 5), second, 5).size.x:
 			fire(used[-1].position + Vector2i(2, 2))
 		ring(Rect2i(middle - Vector2i(16, 14), Vector2i(33, 29)).intersection(Rect2i(1, 1, size.x - 2, size.y - 2)), pick(["Y", "Y", "w"]), 0.16)
+
+	## Leiri aukiolla tiheän metsän keskellä. Joki virtaa kentän poikki, ja sen yli pääsee kahdelta sillalta tai kahlaamalla (kohta 182).
+	func _forest() -> void:
+		var across := rng.randf() < 0.5   # virtaako joki vaakaan
+		var side := 1 if rng.randf() < 0.5 else -1
+		_river(across, side)
+		var shift := Vector2i(rng.randi_range(-5, 5), -side * rng.randi_range(4, 7))
+		var middle := size / 2 + (shift if across else Vector2i(shift.y, shift.x))
+		used.append(Rect2i(middle - Vector2i(3, 3), Vector2i(7, 7)))
+		fire(middle)
+		if rng.randf() < 0.7:
+			_lake(middle)
+		for i in rng.randi_range(2, 3):
+			var r := fit(Vector2i(rng.randi_range(5, 7), rng.randi_range(5, 6)), middle, 11)
+			if r.size.x:
+				house(r, _toward(r, middle), {"role": pick(["camp", "house", "store"]), "tone": pick([2, 3])})
+		if rng.randf() < 0.6:
+			tower(middle, 12)
+		for i in rng.randi_range(4, 6):
+			tent(middle, 9)
+		for i in rng.randi_range(4, 7):
+			drop(middle + Vector2i(rng.randi_range(-7, 7), rng.randi_range(-7, 7)), pick(["p", "p", "L", "B"]))
+		for i in 4:
+			var c := Vector2i(rng.randi_range(8, size.x - 9), rng.randi_range(8, size.y - 9))
+			if get_at(c) == ".":
+				post(c)
+
+	## Mutkitteleva joki ja kaksi suoraa kohtaa silloille: toinen puuta, toinen kiveä.
+	func _river(across: bool, side: int) -> void:
+		var length := size.x if across else size.y
+		var wide := size.y if across else size.x
+		var line := wide / 2.0 + side * rng.randi_range(7, 11)
+		var bend := rng.randf() * TAU
+		var half := 1
+		var at := func(i: int, j: int) -> Vector2i: return Vector2i(i, j) if across else Vector2i(j, i)
+		var banks: Array = []
+		for i in length:
+			if i % 7 == 0:
+				half = rng.randi_range(1, 2)
+			var middle := roundi(line + sin(i * 0.16 + bend) * 3.0)
+			banks.append([middle - half, middle + half - (1 if half == 2 else 0)])
+		var wood := rng.randf() < 0.5
+		map["bridges"] = []
+		for i: int in [rng.randi_range(9, length / 2 - 6), rng.randi_range(length / 2 + 5, length - 11)]:
+			var from: int = banks[i][0]
+			var to: int = banks[i][1]
+			for k in range(-1, 4):
+				banks[i + k] = [from, to]
+			map["bridges"].append([Rect2i(at.call(i, from), Vector2i(3, to - from + 1) if across else Vector2i(to - from + 1, 3)), across, wood])
+			wood = not wood
+		for i in length:
+			for j in range(banks[i][0], banks[i][1] + 1):
+				put(at.call(i, j), "~")
+			used.append(Rect2i(at.call(i, banks[i][0]), Vector2i(1, banks[i][1] - banks[i][0] + 1) if across else Vector2i(banks[i][1] - banks[i][0] + 1, 1)))
+		map["stones"] = {}
+		for bridge: Array in map["bridges"]:
+			for x in bridge[0].size.x:
+				for y in bridge[0].size.y:
+					var c: Vector2i = bridge[0].position + Vector2i(x, y)
+					put(c, "," if bridge[2] else ".")
+					if not bridge[2]:
+						map["stones"][c] = true
+						map["roads"][c] = true
+			used.append(bridge[0].grow(1))
+
+	## Järvi: reunoilla kahlataan, keskellä on liian syvää.
+	func _lake(away: Vector2i) -> void:
+		var dims := Vector2i(rng.randi_range(8, 12), rng.randi_range(7, 10))
+		var r := fit(dims)
+		if r.size.x == 0 or Rect2i(away - Vector2i(6, 6), Vector2i(13, 13)).intersects(r):
+			used.erase(r)
+			return
+		var deep := {}
+		for x in dims.x:
+			for y in dims.y:
+				var p := (Vector2(x + 0.5, y + 0.5) / Vector2(dims) - Vector2(0.5, 0.5)).length() * 2.0 + rng.randf() * 0.12
+				if p < 1.0:
+					put(r.position + Vector2i(x, y), "~")
+				if p < 0.58:
+					deep[r.position + Vector2i(x, y)] = true
+		map["deep"] = deep
+
+	## Tiheä metsä: puita kaikkialle paitsi leirin aukiolle. Puun vieressä on aina kulkutila.
+	func _grow_trees() -> void:
+		var camp := map["fires"][0] as Vector2i
+		var kinds: String = biome["scatter"]
+		var cells: Array = []
+		for x in size.x:
+			for y in size.y:
+				cells.append(Vector2i(x, y))
+		_shuffle(cells)
+		var left := int(Rules.section("nature")["forest"]["trees"])
+		for c: Vector2i in cells:
+			if left <= 0:
+				return
+			if get_at(c) != "." or get_at(c, 1) != "." or map["roads"].has(c) or (c - camp).length() < 8.0 or posts.has(Vector3i(c.x, c.y, 0)) or reserved.has(c) \
+					or map["fires"].any(func(f: Vector2i) -> bool: return (f - c).length() < 3.0):
+				continue
+			var near := 0
+			for k in 9:
+				var here := get_at(c + Vector2i(k % 3 - 1, k / 3 - 1))
+				if here in [",", "H", "W", "I", "K"]:
+					near = 9
+				elif not here in [".", "~"]:
+					near += 1
+			if near > 1:
+				continue
+			put(c, kinds[rng.randi_range(0, kinds.length() - 1)])
+			left -= 1
 
 	func _ghost_town() -> void:
 		var street := size.y / 2 + rng.randi_range(-5, 5)

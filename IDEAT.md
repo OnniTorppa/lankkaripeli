@@ -2101,7 +2101,7 @@ Kehityssession säädöt pakettiin 2 (versio 65, oletuksia):
 - Erikoisnuolet: tulinuoli 20 $, myrkkynuoli 15 $, enintään 6 kumpaakin. Valmistus tekee 3: tuli = kangas ja viski, myrkky = rauta ja viski.
 - Päivän haasteessa on 1 dynamiitti (ennen 2), jotta slotin raja pitää.
 
-**Paketti 3: seuralaiset**
+**Paketti 3: seuralaiset** (julkaistu, versio 66)
 - **180. Seuralaiset vain pelastetuista.** Kaupungista ei voi palkata. Pelastetut liikkuvat kaupungissa, satunnaiset perkit. Toveri-perkki antaa luvan ottaa yhden mukaan, Sheriffi toisen.
   - **Palkka pysyy (käyttäjä 2.1.2027: "sheriffi palkat yhä ovat").** Korvaa aiemman kohdan "ilmaiseksi". Hinta kuten ennen: 200 $ + 25 $ / perkki kertamaksuna, maine vaikuttaa hintaan, Sheriffi puolittaa. Kaupunkiin jätetyn paluu ei maksa uudestaan (oletus). Vanhan tallennuksen jo koulutetun toverin kertavaihto on käytetty (kehityssession oletus).
   - Käyttäjä: jos pelaajalla ei ole seuralaisia, kartalla on vähintään yksi pelastustehtävä, mutta "ei missään nimessä kaikista missioista". Taattuja on siis yksi, muut arvotaan kuten nyt ja pelastuksia on yhtä aikaa enintään 2 (oletus). Vanhan tallennuksen toverit jäävät (oletus).
@@ -2141,8 +2141,21 @@ Kehityssession säädöt kohtaan 183 (versio 68, oletuksia):
 - **185. Plate Armour.** Pimeä kauppa, hyvin harvinainen ja kallis. -35 kaikesta vauriosta. Käyttäjä 2.1.2027: levy voi ottaa kaiken vaurion itseensä, eli vähimmäisvauriota ei ole. Hajoaa, kun on pysäyttänyt 150 vauriota, korjaus raudalla. -1 liike, -2 optimietäisyys ja näkö.
 - **186. Farmi vaatii materiaaleja.** Lankkuja, rautaa, kiviä ja nauloja, hinnat +25 %. Materiaalit menevät suoraan farmille. Niitä saa palkkiona ja kaupasta. Jo ostetut huoneet pysyvät (oletus).
 
+Kehityssession säädöt pakettiin 5 (versio 69, oletuksia):
+- Raajan voi viedä kaikki vähintään 100 vaurion vahinko paitsi päähän osuva, myös räjähdys.
+- Puukäden velka näkyy miinuksena rahoissa ja maksetaan seuraavista palkkioista.
+- Puuttuva raaja näkyy aina. Asetus piilottaa siteet ja arvet.
+- Levyhaarniska 4000 $, tarjolla noin 12 %:na päivistä. Yksi rauta korjaa 30 kestävyyttä. Hajonnut ei suojaa eikä paina.
+- Farmi: sänky 750 $, 10 lankkua, 5 naulaa; talo 5000 $, 40 lankkua, 30 naulaa, 30 kiveä, 10 rautaa. Farmin rauta on eri varasto kuin valmistuksen rauta.
+
 **Paketti 6**
 - **187. Partner mode ja coop.** Yksi pelaaja ohjaa kahta hahmoa tai kaksi pelaajaa kumpikin omaansa. Downed: 100 HP, ei voi tehdä mitään, makaa pidellen kylkeään, vuotaa 10 HP / vuoro (Vaikea 20), viholliset kohtelevat normaalisti. Nosto vie 2 toimintoa ja lääkärinlaukun tai 2 sidettä. Enemmän vihollisia. Ensin yksinpeli, sitten coop samalla koneella, verkkopeli viimeisenä.
+Suunnitelma, vaihe 1 (kehityssessio 2.1.2027, oletuksia; käydään läpi käyttäjän kanssa aamulla):
+- Uudessa seikkailussa valinta "Kaksi hahmoa". Omat perkit, aseet, vammat ja HP, yhteiset rahat, varasto, farmi ja tehtävät.
+- Omat toiminnot samalla vuorolla, hahmoa vaihdetaan napilla tai klikkaamalla.
+- Seikkailu päättyy, kun molemmat ovat kaatuneina tai kuolleina. Vihollisia noin 50 % enemmän. Vanhat tallennukset jatkuvat yhdellä hahmolla.
+- AVOIN käyttäjälle: jatkuuko seikkailu yhdellä hahmolla, jos toinen kuolee lopullisesti? Oletus: jatkuu.
+- Vaihe 2 on coop samalla koneella, vaihe 3 verkkopeli.
 
 ### 188. Vapaa liikkuminen kartalla ja hienompi kartta (hyväksytty 2.1.2027)
 Käyttäjä: "lisätään batlebrothers tyylinen mapissa liikkuminen ja hienompi ja yksityiskohtaisempi kartta". Ehdotuksen yksityiskohdat käyttäjä hyväksyi vastauksellaan "muut" (tulkinta: muu viestissä ehdotettu sopii). Nyt kartta (`travel_map.gd`) on kuva, jolta valitaan tehtävä, ja matka on välitön. Omat mallit ja säännöt, ei kopioita.

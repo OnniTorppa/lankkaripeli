@@ -178,6 +178,7 @@ static func _collapse() -> Array:
 		Lang.f("Romahduksen alle jäävä saa %s vauriota. Päällä seisova putoaa ja saa %s vauriota kerrosta kohti.", [_span(c["debris_damage"]), _span(c["fall_damage"])]),
 		Lang.t("Räjähteet, hakku ja norsupyssy kaatavat tukia nopeimmin."),
 		Lang.f("Lehmällä on %d HP. Jos siihen osuu, koko lauma murtaa aidan ja ryntää poispäin ampujasta. Tielle jäävä saa %s vauriota. Laukaus ja räjähdys säikäyttävät lähellä olevat lehmät.", [int(Rules.section("props")["h"]["hp"]), _span(Rules.section("nature")["herd_damage"])]),
+		Lang.t("Vedessä kahlaaminen vie yhden toiminnon ruutua kohti. Silta on nopeampi, ja järven keskellä on liian syvää. Vesi sammuttaa palavan hahmon."),
 		Lang.f("Korkean viljan läpi näkee vain %d ruutua, katolta sen yli. Vilja ei suojaa osumilta. Siinä kävely kuuluu %d ruudun päähän, hiipiminen ei. Tuli ja räjähdys hävittävät viljan.", [int(Rules.section("nature")["crop"]["see"]), int(Rules.section("nature")["crop"]["rustle"])]),
 		Lang.t("Vesitornin voi kaataa rikkomalla sen. Vesi kaataa lähellä olevat maahan, vie heiltä yhden toiminnon ja sammuttaa tulet."),
 	]

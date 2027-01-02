@@ -12,7 +12,7 @@ const MAX_CRATER := 3     # kuopan syvyys voxeleina
 const FLOOR := Color("9a7048")
 const SCORCHED := Color("2e2018")
 ## Ruudun pinta: maa, lautalattia, tie
-enum Kind { EARTH, PLANK, ROAD }
+enum Kind { EARTH, PLANK, ROAD, WATER, DEEP, STONE }
 
 const SHADER := "
 shader_type spatial;
@@ -46,6 +46,18 @@ void fragment() {
 		float board = rnd(vec2(row, floor(along / 14.0)));
 		color = plank * (0.86 + 0.3 * board);
 		if (mod(v.y, 3.0) < 0.5 || mod(along, 14.0) < 0.5) color = plank * 0.5;
+	} else if (kind == 3 || kind == 4) {
+		// Hitaasti liukuvat laineet voxeleina, syvä vesi on tummempaa.
+		float flow = floor(TIME * 3.0);
+		float wave = sin(p.x * 1.9 + p.y * 2.7 + TIME * 0.7) + sin(p.y * 1.3 - p.x * 2.3 + TIME * 0.5);
+		color = kind == 4 ? vec3(0.04, 0.14, 0.23) : vec3(0.11, 0.33, 0.4);
+		color *= 1.0 + 0.1 * floor(wave * 1.5);
+		if (rnd(vec2(floor((v.x + flow) / 4.0), v.y)) > 0.965) color = mix(color, vec3(0.55, 0.75, 0.8), 0.55);
+	} else if (kind == 5) {
+		float row = floor(v.y / 5.0);
+		float along = v.x + mod(row, 2.0) * 3.0;
+		color = vec3(0.3, 0.29, 0.27) * (0.8 + 0.4 * rnd(vec2(row, floor(along / 6.0))));
+		if (mod(v.y, 5.0) < 0.5 || mod(along, 6.0) < 0.5) color *= 0.55;
 	} else {
 		float t = clamp(0.5 + 0.28 * sin(p.x * 0.31 + sin(p.y * 0.23) * 1.7) + 0.28 * sin(p.y * 0.27 + sin(p.x * 0.19) * 2.1), 0.0, 1.0);
 		color = mix(low, high, t);
@@ -131,7 +143,7 @@ func crater(center: Vector2i, radius: float) -> void:
 	for x in range(-reach, reach + 1):
 		for z in range(-reach, reach + 1):
 			var c := Vector2i(middle) + Vector2i(x, z)
-			if c.x < 0 or c.y < 0 or c.x >= _size.x * N or c.y >= _size.y * N:
+			if c.x < 0 or c.y < 0 or c.x >= _size.x * N or c.y >= _size.y * N or _kinds.get(c / N, Kind.EARTH) in [Kind.WATER, Kind.DEEP]:
 				continue
 			var d := Vector2(x, z).length() / (radius * N) + float(absi(hash(c)) % 100) / 500.0
 			if d < 1.35:
@@ -161,6 +173,10 @@ func _split(wide: Vector2i) -> void:
 func _color(c: Vector2i) -> Color:
 	var p := Vector2(c) / N
 	var kind: int = _kinds.get(c / N, Kind.EARTH)
+	if kind == Kind.WATER or kind == Kind.DEEP:
+		return Color("4b8697") if kind == Kind.WATER else Color("36607a")
+	if kind == Kind.STONE:
+		return Color("928f88")
 	if kind == Kind.PLANK:
 		if c.y % 3 == 0 or (c.x + c.y / 3 * 5) % 14 == 0:
 			return FLOOR.darkened(0.3)
