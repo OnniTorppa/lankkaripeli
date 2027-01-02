@@ -185,6 +185,7 @@ var _target_node: Node3D
 var _marks: Array = []           # tuhottavat tarvikkeet
 var _ward: Unit                  # suojeltava kohde
 var _prisoner: Unit
+var _hung_gun: Node3D            # vangin ase paalussa
 var _wanted: Unit                # etsintäkuulutettu, tyrmätään eikä tapeta
 var _bodies: Array[Dictionary] = []
 var _corpses: Array[Dictionary] = []   # ruumiit: {cell, node, side, seen}
@@ -876,6 +877,10 @@ func _prepare_goal(map: Dictionary) -> void:
 			_prisoner = _add_friend("prisoner", _target)
 			_prisoner.captive = true
 			_prisoner.display_name = goal["label"]
+			_hung_gun = Voxels.build(Voxels.guns()["revolver"], Voxels.PERSON_SIZE)
+			add_child(_hung_gun)
+			_hung_gun.position = Unit.cell_to_world(_target) + Vector3(0.42, 0.9, 0.3)
+			_hung_gun.rotation_degrees.x = -80
 			_prisoner.heal(0)
 		"capture":
 			var common := enemies.filter(func(e: Unit) -> bool: return e != _named)   # nimetty voisi karata
@@ -1374,6 +1379,8 @@ func _update_fog() -> void:
 			cow.node.show()
 	if _prisoner != null and _prisoner.captive:
 		_prisoner.visible = _glimpsed(_prisoner.cell)
+		if _hung_gun != null:
+			_hung_gun.visible = _prisoner.visible
 
 
 func _spot() -> void:
@@ -1661,6 +1668,17 @@ func _say(unit: Unit, text: String, words := "", color := Color.WHITE) -> void:
 
 
 ## Toveri taistelee, kun vihollinen on näkyvissä ja hälytys on päällä. Muuten hän seuraa pelaajaa.
+## Vapautettu ottaa aseensa läheltä. Hän ampuu, mutta pysyy pelaajan lähellä (kohta 194).
+func _arm_prisoner() -> void:
+	_prisoner.data = _prisoner.data.merged({"shots_per_turn": 1, "weapons": ["revolver"]}, true)
+	_prisoner.arm(["revolver"], "", [], Voxels.guns())
+	_prisoner.equip({}, [])
+	_prisoner.hold("revolver")
+	if _hung_gun != null:
+		_hung_gun.queue_free()
+		_hung_gun = null
+
+
 func _run_friend(friend: Unit) -> void:
 	if friend.captive or friend.hero or friend.data.get("thing", false):
 		return
@@ -1669,6 +1687,13 @@ func _run_friend(friend: Unit) -> void:
 		return
 	if _boxed_in():
 		await _follow(friend)
+	elif friend == _prisoner or friend == _ward:
+		await _follow(friend)
+		if state != State.OVER and friend.hp > 0 and not friend.weapons.is_empty() and not _is_quiet() and _pick_target(friend) != null:
+			var legs := friend.move_range
+			friend.move_range = 0
+			await _run_unit(friend)
+			friend.move_range = legs
 	elif not friend.weapons.is_empty() and not _is_quiet() and (friend.flight > 0 or _pick_target(friend) != null):
 		await _run_unit(friend)
 	else:
@@ -2534,7 +2559,7 @@ func _finish(outcome: String) -> void:
 		if outcome == "win" and not _foes_left():   # muuten vain itse poimittu saalis
 			for bag in _bags:
 				_gain(bag["loot"])
-		var result := {"challenge": _challenge != "" and not _challenge_lost, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "team_kills": _team_kills}
+		var result := {"turns": turn_number, "challenge": _challenge != "" and not _challenge_lost, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "team_kills": _team_kills}
 		result.merge(_own_result())
 		if not _gone.is_empty():
 			result["lost"] = _gone
@@ -2564,6 +2589,10 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 	var text := Lang.f("Palkkio %d $\nKokemus %d XP", [gained["money"], gained["xp"]])
 	if outcome == "win" and mission.has("next"):
 		text = Lang.t("Reitti eteenpäin on auki.")
+	if gained.has("deliver"):
+		text = Lang.f("Vie perille: %s. Palkkio %d $ kaupungissa\nKokemus: %d XP", [Lang.t(Campaign.CARRY[mission["objective"]]), gained["deliver"], gained["xp"]])
+	if gained.has("robbed"):
+		text = Lang.f("Rosvot veivät lastin: %s", Lang.t(gained["robbed"])) + "\n" + text
 	if gained.has("interest"):
 		text = Lang.f("Pankki kiittää: +%d $ korkoa\n", gained["interest"]) + text
 	if gained.has("bounty"):
@@ -4390,6 +4419,7 @@ func act() -> void:
 			match _goal():
 				"rescue", "hanging":
 					_prisoner.captive = false
+					_arm_prisoner()
 					_effects.text(_prisoner.position, Lang.t("Kiitos!"), FRIEND_COLOR)
 					_hud.add_log(Lang.f("%s seuraa sinua, vie hänet lähtöpaikalle", _prisoner.display_name))
 				"burn":

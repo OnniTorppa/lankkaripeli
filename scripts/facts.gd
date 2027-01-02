@@ -279,7 +279,9 @@ static func _town() -> Array:
 	var days: Array = Rules.section("shop").values().map(func(item: Dictionary) -> int: return Campaign.travel_days(int(item["restock_days"])))
 	return [
 		Lang.t("Tallit: kartta, josta lähdet tehtäviin."),
-		Lang.t("Kartalla aika kuluu vain liikkuessa. Tie on nopein, metsä ja vuoret hitaimmat, ja joen yli pääsee silloista ja kahlaamoista."),
+		Lang.t("Kartalla aika kulkee koko ajan, ja [Space] pysäyttää sen. Tie on nopein, metsä ja vuoret hitaimmat, ja joen yli pääsee silloista ja kahlaamoista."),
+		Lang.t("Haettu saalis tai pelastettu ihminen pitää viedä kaupunkiin ennen palkkiota. Rosvot voivat yrittää viedä sen matkalla."),
+		Lang.f("Yksi taisteluvuoro kestää %d minuuttia. Uusia tehtäviä tulee %d päivän välein.", [int(Rules.section("missions")["turn_minutes"]), int(Rules.section("missions")["new_days"])]),
 		Lang.t("Rosvot ajavat sinua takaa, mutta heikommat pakenevat. Ryhmät näkyvät vain läheltä, yöllä vielä lähempää. Kauppiailta saa tarvikkeita halvemmalla, ja seriffin miehet partioivat teillä."),
 		Lang.f("Saluuna: huone yöksi (%d $) ja toverit. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
 		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),

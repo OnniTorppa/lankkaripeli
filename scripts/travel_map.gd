@@ -32,6 +32,8 @@ static var _mesh: ArrayMesh            # maailma on aina sama, joten malli tehd�
 static var _models: Dictionary = {}
 
 var fast := false
+var paused := true                     # kartta aukeaa pysäytettynä, välilyönti jatkaa (kohta 197)
+var _halt: Button
 var leads := false                     # lähdettiin itse liikkeelle
 var watch := false                     # verkkopeli: kaveri ohjaa matkaa
 var _cover: Control
@@ -110,8 +112,9 @@ func _ready() -> void:
 	side.add_child(_details)
 	_clock.add_theme_constant_override("outline_size", 9)
 	_pace = Ui.button("", func() -> void: fast = not fast, true, 17)
+	_halt = Ui.button("", func() -> void: set_paused(not paused), true, 17)
 	_camp = Ui.button(Lang.t("Leiriydy aamuun"), camp, true, 17)
-	var bar := Ui.row([_clock, _pace, _camp], 16)
+	var bar := Ui.row([_clock, _halt, _pace, _camp], 16)
 	bar.position = Vector2(20, 14)
 	add_child(bar)
 	select(-1)
@@ -334,6 +337,9 @@ func _update_view() -> void:
 	_light(hour)
 	_clock.text = Lang.f("Päivä %d, klo %02d:%02d", [Campaign.number("day"), int(hour), int(fmod(hour, 1.0) * 60.0)])
 	_pace.text = Lang.t("Nopeus 3x") if fast else Lang.t("Nopeus 1x")
+	_halt.visible = World.is_away() and not watch
+	_halt.disabled = _met
+	_halt.text = Lang.t("[Space] Käynnistä aika") if paused else Lang.t("[Space] Pysäytä aika")
 	_camp.visible = World.is_away()
 	_camp.disabled = is_moving() or _met
 	_over.queue_redraw()
@@ -389,6 +395,20 @@ func _gui_input(event: InputEvent) -> void:
 		go(c if World.is_open(c) else World.nearest(c))
 
 
+func set_paused(yes: bool) -> void:
+	if _met or watch:
+		return
+	paused = yes
+	if yes and World.is_away():
+		Campaign.save()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.pressed and not event.echo and event.physical_keycode == KEY_SPACE and World.is_away():
+		set_paused(not paused)
+		get_viewport().set_input_as_handled()
+
+
 func stop() -> void:
 	_path.clear()
 	_goal = {}
@@ -402,6 +422,7 @@ func go(to: Vector2i) -> bool:
 		return false
 	stop()
 	_path = World.route(Vector2i(_spot.round()), to)
+	paused = false
 	if to == World.TOWN:
 		_place = "town"
 	elif to == World.FARM:
@@ -436,6 +457,7 @@ func camp() -> void:
 	if is_moving() or _met or not World.is_away():
 		return
 	var morning := float(Rules.section("world")["morning"]) - 1.0
+	paused = false
 	_until = World.now() + fposmod(morning - World.clock(), 24.0)
 
 
@@ -449,7 +471,7 @@ func _start() -> void:
 
 ## Johdetaanko matkaa juuri nyt. Kun johtaja pysähtyy, kumpikin voi jatkaa.
 func is_leading() -> bool:
-	return leads and not watch and (is_moving() or _met) and Campaign.state.has("at")
+	return leads and not watch and (not paused or _met) and Campaign.state.has("at")
 
 
 ## Kaveri ratsastaa edellä: tämä näkymä seuraa.
@@ -472,6 +494,7 @@ func follow(leader: String) -> void:
 func free_reins() -> void:
 	watch = false
 	leads = false
+	paused = true
 	_spot = Vector2(World.here())
 	select(-1)
 	if _cover != null:
@@ -485,10 +508,12 @@ func _process(delta: float) -> void:
 			_spot = _spot.lerp(Vector2(World.here()), minf(1.0, delta * 4.0))
 			_update_view()
 		return
-	if is_moving() and not _met:
-		_start()
+	if not paused and not _met and (is_moving() or World.is_away()):
+		if is_moving():
+			_start()
+		leads = true
 		var time := delta * RATE * (3.0 if fast else 1.0) * (2.0 if _until > 0.0 else 1.0)
-		while time > 0.0 and is_moving() and not _met:
+		while time > 0.0 and not paused and not _met and World.is_away():
 			_advance(minf(time, STEP))
 			time -= STEP
 	if is_inside_tree():
@@ -497,6 +522,8 @@ func _process(delta: float) -> void:
 
 func _advance(time: float) -> void:
 	var left := time
+	var rode := not _path.is_empty()
+	var busy := is_moving()
 	if _until > 0.0 and World.now() + time >= _until:
 		_until = 0.0
 	while left > 0.0001 and not _path.is_empty():
@@ -510,6 +537,8 @@ func _advance(time: float) -> void:
 		else:
 			_spot = _spot.move_toward(next, far * left / need)
 			left = 0.0
+	if not rode:
+		left = 0.0   # paikallaan aika kulkee silti
 	Campaign.pass_hours(time - left)
 	Campaign.state["at"] = [roundi(_spot.x), roundi(_spot.y)]
 	var found := World.discover(_spot)
@@ -521,7 +550,7 @@ func _advance(time: float) -> void:
 		_meet(band)
 	elif id != "":
 		_search(id)
-	elif _path.is_empty() and _until <= 0.0:
+	elif busy and _path.is_empty() and _until <= 0.0:
 		if not _goal.is_empty():
 			_reach(_goal)
 		elif _place != "":
@@ -539,6 +568,8 @@ func _reach(mission: Dictionary) -> void:
 func _arrive_home(place: String) -> void:
 	stop()
 	Campaign.state.erase("at")
+	if place == "town":
+		Campaign.deliver()
 	Campaign.save()
 	if place == "farm":
 		to_farm.emit()
@@ -584,6 +615,8 @@ func _meet(band: Dictionary) -> void:
 			var text := "He saivat sinut kiinni."
 			if band["kind"] == "gang":
 				text = Lang.f("%s ja jengi saivat sinut kiinni.", Rules.section("bosses")[band["gang"]]["name"])
+			elif band.has("cargo"):
+				text = "He haluavat viedä lastisi."
 			elif band.get("mood", "") == "flee":
 				text = "Sait heidät kiinni."
 			_panel(NAMES[band["kind"]], text)
@@ -695,6 +728,8 @@ func select(i: int) -> void:
 				_details.add_child(Ui.button(Lang.t("Ilmoitustaululle"), func() -> void: to_board.emit(), true, 22))
 		if World.is_away():
 			_details.add_child(Ui.button(Lang.t("Ratsasta kaupunkiin"), go_home, true, 22))
+		for cargo: Dictionary in Campaign.state.get("cargo", []):
+			_details.add_child(Ui.label(Lang.f("Vie kaupunkiin: %s, %d $", [Lang.t(Campaign.CARRY[cargo["what"]]), int(cargo["money"])]), 20, Ui.GOLD, 330))
 		for id: String in Campaign.state["story"]:
 			var step: Dictionary = Campaign.state["story"][id]
 			_details.add_child(Ui.label(Lang.f("%s: %s", [Rules.section("bosses")[id]["name"], "kuollut" if step["won"] else (Lang.t("leiri löytyi") if int(step["done"]) >= Campaign.story_length() else "%d / %d" % [int(step["done"]), Campaign.story_length()])]),

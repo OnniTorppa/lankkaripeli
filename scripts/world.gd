@@ -281,6 +281,16 @@ static func send_gang(mission: Dictionary) -> void:
 	_spawn(_dice(), "gang", spot)["gang"] = gang
 
 
+## Joku yrittää siepata kuljetuksen matkalla, enintään kerran tehtävää kohti (kohta 194).
+static func hunt_cargo() -> void:
+	var luck := _dice()
+	if luck.randf() >= float(Rules.section("missions")["cargo_hunt"]):
+		return
+	var spot := nearest(here(), "", func(c: Vector2i) -> bool: return Vector2(c - here()).length() > 8.0 and Vector2(c - TOWN).length() > float(Rules.section("world")["safe"]))
+	_spawn(luck, "bandits", spot)["cargo"] = true
+	Campaign.state["calm"] = maxf(float(Campaign.state.get("calm", 0.0)), now() + 1.0)
+
+
 static func cell(band: Dictionary) -> Vector2i:
 	return Vector2i(roundi(float(band["x"])), roundi(float(band["y"])))
 
@@ -305,7 +315,7 @@ static func mood(band: Dictionary, at: Vector2) -> String:
 		return ""
 	var near := gap(band, at)
 	var far := float(Rules.section("world")["give_up"]) if band.get("mood", "") == "chase" else float(sight()) * 0.8
-	if band["kind"] == "gang":
+	if band["kind"] == "gang" or (band.has("cargo") and not Campaign.state.get("cargo", []).is_empty()):
 		return "chase"
 	if near > far:
 		return ""
@@ -372,7 +382,7 @@ static func _goal(band: Dictionary, plan: String, at: Vector2) -> Vector2i:
 static func part_from(band: Dictionary, beaten: bool) -> void:
 	_routes.erase(int(band["id"]))
 	Campaign.state["calm"] = now() + float(Rules.section("world")["calm"])
-	if beaten:
+	if beaten or band.has("cargo"):
 		bands().erase(band)
 		return
 	band["met"] = now() + 24.0

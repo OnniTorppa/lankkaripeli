@@ -534,6 +534,8 @@ func close() -> void:
 	_doctor_at = 0
 	_carts.clear()
 	_shut()
+	if Campaign.state.has("notice"):
+		_news()
 
 
 func _shut() -> void:

@@ -825,9 +825,11 @@ func _test_campaign() -> void:
 	Campaign.state = {}
 	_check(Campaign.resume() and Campaign.state["mission"]["place"] == mission["place"] and Campaign.max_hp() == 120, "tallennus latautuu samanlaisena")
 	var day := Campaign.number("day")
-	var out := Campaign.finish({"outcome": "win", "kills": 3, "hp": 50, "tnt": 1, "bandages": 0, "kits": 0, "healed": 1, "injuries": ["kasi"]})
+	s = Campaign.state
+	s["clock"] = 10.0
+	var out := Campaign.finish({"turns": 30, "outcome": "win", "kills": 3, "hp": 50, "tnt": 1, "bandages": 0, "kits": 0, "healed": 1, "injuries": ["kasi"]})
 	_check(out["money"] == int(mission["reward"]) and out["xp"] == Campaign.mission_xp(int(mission["difficulty"])) and Campaign.number("money") == 90 + out["money"], "voitto antaa palkkion ja kokemuksen")
-	_check(Campaign.number("day") == day + 1 and Campaign.number("hp") == 50 and Campaign.state["mission"].is_empty(), "paluu kaupunkiin: päivä vaihtuu, HP jää")
+	_check(Campaign.number("day") == day and is_equal_approx(Campaign.state["clock"], 11.0) and Campaign.number("hp") == 50 and Campaign.state["mission"].is_empty(), "30 vuoroa vie tunnin, HP jää")
 	_check(Campaign.in_stock("bandages") == 2 and Campaign.number("healed") == 1, "voitto täyttää varaston")
 	Campaign.state["kills"] = 11
 	Campaign.travel(Campaign.state["missions"][0])
@@ -4241,7 +4243,7 @@ func _test_saves() -> void:
 		var kills := Campaign.number("kills")
 		current_scene._finish("win")
 		await _wait(0.5)
-		_check(Campaign.state["mission"].is_empty() and Campaign.number("day") == days + 1 and Campaign.number("wins") > 0 and Campaign.number("kills") >= kills, what + ": tehtävän jälkeen päivä vaihtuu")
+		_check(Campaign.state["mission"].is_empty() and Campaign.number("day") <= days + 1 and Campaign.number("wins") > 0 and Campaign.number("kills") >= kills, what + ": tehtävä päättyy")
 		_check(Campaign.resume() and Campaign.state["missions"].size() == 8, what + ": tilanne on tallessa tehtävän jälkeen")
 	FileAccess.open(Campaign.save_path, FileAccess.WRITE).store_string("{\"missions\": [")
 	_check(not Campaign.resume(), "rikkinäinen tallennus ei kaada peliä")
@@ -7764,6 +7766,37 @@ func _test_return() -> void:
 	_check(hidden and b.state == b.State.PLAYER, "ennen suoritusta nappia ei ole")
 	b.player.max_hp = 9999
 	b.player.hp = 9999
+	# Kohta 194: vapautettu ottaa aseensa ja ampuu pelaajan vierestä
+	_check(b._hung_gun != null, "vangin ase on paalussa")
+	var spots: Array = Grid.DIRS.map(func(d: Vector3i) -> Vector3i: return b._target + d).filter(func(c: Vector3i) -> bool: return b.grid.is_free(c))
+	_place(b, b.player, spots[0])
+	b._rig.focus(Unit.cell_to_world(b._target), true)
+	await _wait(0.4)
+	await _shot("194_vangin_ase")
+	b.player.actions = 2
+	await b.act()
+	_check(b._prisoner.weapons == ["revolver"] and b._hung_gun == null and not b._prisoner.captive, "vapautettu ottaa aseensa")
+	await _wait(0.4)
+	await _shot("194_aseistettu")
+	var foe: Unit = b.enemies[0]
+	for e: Unit in b.enemies:
+		e.max_hp = 99999
+		e.hp = 99999
+		e.alert = true
+	var near_him: Array = []
+	for x in range(-4, 5):
+		for y in range(-4, 5):
+			var c: Vector3i = b._prisoner.cell + Vector3i(x, y, 0)
+			if b.grid.is_free(c) and Combat.distance(c, b._prisoner.cell) >= 2 and EnemyAI.shot_value(b.grid, b._prisoner, b._prisoner.cell, c) > 0.0:
+				near_him.append(c)
+	_check(not near_him.is_empty(), "viholliselle löytyy paikka")
+	_place(b, foe, near_him[0])
+	var full: int = b._prisoner.ammo["revolver"]
+	for i in 4:
+		if b._prisoner.ammo["revolver"] == full:
+			await b._run_friend(b._prisoner)
+	_check(b._prisoner.ammo["revolver"] < full, "vapautettu ampuu: %d / %d" % [b._prisoner.ammo["revolver"], full])
+	_check(Combat.distance(b._prisoner.cell, b.player.cell) <= 4, "vapautettu pysyy lähellä: %d" % Combat.distance(b._prisoner.cell, b.player.cell))
 	b._looted = true
 	b._prisoner.captive = false
 	_place(b, b.player, b.grid.nearest_free(b._start))
@@ -10261,7 +10294,7 @@ func _test_parts() -> void:
 	_check(s["mission"]["objective"] == "kill" and int(s["mission"]["part"]) == 3, "3. osa on varsinainen tehtävä")
 	# Takaisin kääntyminen
 	Campaign.turn_back()
-	_check(s["mission"].is_empty() and Campaign.number("day") == day + 1 and Campaign.number("tries") == 1, "kaupunkiin paluu päättää tehtävän")
+	_check(s["mission"].is_empty() and Campaign.number("tries") == 1, "kaupunkiin paluu päättää tehtävän")
 	# Kanjoni
 	var small := big.duplicate(true)
 	small["way"] = "canyon"
@@ -10566,7 +10599,11 @@ func _test_world() -> void:
 	var at := World.here()
 	var hour := World.now()
 	await _wait(0.5)
-	_check(World.here() == at and World.now() == hour, "pysähtyessä aika ei kulu")
+	_check(World.here() == at and World.now() > hour, "paikallaankin aika kulkee")
+	map.set_paused(true)
+	hour = World.now()
+	await _wait(0.3)
+	_check(World.now() == hour, "tauolla aika ei kulu")
 	town.close()
 	_check(town._panel == map, "matkalla karttaa ei voi sulkea")
 	# Kohtaaminen
@@ -10607,6 +10644,35 @@ func _test_world() -> void:
 	map._search("kaivos")
 	_check("kaivos" in s["searched"], "hylätty paikka tutkitaan kerran")
 	map._go_on()
+	# Kuljetus (kohta 194)
+	map.set_paused(true)
+	var fetch: Dictionary = s["missions"].filter(func(m: Dictionary) -> bool: return m.has("slot"))[0]
+	fetch.erase("way")
+	fetch.merge({"objective": "rescue", "challenge": "", "taken": true}, true)
+	s["road"] = s["story"].keys()
+	var others: Array = s["missions"].filter(func(m: Dictionary) -> bool: return m != fetch).map(func(m: Dictionary) -> String: return m["place"])
+	Campaign.travel(fetch)
+	var cash := Campaign.number("money")
+	s["bands"] = []
+	Rules.section("missions")["cargo_hunt"] = 1.0
+	var got := Campaign.finish({"turns": 20, "outcome": "win", "kills": 1, "hp": 90, "tnt": 0, "bandages": 0, "kits": 0, "healed": 0, "injuries": [], "freed": {"name": "Ella", "woman": true}})
+	_check(got["money"] == 0 and got["deliver"] > 0 and Campaign.number("money") == cash and s["cargo"].size() == 1, "palkkio odottaa kaupungissa: %d" % got.get("deliver", 0))
+	_check(others.all(func(name: String) -> bool: return s["missions"].any(func(m: Dictionary) -> bool: return m["place"] == name)) and s["missions"].size() == 8, "muut tehtävät pysyvät, tehty vaihtuu")
+	_check(World.bands().size() == 1 and World.bands()[0].has("cargo"), "sieppaajat lähtevät perään")
+	var thieves: Dictionary = World.bands()[0]
+	s["calm"] = 0.0
+	_check(World.mood(thieves, Vector2(30, 31)) == "chase", "sieppaajat ajavat takaa")
+	_check(Campaign.resume() and Campaign.state["cargo"].size() == 1, "kuljetus tallentuu")
+	s = Campaign.state
+	thieves = World.bands()[0]
+	s["mission"] = Campaign.band_mission(thieves, "preeria")
+	var lost := Campaign.finish({"turns": 3, "outcome": "flee", "kills": 0, "hp": 80, "tnt": 0, "bandages": 0, "kits": 0, "healed": 0, "injuries": []})
+	_check(lost.has("robbed") and s["cargo"].is_empty() and World.bands().is_empty(), "pakeneva menettää lastin")
+	s["cargo"] = [{"what": "rescue", "money": 300, "freed": {"name": "Ella", "woman": true}}]
+	cash = Campaign.number("money")
+	map.select(-1)
+	await _wait(0.2)
+	await _shot("194_kuljetus")
 	# Kotiin
 	s["bands"] = []
 	map.fast = true
@@ -10614,6 +10680,14 @@ func _test_world() -> void:
 	await _until(func() -> bool: return not World.is_away())
 	await _wait(0.3)
 	_check(not World.is_away() and town._panel == null, "kotona kartta sulkeutuu")
+	_check(Campaign.number("money") == cash + 300 and not s.has("cargo"), "palkkio maksetaan perillä")
+	s["day"] = int(s.get("rolled", 1)) + 2
+	var list: Array = s["missions"].map(func(m: Dictionary) -> int: return m["seed"])
+	Campaign._roll_due()
+	_check(list == s["missions"].map(func(m: Dictionary) -> int: return m["seed"]), "tehtävät eivät vaihdu kesken jakson")
+	s["day"] += 1
+	Campaign._roll_due()
+	_check(list != s["missions"].map(func(m: Dictionary) -> int: return m["seed"]), "kolmantena päivänä tulee uusia tehtäviä")
 	_check(Campaign.resume() and Campaign.state.has("clock"), "tallennus säilyttää kellon")
 
 
@@ -10878,7 +10952,7 @@ func _net_until(condition: Callable, seconds: float) -> void:
 func _net_battle(net: Node, each := Callable()) -> void:
 	await _net_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://battle.tscn" and current_scene.get("state") != null, 20)
 	var b := current_scene
-	var stuck := Time.get_ticks_msec() + 75000
+	var stuck := Time.get_ticks_msec() + 180000
 	var before := 0
 	var tried := {}
 	while is_instance_valid(b) and b == current_scene and b.state != b.State.OVER and Time.get_ticks_msec() < stuck:

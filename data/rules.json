@@ -216,7 +216,7 @@
   "train": { "tunnel_first": 5, "tunnel_turns": [2, 3], "tunnel_gap": [4, 5], "duck": 0.75, "horse_delay": 3, "uncouple_actions": 2 },
   "daily": { "perks": 14, "tier": 1, "skulls": 3 },
   "last_shot": { "seconds": 1.8, "speed": 0.25 },
-  "missions": { "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01], "early_guns": [0.2, 0.05, 0] }, "message_distance": 36, "parts": { "chance": 0.35 }, "rubble_hp": 750, "gorge_levels": 2, "burn_fuse": 2 },
+  "missions": { "turn_minutes": 2, "least_minutes": 15, "new_days": 3, "cargo_hunt": 0.5, "innocent": ["farmer", "deputy"], "innocent_cut": 0.25, "defend_turns": 10, "allies": [2, 3], "escort_range": 4, "treasure": { "items": 3, "guns": [0.2, 0.04, 0.01], "early_guns": [0.2, 0.05, 0] }, "message_distance": 36, "parts": { "chance": 0.35 }, "rubble_hp": 750, "gorge_levels": 2, "burn_fuse": 2 },
   "burning": { "spread": { "lankku": 0.4, "tukki": 0.4, "ruuti": 0.4, "heina": 0.8, "kangas": 0.8, "lehdet": 0.8 }, "plank": 0.4, "plank_turns": 4, "ground": 0.25, "max": 120, "safe": 3, "open": 150, "care": 8, "wet_turns": 10, "wet_out": 0.25, "person_turns": 2, "person_damage": [10, 15], "person_spread": 0.1, "person_fuel": 3, "scar_rounds": 2 },
   "loot": { "chance": 0.6, "kinds": { "cloth": 4, "powder": 3, "iron": 2, "alcohol": 1.5 }, "workshop_iron": 0.5 },
   "melee": {
@@ -517,7 +517,7 @@
     "farmer": { "side": "friend", "name": "Farmari", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["shotgun"], "knives": 0, "tnt": 0, "base_fear": 0.35, "keep_distance": 3 },
     "deputy": { "side": "friend", "name": "Apulaissheriffi", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 0, "tnt": 0, "base_fear": 0.35, "keep_distance": 5 },
     "prisoner": { "side": "friend", "name": "Vanki", "hp": 100, "move": 3, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "follows": true },
-    "civilian": { "side": "friend", "name": "Matkalainen", "hp": 140, "move": 3, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "follows": true },
+    "civilian": { "side": "friend", "name": "Matkalainen", "hp": 140, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "base_fear": 0.35, "keep_distance": 5, "knives": 0, "tnt": 0, "follows": true },
     "cart": { "name": "Kärry", "hp": 260, "move": 1, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "thing": true },
     "vault": { "name": "Pankin holvi", "hp": 320, "move": 1, "shots_per_turn": 0, "weapons": [], "knives": 0, "tnt": 0, "thing": true },
     "bandit": { "name": "Rosvo", "hp": 100, "move": 3, "shots_per_turn": 1, "weapons": ["revolver"], "knives": 1, "tnt": 0, "flee_tnt_chance": 0.5, "base_fear": 0.45, "keep_distance": 5 },

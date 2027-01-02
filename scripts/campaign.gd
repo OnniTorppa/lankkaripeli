@@ -999,7 +999,7 @@ static func _next_day() -> void:
 		state["clock"] = float(Rules.section("world")["morning"])
 	restock()
 	_renew_bosses()
-	roll_missions()
+	_roll_due()
 
 
 # --- Tason 0 bossit: nimetyt, jotka eivät ole vielä kasvaneet ---
@@ -1199,6 +1199,20 @@ static func _settle_in(person: Dictionary) -> String:
 
 # --- Tehtävät ---
 
+## Nämä viedään kaupunkiin ennen palkkiota (kohta 194).
+const CARRY := {"loot": "Kassakaapin saalis", "bank": "Pankin rahat", "info": "Asiakirjat", "horse": "Hevonen", "wagon": "Vankkurit", "train": "Junan saalis", "rescue": "Vapautettu vanki", "hanging": "Pelastettu tuomittu"}
+
+
+## Kaupunkiin tultaessa: palkkiot kuljetuksista.
+static func deliver() -> void:
+	for cargo: Dictionary in state.get("cargo", []):
+		state["money"] = number("money") + int(cargo["money"])
+		state["earned"] = number("earned") + int(cargo["money"])
+		_remember_deed(cargo["what"], cargo["freed"])
+		tell(Lang.f("Perillä: %s. Palkkio %d $", [Lang.t(CARRY[cargo["what"]]), int(cargo["money"])]))
+	state.erase("cargo")
+
+
 const MAX_TAKEN := 3      # hyväksyttyjä tehtäviä kerralla (kohta 202)
 
 
@@ -1216,11 +1230,13 @@ static func take(i: int, yes := true) -> void:
 	save()
 
 
-## Hyväksytyt tehtävät säilyvät, muut vaihtuvat.
-static func roll_missions() -> void:
+## Hyväksytyt tehtävät säilyvät, muut vaihtuvat. only_done: vain tehty tehtävä vaihtuu uuteen.
+static func roll_missions(only_done := false) -> void:
 	var rng := _dice()
 	var places := PLACES.duplicate()
-	var kept := taken()
+	var kept: Array = state["missions"].filter(func(m: Dictionary) -> bool: return not m.get("started", false) and (only_done or m.get("taken", false)))
+	if not only_done:
+		state["rolled"] = number("day")
 	for mission: Dictionary in kept:
 		places.erase(mission["place"])
 	state["missions"] = []
@@ -1247,7 +1263,9 @@ static func roll_missions() -> void:
 	# Sivutehtävät. Pelaaja arvioi itse, mihin on valmis.
 	var spots := [[0.31, 0.47], [0.69, 0.47], [0.5, 0.8]]
 	# Yksinäiselle seikkailijalle on aina tarjolla ainakin yksi pelastustehtävä (kohta 180).
-	var saved := rng.randi_range(0, spots.size() - 1) if state["pals"].is_empty() and _rescues() == 0 else -1
+	var free := [0, 1, 2].filter(func(n: int) -> bool: return not kept.any(func(m: Dictionary) -> bool: return int(m.get("slot", -1)) == n))
+	var has_rescue := _rescues() > 0 or kept.any(func(m: Dictionary) -> bool: return m["objective"] in RESCUES)
+	var saved: int = free[rng.randi_range(0, free.size() - 1)] if state["pals"].is_empty() and not has_rescue and not free.is_empty() else -1
 	for i in 3:
 		var old := kept.filter(func(m: Dictionary) -> bool: return int(m.get("slot", -1)) == i)
 		if not old.is_empty():
@@ -1262,7 +1280,7 @@ static func roll_missions() -> void:
 		if hunt:
 			state["missions"][-1]["boss"] = pool[rng.randi_range(0, pool.size() - 1)]["name"]
 	for mission: Dictionary in state["missions"]:
-		if not mission.get("taken", false):
+		if not mission in kept:
 			_split(mission)
 	var shown := shown_rivals()
 	for i in shown.size():
@@ -1337,7 +1355,7 @@ static func turn_back() -> void:
 	state["mission"] = {}
 	state["tries"] = number("tries") + 1
 	state.erase("slept")
-	_end_day()
+	roll_missions(true)
 	save()
 
 
@@ -1481,6 +1499,7 @@ static func travel(mission: Dictionary) -> Dictionary:
 		for other: Dictionary in state["missions"]:
 			if other["place"] == mission["place"] and other["seed"] == mission["seed"]:
 				other.erase("taken")
+				other["started"] = true
 	state["mission"] = trap if not trap.is_empty() else _first_part(mission) if mission.has("way") and not mission.has("part") else mission
 	if named_of(state["mission"]) and not named_foe(state["mission"]).is_empty():
 		state["mission"]["foe"] = named_foe(state["mission"])["name"]
@@ -1559,23 +1578,24 @@ static func pass_hours(time: float) -> void:
 		state["day"] = number("day") + 1
 		restock()
 		_renew_bosses()
+		_roll_due()
+
+
+## Tehtävät vaihtuvat muutaman päivän välein (kohta 196).
+static func _roll_due() -> void:
+	if state["mission"].is_empty() and number("day") - int(state.get("rolled", number("day"))) >= int(Rules.section("missions")["new_days"]):
+		roll_missions()
 
 
 ## Taistelu kartalla kohdattua ryhmää vastaan sen maaston kentällä.
 static func band_mission(band: Dictionary, biome: String) -> Dictionary:
 	var out := _new_mission(_dice(), "hunt" if band["kind"] == "boss" else "kill", int(band["skulls"]), PLACES.duplicate(), [0.5, 0.5])
+	if band.has("cargo"):
+		out["cargo"] = true
 	out.merge({"band": int(band["id"]), "kind": {"metsa": "forest_camp", "vuoristo": "hill_camp"}.get(biome, "bandit_camp"), "biome": biome, "hour": int(state["clock"]),
 			"gang": band.get("gang", ""), "boss": band.get("boss", ""), "challenge": "", "place": "Kohtaaminen matkalla", "elite": false}, true)
 	out["reward"] = roundi(float(out["reward"]) * (1.0 if band["kind"] == "boss" else float(Rules.section("world")["band_reward"])) / 5.0) * 5
 	return out
-
-
-## Tehtävän jälkeen: kartalla päivä vaihtuu matkan ajasta, muuten heti.
-static func _end_day() -> void:
-	if state.has("at"):
-		roll_missions()
-	else:
-		_next_day()
 
 
 ## Hahmon omat tiedot taistelun jälkeen.
@@ -1673,6 +1693,14 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["story"] = series
 			out["camp_found"] = int(step["done"]) == story_length()
 			out["victory"] = step["won"] and beaten() == state["story"].size()
+	var carried: bool = result["outcome"] == "win" and state.has("at") and CARRY.has(mission["objective"]) and not mission.has("band") and not mission.has("road")
+	if carried:
+		state.get_or_add("cargo", []).append({"what": mission["objective"], "money": out["money"], "freed": result.get("freed", {})})
+		out["deliver"] = out["money"]
+		out["money"] = 0
+	elif mission.has("cargo") and result["outcome"] != "win" and not state.get("cargo", []).is_empty():
+		out["robbed"] = CARRY[state["cargo"][-1]["what"]]
+		state["cargo"].pop_back()
 	var slain := known_boss(result.get("slain", mission["boss"] if mission["objective"] in ["nemesis", "hunt"] and result["outcome"] == "win" else ""))
 	if not slain.is_empty():
 		if result["outcome"] == "win" and not _keep_loot({"guns": guns_of(slain)}).is_empty():
@@ -1693,7 +1721,7 @@ static func finish(result: Dictionary) -> Dictionary:
 		state["pals"] = result["pals"]
 	state["money"] = number("money") + int(out["money"])
 	var goes_on: bool = result["outcome"] == "win" and mission.has("next")
-	if result["outcome"] == "win" and not mission.has("road") and not mission.has("band") and not goes_on:
+	if result["outcome"] == "win" and not mission.has("road") and not mission.has("band") and not goes_on and not carried:
 		var interest := _remember_deed(mission["objective"], result.get("freed", {}))
 		if interest > 0:
 			out["interest"] = interest
@@ -1722,7 +1750,11 @@ static func finish(result: Dictionary) -> Dictionary:
 		state["tries"] = number("tries") + 1
 		state["successes"] = number("successes") + int(result["outcome"] == "win")
 		state.erase("slept")
-		_end_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
+		roll_missions(true)
+	var rules_time := Rules.section("missions")
+	if carried:
+		load("res://scripts/world.gd").hunt_cargo()
+	pass_hours(maxf(float(rules_time["least_minutes"]), int(result.get("turns", 0)) * float(rules_time["turn_minutes"])) / 60.0)
 	save()
 	return out
 
