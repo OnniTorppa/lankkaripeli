@@ -1,5 +1,6 @@
 extends Control
-## Kartta: tehtävät kaupungin ympärillä. Klikkaus valitsee, "Matkusta" lähtee.
+## Kartta (kohta 188): voxelimaailma, jossa ratsastetaan. Klikkaus maastoon tai paikkaan lähettää matkaan, aika kuluu vain liikkuessa.
+## Säännöt ovat tiedostossa world.gd.
 
 const Lang := preload("res://scripts/lang.gd")
 const Ui := preload("res://scripts/ui.gd")
@@ -7,17 +8,50 @@ const Biomes := preload("res://scripts/biomes.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Campaign := preload("res://scripts/campaign.gd")
+const World := preload("res://scripts/world.gd")
+const Voxels := preload("res://scripts/voxels.gd")
+const Pals := preload("res://scripts/pals.gd")
 
 signal chosen(mission: Dictionary)
 signal closed
 signal retired
+signal to_farm
 
 const LINE := Color("5a3a22")
 const HOURS := {6: "aamu", 9: "päivä", 17: "ilta", 21: "yö"}
+const SIDE := 390.0
+const RATE := 2.4              # tuntia sekunnissa
+const STEP := 0.2              # tuntia kerralla: ryhmät ja pelaaja liikkuvat vuorotellen
+const COLORS := {"bandits": Color("8a2f22"), "traders": Color("d8c48a"), "law": Color("3c5f8a"), "boss": Color("1c1a1e"), "gang": Color("5a1420")}
+const NAMES := {"bandits": "Rosvojoukko", "traders": "Kauppiaat", "law": "Seriffin miehet", "boss": "Etsityn pomon jengi", "gang": "Jengi perässäsi"}
+const PLACES := {"kaivos": "Hylätty kaivos", "asema": "Hylätty asema", "kappeli": "Vanha kappeli", "karavaani": "Karavaanin jäänteet", "linnake": "Linnakkeen rauniot",
+		"mylly": "Palanut mylly", "leiri": "Hylätty leiri", "majatalo": "Autio majatalo"}
 
+static var _mesh: ArrayMesh            # maailma on aina sama, joten malli tehdään kerran
+static var _models: Dictionary = {}
+
+var fast := false
 var _missions: Array
 var _selected := -1
 var _details := VBoxContainer.new()
+var _frame := SubViewportContainer.new()
+var _view := SubViewport.new()
+var _camera := Camera3D.new()
+var _over := Control.new()
+var _pins: Array = []                  # [ohjain, paikka maailmassa, siirto ruudulla]
+var _rider: Node3D
+var _figures: Dictionary = {}          # ryhmän tunnus -> [malli, pääkallot]
+var _ruins: Dictionary = {}
+var _clock := Ui.label("", 24)
+var _pace: Button
+var _camp: Button
+var _spot: Vector2                     # pelaajan paikka ruutuina
+var _path: Array[Vector2i] = []
+var _preview: Array[Vector2i] = []
+var _goal: Dictionary = {}             # tehtävä, johon ollaan matkalla
+var _place := ""                       # "town" tai "farm", kun matka päättyy sinne
+var _until := 0.0                      # leiriytyminen: mihin tuntiin asti
+var _met := false                      # kohtaaminen odottaa vastausta
 
 
 func _init(missions: Array) -> void:
@@ -27,34 +61,510 @@ func _init(missions: Array) -> void:
 
 
 func _ready() -> void:
+	World.build()
+	World.settle(_missions)
+	World.fill_bands()
+	World.seen()
+	_spot = Vector2(World.here())
+	get_tree().root.disable_3d = true   # kaupunkia ei piirretä kartan alla
+	_frame.stretch = true
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame.offset_right = -SIDE
+	add_child(_frame)
+	_view.own_world_3d = true
+	_view.handle_input_locally = false
+	_view.msaa_3d = Viewport.MSAA_2X
+	_frame.add_child(_view)
+	_build_land()
+	_over.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_over.offset_right = -SIDE
+	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_over.clip_contents = true
+	_over.draw.connect(_draw_route)
+	add_child(_over)
+	_pin(Ui.button(Lang.t("Pölylaakso"), go_home, true, 19), Vector2(World.TOWN), Vector2(0, 30))
+	_pin(Ui.button(Lang.t("Farmi"), go_farm, true, 16), Vector2(World.FARM), Vector2(0, 22))
 	for i in _missions.size():
-		var button := Ui.button(_missions[i]["place"], select.bind(i), true, 19)
-		add_child(button)
-		var at := _spot(_missions[i])
-		button.position = at + Vector2(-70, 26)
-		var skulls := Ui.Skulls.new(int(_missions[i]["difficulty"]), 2.0, Campaign.elite_of(_missions[i]))
-		var plate := PanelContainer.new()   # tumma pohja, jotta kallot erottuvat paperista
-		plate.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.1, 0.06, 0.9), LINE, 1, 4))
-		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		plate.add_child(skulls)
-		add_child(plate)
-		plate.position = at + Vector2(-47, -44)
+		var at := Vector2(World.cell_of(_missions[i]))
+		_add_model("flag", at)
+		_pin(Ui.button(_missions[i]["place"], select.bind(i), true, 17), at, Vector2(0, 24))
+		_pin(_plate(int(_missions[i]["difficulty"]), Campaign.elite_of(_missions[i])), at, Vector2(0, -38))
+	for id: String in World.seen():
+		_show_ruin(id)
+	_rider = _add_model("rider", _spot)
 	var side := PanelContainer.new()
 	side.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.1, 0.06, 0.95), Color("a87a44"), 4, 22))
 	side.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	side.offset_left = -390
+	side.offset_left = -SIDE
 	add_child(side)
-	_details.add_theme_constant_override("separation", 12)
+	_details.add_theme_constant_override("separation", 10)
 	side.add_child(_details)
+	_clock.add_theme_constant_override("outline_size", 9)
+	_pace = Ui.button("", func() -> void: fast = not fast, true, 17)
+	_camp = Ui.button(Lang.t("Leiriydy aamuun"), camp, true, 17)
+	var bar := Ui.row([_clock, _pace, _camp], 16)
+	bar.position = Vector2(20, 14)
+	add_child(bar)
 	select(-1)
 
 
-func _area() -> Rect2:
-	return Rect2(40, 40, get_viewport_rect().size.x - 470, get_viewport_rect().size.y - 80)
+func _exit_tree() -> void:
+	get_tree().root.disable_3d = false
 
 
-func _spot(mission: Dictionary) -> Vector2:
-	return _area().position + _area().size * Vector2(mission["x"], mission["y"])
+# --- Näkymä ---
+
+static func _high(c: Vector2i) -> float:
+	return 0.0 if World._road.has(c) or World._river.has(c) else {"vuoristo": 0.8, "punakallio": 0.6}.get(World.biome(c), 0.0)
+
+
+static func _on_land(at: Vector2) -> Vector3:
+	return Vector3(at.x + 0.5, 0.5 + _high(Vector2i(at.round())), at.y + 0.5)
+
+
+func _build_land() -> void:
+	if _mesh == null:
+		_mesh = Voxels.build_mesh(_land_voxels(), 0.5, Vector3.ZERO)
+	var ground := MeshInstance3D.new()
+	ground.mesh = _mesh
+	_view.add_child(ground)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.light_energy = 1.15
+	_view.add_child(sun)
+	var around := WorldEnvironment.new()
+	var air := Environment.new()
+	air.background_mode = Environment.BG_COLOR
+	air.background_color = Color("2a1d13")
+	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	air.ambient_light_color = Color("c8c4d8")
+	air.ambient_light_energy = 0.55
+	around.environment = air
+	_view.add_child(around)
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.rotation_degrees.x = -60.0
+	_camera.position = Vector3(World.SIZE.x / 2.0, 0, World.SIZE.y / 2.0 + 0.5) + _camera.basis.z * 80.0
+	_camera.far = 200.0
+	_view.add_child(_camera)
+	_camera.current = true
+	for i in 9:
+		_add_model("house", Vector2(World.TOWN) + Vector2([-2.6, -1.3, 0, 1.3, 2.6, -2.0, -0.7, 0.7, 2.0][i], -0.9 if i < 5 else 1.0), i)
+	_add_model("house", Vector2(World.FARM), 3)
+	_add_model("field", Vector2(World.FARM) + Vector2(-1.9, 0.2))
+
+
+## Yksi ruutu on 2 x 2 voxelia.
+static func _land_voxels() -> Dictionary:
+	var v := {}
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 88
+	var wood := Color("7a5230")
+	for x in World.SIZE.x * 2:
+		for z in World.SIZE.y * 2:
+			var c := Vector2i(x / 2, z / 2)
+			var id := World.biome(c)
+			var look: Dictionary = Biomes.of(id)
+			var ground: Color = (look["low"] as Color).lerp(look["high"], luck.randf())
+			var road: bool = World._road.has(c)
+			if World._river.has(c):
+				var kind: String = World._cross.get(c, "")
+				v[Vector3i(x, -1, z)] = Color("3f7f9c").lerp(Color("5a9db4"), luck.randf())
+				if kind == "bridge":
+					v[Vector3i(x, 0, z)] = wood.lightened(0.12 * float(x % 2))
+				elif kind == "ford" and (x + z) % 2 == 0:
+					v[Vector3i(x, -1, z)] = Color("b3a58a")
+				continue
+			if World._rail.has(c) and z % 2 == 0:
+				ground = Color("3a322c") if x % 2 == 0 else Color("8a8d92")
+			elif road:
+				ground = Color("8a5f38").lerp(Color("7a5230"), luck.randf())
+			v[Vector3i(x, 0, z)] = ground
+			if road or World._rail.has(c) or Vector2(c - World.TOWN).length() < 5.0 or Vector2(c - World.FARM).length() < 3.0:
+				continue
+			match id:
+				"metsa":
+					if luck.randf() < 0.42:
+						var leaf := Color("3f5a2c").lerp(Color("5f7a38"), luck.randf())
+						v[Vector3i(x, 1, z)] = leaf.darkened(0.25)
+						v[Vector3i(x, 2, z)] = leaf
+						if luck.randf() < 0.5:
+							v[Vector3i(x, 3, z)] = leaf.lightened(0.1)
+				"vuoristo":
+					var peak := clampi(1 + int((World.height(x / 2.0, z / 2.0) - 0.17) * 14.0 + luck.randf() * 0.9), 1, 5)
+					for y in range(1, peak + 1):
+						v[Vector3i(x, y, z)] = Color("e8ecf0") if y >= 4 else (look["strata"] as Array)[y % 4]
+				"punakallio":
+					for y in range(1, 2 + int(luck.randf() < 0.7)):
+						v[Vector3i(x, y, z)] = (look["strata"] as Array)[y % 4]
+				"preeria":
+					if luck.randf() < 0.03:
+						v[Vector3i(x, 1, z)] = Color("6f8a3c")
+				"aavikko":
+					if luck.randf() < 0.012:
+						v[Vector3i(x, 1, z)] = Color("5f8a4c")
+						v[Vector3i(x, 2, z)] = Color("6f9a58")
+	return v
+
+
+## Pienet mallit kartalle. Väri tai muunnelma on tone.
+static func _shape(kind: String, tone: int) -> Dictionary:
+	var v := {}
+	match kind:
+		"house":
+			var wall: Color = [Color("a86a42"), Color("c8a878"), Color("8a5a3a"), Color("b8b0a0")][tone % 4]
+			Voxels.box(v, Vector3i(-2, 0, -2), Vector3i(5, 4, 4), wall)
+			Voxels.box(v, Vector3i(-3, 4, -2), Vector3i(7, 1, 4), Color("5a3a28"))
+			Voxels.box(v, Vector3i(-2, 5, -2), Vector3i(5, 1, 4), Color("6a4630"))
+			Voxels.box(v, Vector3i(0, 0, 2), Vector3i(1, 2, 1), Color("3a2418"))
+		"field":
+			for x in 9:
+				for z in 7:
+					v[Vector3i(x - 4, int(x % 2 == 0), z - 3)] = Color("d8b848") if x % 2 == 0 else Color("7a5a34")
+		"ruin":
+			for at: Vector3i in [Vector3i(-2, 0, -2), Vector3i(-2, 1, -2), Vector3i(-2, 2, -2), Vector3i(-1, 0, -2), Vector3i(0, 0, -2), Vector3i(0, 1, -2), Vector3i(2, 0, -2), Vector3i(-2, 0, 0), Vector3i(-2, 1, 0), Vector3i(2, 0, 1), Vector3i(2, 1, 1), Vector3i(0, 0, 1)]:
+				v[at] = Color("6a5f54")
+		"flag":
+			Voxels.box(v, Vector3i(0, 0, 0), Vector3i(1, 9, 1), Color("4a3220"))
+			Voxels.box(v, Vector3i(1, 5, 0), Vector3i(4, 3, 1), Color("c83a24"))
+		"wagon":
+			Voxels.box(v, Vector3i(-3, 1, -1), Vector3i(6, 1, 3), Color("7a5230"))
+			Voxels.box(v, Vector3i(-3, 2, -1), Vector3i(6, 3, 3), Color("ece4d0"))
+			Voxels.box(v, Vector3i(4, 1, 0), Vector3i(3, 2, 1), Color("6a4426"))
+			for x: int in [-2, 2]:
+				Voxels.box(v, Vector3i(x, 0, 2), Vector3i(1, 2, 1), Color("3a2a1c"))
+		_:   # ratsastaja: "rider" = pelaaja, muut ryhmän väreillä
+			var coat: Color = COLORS.get(kind, Color("e8b83c"))
+			for shift: int in [0] if kind == "rider" else [-4, 3]:
+				var horse := Color("6a4426") if shift <= 0 else Color("4a3a30")
+				var z := 0 if shift == 0 else shift / 2
+				Voxels.box(v, Vector3i(shift - 2, 2, z), Vector3i(5, 2, 1), horse)
+				Voxels.box(v, Vector3i(shift + 3, 3, z), Vector3i(1, 3, 1), horse)
+				v[Vector3i(shift + 4, 5, z)] = horse
+				for x: int in [-2, 2]:
+					Voxels.box(v, Vector3i(shift + x, 0, z), Vector3i(1, 2, 1), horse.darkened(0.2))
+				Voxels.box(v, Vector3i(shift, 4, z), Vector3i(1, 3, 1), coat)
+				v[Vector3i(shift, 7, z)] = Color("d9a077")
+				Voxels.box(v, Vector3i(shift - 1, 8, z), Vector3i(3, 1, 1), Color("3a2a1c") if kind != "rider" else Color("f0dca0"))
+	return v
+
+
+func _add_model(kind: String, at: Vector2, tone := 0) -> MeshInstance3D:
+	var key := "%s%d" % [kind, tone % 4]
+	if not _models.has(key):
+		_models[key] = Voxels.build_mesh(_shape(kind, tone), 0.2 if kind in ["house", "field", "ruin", "flag"] else 0.32, Vector3(-0.5, 0, -0.5))
+	var node := MeshInstance3D.new()
+	node.mesh = _models[key]
+	node.position = _on_land(at)
+	_view.add_child(node)
+	return node
+
+
+## Ohjain kiinni kartan paikkaan.
+func _pin(node: Control, at: Vector2, shift: Vector2) -> void:
+	_over.add_child(node)
+	_pins.append([node, at, shift])
+
+
+func _plate(skulls: int, elite := false) -> PanelContainer:
+	var plate := PanelContainer.new()   # tumma pohja, jotta kallot erottuvat maastosta
+	plate.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.1, 0.06, 0.9), LINE, 1, 4))
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(Ui.Skulls.new(skulls, 1.6, elite))
+	return plate
+
+
+func _on_screen(at: Vector2) -> Vector2:
+	return _camera.unproject_position(_on_land(at))
+
+
+func _show_ruin(id: String) -> void:
+	if _ruins.has(id):
+		return
+	var at := Vector2(World.RUINS[id])
+	_ruins[id] = _add_model("ruin", at)
+	_pin(Ui.button(PLACES[id], go.bind(World.RUINS[id]), true, 14), at, Vector2(0, 18))
+
+
+func _update_view() -> void:
+	var aspect := maxf(0.5, _frame.size.x / maxf(1.0, _frame.size.y))
+	_camera.size = maxf(World.SIZE.y * sin(deg_to_rad(60.0)) + 4.0, (World.SIZE.x + 2.0) / aspect)
+	for pin: Array in _pins:
+		var node: Control = pin[0]
+		node.position = (_on_screen(pin[1]) + pin[2] - node.size * Vector2(0.5, 0.5)).clamp(Vector2(4, 54), (_over.size - node.size - Vector2(4, 4)).max(Vector2(4, 54)))
+	var before := _rider.position
+	_rider.position = _on_land(_spot)
+	if absf(_rider.position.x - before.x) > 0.001:
+		_rider.scale.x = signf(_rider.position.x - before.x)
+	_rider.position.y += absf(sin(Time.get_ticks_msec() * 0.012)) * 0.14 if is_moving() else 0.0
+	var left := _figures.keys()
+	for band: Dictionary in World.bands():
+		var id := int(band["id"])
+		var at := Vector2(float(band["x"]), float(band["y"]))
+		if not _figures.has(id):
+			var skulls: Control = _plate(int(band["skulls"]), band["kind"] in ["boss", "gang"]) if int(band["skulls"]) > 0 else null
+			if skulls != null:
+				_over.add_child(skulls)
+			_figures[id] = [_add_model("wagon" if band["kind"] == "traders" else band["kind"], at), skulls]
+		left.erase(id)
+		var seen := World.is_seen(band, _spot)
+		_figures[id][0].visible = seen
+		_figures[id][0].position = _on_land(at)
+		if _figures[id][1] != null:
+			_figures[id][1].visible = seen
+			_figures[id][1].position = _on_screen(at) + Vector2(-_figures[id][1].size.x / 2.0, -38)
+	for id: int in left:
+		for node: Variant in _figures[id]:
+			if node != null:
+				node.queue_free()
+		_figures.erase(id)
+	var hour := World.clock()
+	var dark := clampf(1.0 - minf(absf(hour - 1.0), absf(hour - 25.0)) / 6.5, 0.0, 1.0)
+	_frame.modulate = Color.WHITE.lerp(Color(0.42, 0.48, 0.78), minf(1.0, dark * 1.6))
+	_clock.text = Lang.f("Päivä %d, klo %02d:%02d", [Campaign.number("day"), int(hour), int(fmod(hour, 1.0) * 60.0)])
+	_pace.text = Lang.t("Nopeus 3x") if fast else Lang.t("Nopeus 1x")
+	_camp.visible = World.is_away()
+	_camp.disabled = is_moving() or _met
+	_over.queue_redraw()
+
+
+func _draw_route() -> void:
+	var way := _preview if _path.is_empty() else _path   # valitun tehtävän reitti näkyy jo ennen lähtöä
+	if way.is_empty():
+		return
+	var from := _on_screen(_spot)
+	for i in way.size():
+		var to := _on_screen(Vector2(way[i]))
+		if i % 2 == 0:
+			_over.draw_line(from, to, LINE, 7.0)
+			_over.draw_line(from, to, Color("ffe08a"), 3.0)
+		from = to
+	_over.draw_circle(from, 6.0, Color("ffe08a"))
+
+
+# --- Liikkuminen ---
+
+func is_moving() -> bool:
+	return not _path.is_empty() or _until > 0.0
+
+
+func _gui_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or not click.pressed or _met or click.position.x > size.x - SIDE:
+		return
+	if click.button_index == MOUSE_BUTTON_RIGHT:
+		stop()
+	elif click.button_index == MOUSE_BUTTON_LEFT:
+		var from := _camera.project_ray_origin(click.position)
+		var way := _camera.project_ray_normal(click.position)
+		var hit := from + way * ((0.5 - from.y) / way.y)
+		var c := Vector2i(floori(hit.x), floori(hit.z)).clamp(Vector2i.ZERO, World.SIZE - Vector2i.ONE)
+		go(c if World.is_open(c) else World.nearest(c))
+
+
+func stop() -> void:
+	_path.clear()
+	_goal = {}
+	_place = ""
+	_until = 0.0
+
+
+## Ratsastaa ruutuun. Palauttaa false, jos sinne ei pääse.
+func go(to: Vector2i) -> bool:
+	if _met:
+		return false
+	stop()
+	_path = World.route(Vector2i(_spot.round()), to)
+	if to == World.TOWN:
+		_place = "town"
+	elif to == World.FARM:
+		_place = "farm"
+	return not _path.is_empty()
+
+
+func go_home() -> void:
+	if not World.is_away():
+		closed.emit()
+	elif not go(World.TOWN) and not _met:
+		_arrive_home("town")
+
+
+func go_farm() -> void:
+	if not go(World.FARM) and not _met:
+		_arrive_home("farm")
+
+
+func ride(mission: Dictionary) -> void:
+	if _met:
+		return
+	_start()
+	World.send_gang(mission)
+	if go(World.cell_of(mission)):
+		_goal = mission
+	elif Vector2i(_spot.round()) == World.cell_of(mission):
+		_reach(mission)
+
+
+func camp() -> void:
+	if is_moving() or _met or not World.is_away():
+		return
+	var morning := float(Rules.section("world")["morning"]) - 1.0
+	_until = World.now() + fposmod(morning - World.clock(), 24.0)
+
+
+func _start() -> void:
+	if not World.is_away():
+		Campaign.state["clock"] = World.clock()
+		Campaign.state["at"] = [World.TOWN.x, World.TOWN.y]
+		select(_selected)   # ruksi pois matkan ajaksi
+
+
+func _process(delta: float) -> void:
+	if is_moving() and not _met:
+		_start()
+		var time := delta * RATE * (3.0 if fast else 1.0) * (2.0 if _until > 0.0 else 1.0)
+		while time > 0.0 and is_moving() and not _met:
+			_advance(minf(time, STEP))
+			time -= STEP
+	if is_inside_tree():
+		_update_view()
+
+
+func _advance(time: float) -> void:
+	var left := time
+	if _until > 0.0 and World.now() + time >= _until:
+		_until = 0.0
+	while left > 0.0001 and not _path.is_empty():
+		var next := Vector2(_path[0])
+		var far := _spot.distance_to(next)
+		var need := far * float(Rules.section("world")["hours"]) / World.pace(_path[0])
+		if need <= left:
+			_spot = next
+			_path.pop_front()
+			left -= need
+		else:
+			_spot = _spot.move_toward(next, far * left / need)
+			left = 0.0
+	Campaign.pass_hours(time - left)
+	Campaign.state["at"] = [roundi(_spot.x), roundi(_spot.y)]
+	var found := World.discover(_spot)
+	if found != "":
+		_show_ruin(found)
+	var id := _ruin_here()
+	var band := World.move(time - left, _spot)
+	if not band.is_empty():
+		_meet(band)
+	elif id != "":
+		_search(id)
+	elif _path.is_empty() and _until <= 0.0:
+		if not _goal.is_empty():
+			_reach(_goal)
+		elif _place != "":
+			_arrive_home(_place)
+		else:
+			Campaign.save()
+
+
+func _reach(mission: Dictionary) -> void:
+	stop()
+	mission["hour"] = int(World.clock())
+	chosen.emit(mission)
+
+
+func _arrive_home(place: String) -> void:
+	stop()
+	Campaign.state.erase("at")
+	Campaign.save()
+	if place == "farm":
+		to_farm.emit()
+	else:
+		closed.emit()
+
+
+# --- Kohtaamiset ---
+
+func _panel(title: String, text: String) -> void:
+	_met = true
+	_until = 0.0
+	_selected = -1
+	for child in _details.get_children():
+		child.queue_free()
+	_details.add_child(Ui.label(title, 28, Ui.GOLD, 330))
+	_details.add_child(Ui.label(text, 20, Ui.PAPER, 330))
+
+
+func _go_on() -> void:
+	_met = false
+	Campaign.save()
+	if _path.is_empty():
+		if not _goal.is_empty():
+			_reach(_goal)
+			return
+		if _place != "":
+			_arrive_home(_place)
+			return
+	select(_missions.find(_goal) if not _goal.is_empty() else -1)
+
+
+func _meet(band: Dictionary) -> void:
+	match band["kind"]:
+		"traders":
+			band["met"] = World.now() + 12.0
+			_trade(band)
+		"law":
+			band["met"] = World.now() + 24.0
+			Campaign.state["tip"] = World.now() + float(Rules.section("world")["tip_hours"])
+			_panel(NAMES["law"], "Seriffin miehet kertovat, missä ryhmät liikkuvat. Näet ne kartalla puoli vuorokautta.")
+			_details.add_child(Ui.button(Lang.t("Jatka matkaa"), _go_on))
+		_:
+			var text := "He saivat sinut kiinni."
+			if band["kind"] == "gang":
+				text = Lang.f("%s ja jengi saivat sinut kiinni.", Rules.section("bosses")[band["gang"]]["name"])
+			elif band.get("mood", "") == "flee":
+				text = "Sait heidät kiinni."
+			_panel(NAMES[band["kind"]], text)
+			_details.add_child(Ui.Skulls.new(int(band["skulls"]), 4.0, band["kind"] == "boss"))
+			_details.add_child(Ui.label(Lang.t("Taistelusta voi paeta, mutta silloin ei saa palkkiota."), 18, Ui.FADED.lightened(0.3), 330))
+			_details.add_child(Ui.button(Lang.t("Taistele"), fight.bind(band), true, 24))
+
+
+func fight(band: Dictionary) -> void:
+	_met = false
+	stop()
+	chosen.emit(Campaign.band_mission(band, World.biome(Vector2i(_spot.round()))))
+
+
+## Kauppiailta saa kahta tarviketta alennuksella.
+func _trade(band: Dictionary) -> void:
+	_panel(NAMES["traders"], "Kauppiaat myyvät tarvikkeita halvemmalla kuin kaupungin kaupat.")
+	var luck := RandomNumberGenerator.new()
+	luck.seed = int(band["seed"]) + Campaign.number("day")
+	var goods: Array = Rules.section("shop").keys()
+	for i in 3:
+		var id: String = goods.pop_at(luck.randi_range(0, goods.size() - 1))
+		var price := Campaign.cost(float(Rules.section("shop")[id]["price"]) * (1.0 - float(Rules.section("world")["trade_cut"])))
+		var full := Campaign.number(id) >= Campaign.max_of(id)
+		_details.add_child(Ui.label(Campaign.carried(id, Rules.section("shop")[id]["name"]), 19))
+		_details.add_child(Ui.deal(price, Campaign.number("money"), Lang.t("Osta"), func() -> void:
+			if Campaign.number(id) < Campaign.max_of(id) and Campaign.pay(price):
+				Campaign.state[id] = Campaign.number(id) + 1
+			_trade(band), Lang.t("Täynnä") if full else "", 17))
+	_details.add_child(Ui.button(Lang.t("Jatka matkaa"), _go_on))
+
+
+func _ruin_here() -> String:
+	for id: String in World.RUINS:
+		if not id in Campaign.state.get_or_add("searched", []) and _spot.distance_to(Vector2(World.RUINS[id])) < 1.2:
+			return id
+	return ""
+
+
+## Hylätystä paikasta löytyy tarvikkeita kerran.
+func _search(id: String) -> void:
+	Campaign.state["searched"].append(id)
+	var found := Campaign.search_ruin()
+	_panel(PLACES[id], Lang.f("Löysit: %s", found) if found != "" else "Et löytänyt mitään.")
+	_details.add_child(Ui.button(Lang.t("Jatka matkaa"), _go_on))
 
 
 static func time_of_day(hour: int) -> String:
@@ -66,13 +576,19 @@ static func time_of_day(hour: int) -> String:
 
 
 func select(i: int) -> void:
+	if _met:
+		return
+	_preview = []
 	_selected = i
 	for child in _details.get_children():
 		child.queue_free()
 	var head := Ui.label(Lang.t("Kartta"), 32, Ui.GOLD)
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_details.add_child(Ui.row([head, Ui.Cross.new(func() -> void: closed.emit())]))
+	_details.add_child(Ui.row([head] + ([] if World.is_away() else [Ui.Cross.new(func() -> void: closed.emit())])))
 	if i < 0:
+		_details.add_child(Ui.label(Lang.t("Klikkaa paikkaa kartalla, niin ratsastat sinne. Oikea nappi pysäyttää."), 18, Ui.FADED.lightened(0.3), 330))
+		if World.is_away():
+			_details.add_child(Ui.button(Lang.t("Ratsasta kaupunkiin"), go_home, true, 22))
 		for id: String in Campaign.state["story"]:
 			var step: Dictionary = Campaign.state["story"][id]
 			_details.add_child(Ui.label(Lang.f("%s: %s", [Rules.section("bosses")[id]["name"], "kuollut" if step["won"] else (Lang.t("leiri löytyi") if int(step["done"]) >= Campaign.story_length() else "%d / %d" % [int(step["done"]), Campaign.story_length()])]),
@@ -110,62 +626,17 @@ func select(i: int) -> void:
 		_details.add_child(Ui.label(Campaign.enemy_text(m), 20, Color("ff9a70")))
 		_details.add_child(Ui.label(Lang.f("Kokemus: %d XP", Campaign.mission_xp(int(m["difficulty"]))), 20))
 		_details.add_child(Ui.label(Lang.f("Palkkio: %d $", Campaign.reward_of(m)), 22, Ui.GOLD))
-		var dark := Campaign.is_night(float(m["hour"]))
-		_details.add_child(Ui.label(Lang.f("Aika: %s, klo %d%s", [time_of_day(int(m["hour"])), int(m["hour"]), Lang.f(". Näkyvyys %d ruutua", int(Rules.section("alert")["night_sight"])) if dark else ""]), 20))
 		var sky := Campaign.weather_of(m)
 		if sky != "":
 			_details.add_child(Ui.label(Lang.f("%s: %s", [Rules.section("weather")[sky]["name"], Rules.section("weather")[sky]["text"]]), 19, Color("9fc8e8"), 330))
 		var dare := Campaign.challenge_of(m)
 		if dare != "":
 			_details.add_child(Ui.label(Lang.f("Haaste, +50 %% rahaa: %s", Rules.section("challenges")[dare]["text"].to_lower()), 19, Ui.GOLD, 330))
-		_details.add_child(Ui.button(Lang.t("Matkusta"), func() -> void: chosen.emit(m), true, 24))
-
-	queue_redraw()
-
-
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("3a2a1c"))
-	var area := _area()
-	draw_rect(area.grow(10), LINE)
-	draw_rect(area, Color("dcc292"))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
-	for i in 160:   # paperin läikät
-		draw_rect(Rect2(area.position + area.size * Vector2(rng.randf() * 0.97, rng.randf() * 0.97), Vector2(12, 12) * rng.randi_range(1, 3)),
-				Color(0.55, 0.38, 0.2, 0.07))
-	var town := area.position + area.size * Vector2(0.5, 0.47)
-	for i in _missions.size():
-		var at := _spot(_missions[i])
-		var steps := 22
-		for s in range(1, steps - 1, 2):   # katkoviiva
-			var a := town.lerp(at, float(s) / steps) + Vector2(0, sin(s * 0.5 + i) * 7)
-			var b := town.lerp(at, float(s + 1) / steps) + Vector2(0, sin((s + 1) * 0.5 + i) * 7)
-			draw_line(a, b, Color("b8432e") if i == _selected else LINE, 5 if i == _selected else 3)
-		_draw_land(at, _missions[i]["biome"], i)
-		draw_circle(at, 15, Color("ffc861") if i == _selected else Color("b8432e"))
-		draw_arc(at, 15, 0, TAU, 24, LINE, 3)
-	for i in 5:   # kaupungin talot
-		var at := town + Vector2((i - 2) * 27, 8 if i % 2 else -6)
-		draw_rect(Rect2(at - Vector2(11, 14), Vector2(22, 24)), Color("9c5f3c"))
-		draw_colored_polygon(PackedVector2Array([at + Vector2(-14, -14), at + Vector2(14, -14), at + Vector2(0, -28)]), LINE)
-	draw_string(get_theme_default_font(), town + Vector2(-62, 50), Lang.t("Pölylaakso"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, LINE)
-
-
-## Maaston merkit tehtävän ympärillä.
-func _draw_land(at: Vector2, biome: String, salt: int) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = salt + 9
-	for i in 9:
-		var p := at + Vector2.from_angle(i * TAU / 9.0) * rng.randf_range(52, 96) * Vector2(1.35, 0.75)
-		match biome:
-			"vuoristo", "punakallio":
-				var color := Color("8f8574") if biome == "vuoristo" else Color("b06a44")
-				draw_colored_polygon(PackedVector2Array([p + Vector2(-20, 13), p + Vector2(20, 13), p + Vector2(2, -20)]), color)
-				draw_colored_polygon(PackedVector2Array([p + Vector2(-5, -8), p + Vector2(8, -8), p + Vector2(2, -20)]), color.lightened(0.45))
-			"preeria":
-				draw_rect(Rect2(p + Vector2(-2, 0), Vector2(5, 11)), LINE)
-				draw_circle(p + Vector2(0, -6), 11, Color("7f8f45"))
-			_:
-				draw_rect(Rect2(p + Vector2(-3, -14), Vector2(7, 28)), Color("6f8f4c"))
-				draw_rect(Rect2(p + Vector2(-11, -6), Vector2(8, 5)), Color("6f8f4c"))
-				draw_rect(Rect2(p + Vector2(4, -2), Vector2(8, 5)), Color("6f8f4c"))
+		var way := World.route(Vector2i(_spot.round()), World.cell_of(m))
+		_preview = way
+		var long := World.hours(Vector2i(_spot.round()), way)
+		var then := fmod(World.clock() + long, 24.0)
+		_details.add_child(Ui.label(Lang.f("Matka %d h, perillä klo %d, %s%s", [roundi(long), int(then), time_of_day(int(then)), Lang.f(". Näkyvyys %d ruutua", int(Rules.section("alert")["night_sight"])) if Campaign.is_night(then) else ""]), 19, Ui.PAPER, 330))
+		if not World.is_away() and not Pals.weak().is_empty():
+			_details.add_child(Ui.label(Lang.t("Toveri on haavoittunut"), 19, Color("ff9a70")))
+		_details.add_child(Ui.button(Lang.t("Matkusta"), ride.bind(m), true, 24))

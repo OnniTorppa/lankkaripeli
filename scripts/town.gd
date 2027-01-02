@@ -131,7 +131,7 @@ func _ready() -> void:
 		_places = {"town": Lang.t("Pölylaakso")}
 		for id: String in Maps.ROOMS:
 			_places[id] = Rules.section("farm")[id]["name"]
-	var hour := 10.0 + Campaign.number("day") * 3 % 9
+	var hour := clampf(float(Campaign.state["clock"]), 7.0, 19.0) if Campaign.state.has("clock") else 10.0 + Campaign.number("day") * 3 % 9
 	_build(self, _map, _grid, hour)
 	_dress(start)
 	add_child(_stroll)
@@ -187,6 +187,8 @@ func _ready() -> void:
 		_say(Lang.f("%s: \"Hei, %s! En unohda, että autoit minua.\"", [deeds["friend"], _player.display_name]))
 	_refresh()
 	_process.call_deferred(0.0)
+	if Campaign.state.has("at") and not _at_farm:
+		open.call_deferred("map")
 
 
 ## Pelaajan hahmo kaupungissa. Tehdään uudelleen, kun ulkonäkö vaihtuu.
@@ -440,6 +442,8 @@ func _face_door(id: String) -> void:
 # --- Paikkojen näkymät ---
 
 func close() -> void:
+	if _panel is TravelMap and Campaign.state.has("at"):
+		return   # matkalla kartta pysyy auki, kunnes ollaan perillä
 	_doctor_at = 0
 	_carts.clear()
 	_shut()
@@ -465,6 +469,7 @@ func open(id: String) -> void:
 			var map := TravelMap.new(Campaign.state["missions"])
 			map.closed.connect(close)
 			map.chosen.connect(_leave)
+			map.to_farm.connect(func() -> void: _travel_to({"place": "farm", "door": "town"}))
 			map.retired.connect(func() -> void:
 				Campaign.bury("", {}, "", true)
 				get_tree().change_scene_to_file("res://graveyard.tscn"))
@@ -531,7 +536,7 @@ func _begin(title: String, width: float) -> VBoxContainer:
 ## Varoittaa ennen lähtöä, jos toveri on huonossa kunnossa.
 func _leave(mission: Dictionary) -> void:
 	var weak := Pals.weak()
-	if weak.is_empty():
+	if weak.is_empty() or Campaign.state.has("at"):
 		travel(mission)
 		return
 	close()

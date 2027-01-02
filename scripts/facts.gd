@@ -273,9 +273,11 @@ static func _experience() -> Array:
 
 
 static func _town() -> Array:
-	var days: Array = Rules.section("shop").values().map(func(item: Dictionary) -> int: return int(item["restock_days"]))
+	var days: Array = Rules.section("shop").values().map(func(item: Dictionary) -> int: return Campaign.travel_days(int(item["restock_days"])))
 	return [
 		Lang.t("Tallit: kartta, josta lähdet tehtäviin."),
+		Lang.t("Kartalla aika kuluu vain liikkuessa. Tie on nopein, metsä ja vuoret hitaimmat, ja joen yli pääsee silloista ja kahlaamoista."),
+		Lang.t("Rosvot ajavat sinua takaa, mutta heikommat pakenevat. Ryhmät näkyvät vain läheltä, yöllä vielä lähempää. Kauppiailta saa tarvikkeita halvemmalla, ja seriffin miehet kertovat, missä muut ryhmät liikkuvat."),
 		Lang.f("Saluuna: huone yöksi (%d $) ja toverit. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
 		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),
 		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),

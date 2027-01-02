@@ -377,6 +377,9 @@ func _ready() -> void:
 	if mission.has("road"):
 		_wake_all()
 		_hud.add_log(Lang.f("Väijytys! %s ja jengi odottivat sinua. Voit paeta ilman haittaa [G]", Rules.section("bosses")[mission["gang"]]["name"]))
+	elif mission.has("band"):
+		_wake_all()
+		_hud.add_log(Lang.t("Viholliset huomasivat sinut jo kartalla"))
 	for enemy in enemies:
 		if enemy.alert:
 			enemy.face(player.cell)
@@ -2356,6 +2359,8 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 			[Lang.t("Palaa kaupunkiin"), func() -> void:
 			Campaign.turn_back()
 			get_tree().change_scene_to_file("res://town.tscn")]]
+	if Campaign.state.has("at"):
+		buttons[-1][0] = Lang.t("Palaa kartalle")
 	if mission.has("road"):
 		var road: Dictionary = mission["road"]
 		buttons.push_front([Lang.f("Jatka matkaa: %s", road["place"]), func() -> void:

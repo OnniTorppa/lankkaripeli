@@ -359,7 +359,7 @@ static func buy_item(id: String) -> bool:
 		return false
 	state[id] = number(id) + 1
 	if in_stock(id) == full_stock(id):   # ensimmäinen ostos aloittaa täydennyksen, seuraavat eivät siirrä sitä
-		state["refill"][id] = number("day") + int(item["restock_days"])
+		state["refill"][id] = number("day") + travel_days(int(item["restock_days"]))
 	state["stock"][id] = in_stock(id) - 1
 	save()
 	return true
@@ -470,6 +470,11 @@ static func max_of(id: String) -> int:
 
 
 ## Asekaupan hylly ja pimeä kauppa vaihtuvat joka vuorokausi. Tarvike täydentyy, kun sen päivä tulee.
+## Kartalla yksi tehtävä vie noin puolitoista päivää, joten kauppa täydentyy vastaavasti hitaammin.
+static func travel_days(days: int) -> int:
+	return ceili(days * float(Rules.section("world")["days"])) if state.has("clock") else days
+
+
 static func restock() -> void:
 	roll_guns()
 	if effects().has("black"):
@@ -870,6 +875,8 @@ static func sleep_rough() -> bool:
 
 static func _next_day() -> void:
 	state["day"] = number("day") + 1
+	if state.has("clock"):
+		state["clock"] = float(Rules.section("world")["morning"])
 	restock()
 	_renew_bosses()
 	roll_missions()
@@ -1172,7 +1179,7 @@ static func turn_back() -> void:
 	state["mission"] = {}
 	state["tries"] = number("tries") + 1
 	state.erase("slept")
-	_next_day()
+	_end_day()
 	save()
 
 
@@ -1341,17 +1348,67 @@ static func abandon() -> void:
 
 
 ## Kun saman pomon sarjasta on tehty 5 tehtävää, jengi väijyttää kerran matkalla muualle.
-static func _road_trap(mission: Dictionary) -> Dictionary:
+static func gang_due(mission: Dictionary) -> String:
 	var rules := Rules.section("road")
 	for id: String in state["story"]:
 		var step: Dictionary = state["story"][id]
 		if int(step["done"]) < int(rules["after"]) or step["won"] or id in state["road"] or mission.get("series", "") == id or mission.has("road"):
 			continue
 		state["road"].append(id)
-		var trap := _new_mission(_dice(), "kill", int(rules["skulls"]), PLACES.duplicate(), [mission["x"], mission["y"]])
-		trap.merge({"road": mission, "gang": id, "reward": 0, "weather": "", "challenge": "", "place": "Väijytys tiellä", "hour": mission["hour"], "biome": mission["biome"]}, true)
-		return trap
-	return {}
+		return id
+	return ""
+
+
+static func _road_trap(mission: Dictionary) -> Dictionary:
+	var id := "" if state.has("at") else gang_due(mission)   # kartalla jengi ajaa takaa (world.gd)
+	if id == "":
+		return {}
+	var trap := _new_mission(_dice(), "kill", int(Rules.section("road")["skulls"]), PLACES.duplicate(), [mission["x"], mission["y"]])
+	trap.merge({"road": mission, "gang": id, "reward": 0, "weather": "", "challenge": "", "place": "Väijytys tiellä", "hour": mission["hour"], "biome": mission["biome"]}, true)
+	return trap
+
+
+# --- Kartta (kohta 188) ---
+
+## Hylätyn paikan tarvikkeet, myös farmille. Palauttaa löydöt sanoina.
+static func search_ruin() -> String:
+	var luck := _dice()
+	var loot := {}
+	for i in int(Rules.section("world")["loot"]):
+		var id := roll_kind(luck)
+		loot[id] = loot.get(id, 0) + 1
+	var kept := _keep_loot(loot)
+	var words: Array = kept.keys().map(func(id: String) -> String: return Lang.f("%s %d", [item_name(id).to_lower(), kept[id]]))
+	var extra := _material_reward(1)
+	words += extra.keys().map(func(id: String) -> String: return Lang.f("%s %d", [Rules.section("building")[id]["name"].to_lower(), extra[id]]))
+	return Lang.join(", ", words)
+
+
+## Aika kuluu kartalla. Vuorokauden vaihtuessa kaupat täydentyvät, mutta tehtävät eivät vaihdu kesken matkan.
+static func pass_hours(time: float) -> void:
+	state["clock"] = float(state.get("clock", float(Rules.section("world")["morning"]))) + time
+	while float(state["clock"]) >= 24.0:
+		state["clock"] = float(state["clock"]) - 24.0
+		state["day"] = number("day") + 1
+		restock()
+		_renew_bosses()
+
+
+## Taistelu kartalla kohdattua ryhmää vastaan sen maaston kentällä.
+static func band_mission(band: Dictionary, biome: String) -> Dictionary:
+	var out := _new_mission(_dice(), "hunt" if band["kind"] == "boss" else "kill", int(band["skulls"]), PLACES.duplicate(), [0.5, 0.5])
+	out.merge({"band": int(band["id"]), "kind": {"metsa": "forest_camp", "vuoristo": "hill_camp"}.get(biome, "bandit_camp"), "biome": biome, "hour": int(state["clock"]),
+			"gang": band.get("gang", ""), "boss": band.get("boss", ""), "challenge": "", "place": "Kohtaaminen matkalla", "elite": false}, true)
+	out["reward"] = roundi(float(out["reward"]) * (1.0 if band["kind"] == "boss" else float(Rules.section("world")["band_reward"])) / 5.0) * 5
+	return out
+
+
+## Tehtävän jälkeen: kartalla päivä vaihtuu matkan ajasta, muuten heti.
+static func _end_day() -> void:
+	if state.has("at"):
+		roll_missions()
+	else:
+		_next_day()
 
 
 ## result: outcome "win" | "flee" | "death", kills, hp, tnt, bandages, kits, injuries, healed. Palauttaa yhteenvedon.
@@ -1404,8 +1461,8 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["challenge"] = roundi(int(out["money"]) * float(Rules.section("challenge")["bonus"]))
 			out["money"] += out["challenge"]
 		xp += mission_xp(difficulty)
-		state["wins"] = number("wins") + int(not mission.has("next"))
-		if not mission.has("next"):
+		state["wins"] = number("wins") + int(not mission.has("next") and not mission.has("band"))
+		if not mission.has("next") and not mission.has("band"):
 			var sent := _material_reward(difficulty)
 			if not sent.is_empty():
 				out["materials"] = sent
@@ -1447,7 +1504,7 @@ static func finish(result: Dictionary) -> Dictionary:
 		state["pals"] = result["pals"]
 	state["money"] = number("money") + int(out["money"])
 	var goes_on: bool = result["outcome"] == "win" and mission.has("next")
-	if result["outcome"] == "win" and not mission.has("road") and not goes_on:
+	if result["outcome"] == "win" and not mission.has("road") and not mission.has("band") and not goes_on:
 		var interest := _remember_deed(mission["objective"], result.get("freed", {}))
 		if interest > 0:
 			out["interest"] = interest
@@ -1470,11 +1527,13 @@ static func finish(result: Dictionary) -> Dictionary:
 	state["reputation"] = clampi(number("reputation") + int(result.get("reputation", 0)), -100, 100)
 	if reputation()["name"] != "Tuntematon":
 		meet("maine")
-	if not mission.has("road") and not goes_on:
+	if mission.has("band"):
+		load("res://scripts/world.gd").settle_band(int(mission["band"]), result["outcome"] == "win")
+	elif not mission.has("road") and not goes_on:
 		state["tries"] = number("tries") + 1
 		state["successes"] = number("successes") + int(result["outcome"] == "win")
 		state.erase("slept")
-		_next_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
+		_end_day()   # väijytyksen jälkeen matka voi jatkua samana päivänä
 	save()
 	return out
 

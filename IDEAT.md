@@ -2115,7 +2115,7 @@ Kehityssession säädöt pakettiin 3 (versio 66, oletuksia):
 - Koulutus: uudet perkit odottavat pelaajan valintaa.
 - Kohdan 171 korjaus (yllätys vihollista kohti) tulee versioon 66.
 
-**Paketti 4: kentät**
+**Paketti 4: kentät** (julkaistu, versiot 67-68)
 - **182. Luontokentät.** Leiri tiheän metsän keskellä, jokia ja järviä. Joen yli kahlataan 1 ruutu / toiminto tai mennään puu- tai kivisiltaa. Vesi sammuttaa palavan hahmon. Ensin metsä, joki ja sillat, kukkulat viimeisenä. Fps mitataan tiheässä metsässä.
 - **183. Moniosaiset kentät.** 2-3 osaa: helpompi alue ensin, siirtymänä kanjonin silta tai räjäytettävä luolan suuaukko ja tunnelikenttä. HP ja tavarat säilyvät, takaisin saa kääntyä. **Käyttäjä 2.1.2027: "vain viimeinen kenttä on missio aiemmat ovat vain matkustusta".** Välikentissä ei ole tehtävää eikä palkkiota, vaan niiden läpi pitää päästä uloskäynnille. Vihollisia ei tarvitse tappaa. Käyttäjä 2.1.2027: välikentistä ei saa kokemusta, mutta kaiken muun saa (saalis ym.). Tappopuun pisteet tulevat tapoista kuten nyt (oletus). Räjäytykseen lainadynamiittia. Vaikeustaso vapaa.
 
@@ -2132,7 +2132,7 @@ Kehityssession säädöt kohtaan 183 (versio 68, oletuksia):
 - Osan jälkeen voi jatkaa tai palata kaupunkiin. Päivä vaihtuu vasta koko tehtävän lopussa. Peli jatkuu seuraavasta osasta, jos sen sulkee välissä.
 - Alkuosista ei palkkiota eikä kokemusta (korjauspyyntö lähetetty 2.1.2027, koodissa oli 0,6x palkkio ja kokemus).
 
-**Paketti 5**
+**Paketti 5** (julkaistu, versio 69)
 - **184. Näkyvät vammat, arvet ja raajat.** Vammat näkyvät kehossa ja jättävät kevyitä arpia (asetus päälle / pois). 100+ vauriota torsoon: 25 % menettää raajan (käsi x2, jalka x2), muuten heitetään tavallinen vamma. Puinen korvike on huonompi kuin oma raaja. Koskee myös vihollisia. Lisäksi silmälappu, puuttuva korva, puuttuvat sormet, palanut iho, ontuminen ja verinen side.
   - **Käyttäjä 2.1.2027:** raajan menetys poistaa kaikki sen raajan aiemmat vammat. Raajoja voi menettää useita samassa taistelussa, mutta yhdestä vauriosta tulee enintään yksi vamma. Molemmat kädet poissa: ei voi hyökätä. Molemmat jalat poissa: 1 ruutu / toiminto.
   - Käden vammoja ovat Käsi, Kämmen ja Olka, jalan Jalka (oletus). Menetettyyn raajaan ei voi enää saada niitä.

@@ -11,6 +11,7 @@ const Battle := preload("res://scripts/battle.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Maps := preload("res://scripts/maps.gd")
+const World := preload("res://scripts/world.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 const PauseMenu := preload("res://scripts/pause.gd")
 const Cart := preload("res://scripts/cart.gd")
@@ -135,6 +136,7 @@ func _run() -> void:
 		"music": await _test_music()
 		"breach": await _test_breach()
 		"doors": await _test_doors()
+		"world": await _test_world()
 		"limbs": await _test_limbs()
 		"limbs2": await _test_limb_looks()
 		"hills": await _test_hills()
@@ -10475,3 +10477,133 @@ func _test_limb_looks() -> void:
 		await _wait(1.2)
 		await _shot("184_vammat%d" % i)
 	_check(p.move_range == float(p.data["move"]), "hahmo on terve kuvien jälkeen")
+
+
+## Kohta 188: vapaa liikkuminen kartalla.
+func _test_world() -> void:
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	World.build()
+	# Maailma
+	var across := World.hours(Vector2i(2, 24), World.route(Vector2i(2, 24), Vector2i(81, 30)))
+	_check(across > 30.0 and across < 55.0, "koko kartan yli %.0f h" % across)
+	_check(World.pace(World.TOWN) == 1.0 and World._land.keys().all(func(c: Vector2i) -> bool: return not World._river.has(c) or World._cross.has(c) or not World.is_open(c)), "joen yli vain silloista ja kahlaamoista")
+	_check(World.RUINS.values().all(func(c: Vector2i) -> bool: return not World.route(World.TOWN, c).is_empty()) and not World.route(World.TOWN, World.FARM).is_empty(), "jokaiseen paikkaan pääsee")
+	var bad := []
+	var longest := 0.0
+	for i in 12:
+		Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+		World.settle(Campaign.state["missions"])
+		for m: Dictionary in Campaign.state["missions"]:
+			var way := World.route(World.TOWN, World.cell_of(m))
+			longest = maxf(longest, World.hours(World.TOWN, way))
+			if way.is_empty() or World.biome(World.cell_of(m)) != m["biome"]:
+				bad.append([m["place"], m["biome"], World.cell_of(m)])
+	_check(bad.is_empty() and longest < 40.0, "tehtävät ovat oikeassa maastossa, kaukaisin %.0f h: %s" % [longest, bad])
+	# Ryhmät
+	var s := Campaign.state
+	World.fill_bands()
+	_check(World.bands().filter(func(b: Dictionary) -> bool: return b["kind"] == "bandits").size() == 5 and World.bands().size() >= 9, "ryhmiä %d" % World.bands().size())
+	s["bands"] = []
+	s["at"] = [30, 31]
+	var band := World._spawn(World._dice(), "bandits", Vector2i(24, 30))
+	band["skulls"] = 2
+	_check(World.mood(band, Vector2(30, 31)) == "chase", "vahvempi ajaa takaa")
+	s["level"] = 20
+	band["skulls"] = 1
+	_check(World.mood(band, Vector2(30, 31)) == "flee", "heikompi pakenee")
+	s["level"] = 1
+	band["skulls"] = 2
+	_check(World.mood(band, Vector2(World.TOWN)) == "" and not World.is_seen(band, Vector2(60, 31)) and World.is_seen(band, Vector2(30, 31)), "kaupungin lähellä on turvassa, kaukaa ryhmää ei näe")
+	var hit := {}
+	for i in 60:
+		hit = World.move(0.2, Vector2(30, 31)) if hit.is_empty() else hit
+	_check(hit == band, "paikallaan olevan saa kiinni")
+	World.part_from(band, false)
+	_check(World.move(0.2, Vector2(30, 31)).is_empty() and World.mood(band, Vector2(30, 31)) == "", "kohtaamisen jälkeen on hetki rauhaa")
+	# Aika
+	s["clock"] = 20.0
+	var day := Campaign.number("day")
+	Campaign.pass_hours(30.0)
+	_check(Campaign.number("day") == day + 2 and is_equal_approx(s["clock"], 2.0) and World.is_dark(), "aika kuluu matkalla")
+	_check(Campaign.travel_days(6) == 9 and Campaign.travel_days(1) == 2, "kauppa täydentyy matkapäivien mukaan")
+
+	# Näkymä: kaupungista tehtävään, taistelu ja takaisin
+	Engine.time_scale = 4.0
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	s = Campaign.state
+	s["town_seen"] = true
+	change_scene_to_file("res://town.tscn")
+	await _wait(1.0)
+	var town := current_scene
+	var clock := Time.get_ticks_msec()
+	town.open("map")
+	await process_frame
+	await process_frame
+	var map: Control = town._panel
+	_check(map != null and map.size.x > 100.0, "kartta aukeaa %d ms" % (Time.get_ticks_msec() - clock))
+	s["bands"] = []
+	await _wait(0.4)
+	await _shot("188_kartta")
+	var goal: Dictionary = s["missions"][0]
+	map.select(0)
+	await _wait(0.2)
+	await _shot("188_tehtava")
+	map.ride(goal)
+	await _wait(0.5)
+	_check(World.is_away() and map.is_moving(), "matka alkaa")
+	await _shot("188_matkalla")
+	map.stop()
+	var at := World.here()
+	var hour := World.now()
+	await _wait(0.5)
+	_check(World.here() == at and World.now() == hour, "pysähtyessä aika ei kulu")
+	town.close()
+	_check(town._panel == map, "matkalla karttaa ei voi sulkea")
+	# Kohtaaminen
+	var foe := World._spawn(World._dice(), "bandits", at + Vector2i(1, 0) if World.is_open(at + Vector2i(1, 0)) else at)
+	foe["skulls"] = 1
+	s["calm"] = 0.0
+	map.go(World.TOWN)
+	await _until(func() -> bool: return map._met)
+	_check(map._met, "ryhmä saa kiinni")
+	await _wait(0.2)
+	await _shot("188_kohtaaminen")
+	map.fight(foe)
+	await _until(func() -> bool: return current_scene != null and current_scene.get("state") != null and current_scene.state == current_scene.State.PLAYER)
+	var b := current_scene
+	_check(b.mission.get("band", 0) == foe["id"] and b.enemies.all(func(e: Unit) -> bool: return e.alert), "taistelu alkaa ryhmää vastaan")
+	day = Campaign.number("day")
+	for e: Unit in b.enemies.duplicate():
+		e.last_breath_used = true
+		b._hurt(e, 9999)
+	await _go_home(b)
+	await _until(func() -> bool: return b.state == b.State.OVER)
+	_check(World.bands().is_empty() and Campaign.number("day") == day and int(s["tries"]) == 0 and s["missions"].has(goal), "voitettu ryhmä katoaa, ja tehtävät pysyvät")
+	change_scene_to_file("res://town.tscn")
+	await _until(func() -> bool: return current_scene != null and current_scene.name == "Town" and current_scene._panel != null)
+	town = current_scene
+	map = town._panel
+	_check(map != null and World.is_away() and Vector2(World.here() - at).length() < 4.0, "taistelun jälkeen ollaan kartalla samassa paikassa")
+	# Kauppiaat, seriffi ja hylätty paikka
+	s["bands"] = []
+	s["money"] = 500
+	s["calm"] = 0.0
+	map._meet(World._spawn(World._dice(), "traders", at))
+	await _wait(0.2)
+	await _shot("188_kauppiaat")
+	map._go_on()
+	map._meet(World._spawn(World._dice(), "law", at))
+	_check(World.now() < float(s["tip"]), "seriffin miehet kertovat ryhmistä")
+	map._go_on()
+	map._search("kaivos")
+	_check("kaivos" in s["searched"], "hylätty paikka tutkitaan kerran")
+	map._go_on()
+	# Kotiin
+	s["bands"] = []
+	map.fast = true
+	map.go_home()
+	await _until(func() -> bool: return not World.is_away())
+	await _wait(0.3)
+	_check(not World.is_away() and town._panel == null, "kotona kartta sulkeutuu")
+	_check(Campaign.resume() and Campaign.state.has("clock"), "tallennus säilyttää kellon")

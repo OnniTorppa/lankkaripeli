@@ -203,6 +203,13 @@
     "metal": { "name": "Rautaa", "price": 10 }
   },
   "supplies": { "batch": 5, "reward": [3, 6], "armour": 150, "armour_iron": 30 },
+  "world": {
+    "hours": 0.42, "days": 1.5, "morning": 8, "sight": 11, "night_sight": 6, "safe": 7, "give_up": 15, "calm": 5, "levels_per_skull": 4,
+    "pace": { "road": 1, "preeria": 0.8, "aavikko": 0.8, "metsa": 0.5, "vuoristo": 0.4, "punakallio": 0.4, "ford": 0.4 },
+    "bands": { "bandits": 5, "traders": 2, "law": 2, "boss": 1 },
+    "speed": { "bandits": 0.85, "traders": 0.6, "law": 0.9, "boss": 0.9, "gang": 1.15 },
+    "band_reward": 0.4, "trade_cut": 0.2, "tip_hours": 12, "loot": 2
+  },
   "deeds": { "interest": 0.1, "interest_max": 100, "flowers": 3, "street": 8 },
   "road": { "after": 5, "skulls": 3, "tier": 1 },
   "train": { "tunnel_first": 5, "tunnel_turns": [2, 3], "tunnel_gap": [4, 5], "duck": 0.75, "horse_delay": 3, "uncouple_actions": 2 },
