@@ -19,6 +19,7 @@ static var draft: Dictionary = {}     # nimetty hahmo, jonka seikkailu ei ole vi
 
 
 const THROWN: Array[String] = ["tnt", "smoke", "fire", "nail"]   # samassa slotissa (kohta 178)
+const RESCUES := ["rescue", "hanging"]
 static var plenty := false            # testit: panokset eivät lopu
 
 
@@ -34,7 +35,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "fire_arrow": 0, "poison_arrow": 0, "plate": 0, "chest": {}, "rounds": {}, "healed": 0, "kill_points": 0, "stock": {}, "refill": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
 		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0,
-		"late": false, "new_pay": true, "wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "candidates": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
+		"late": false, "new_pay": true, "wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
 	}
 	for kind: String in _round_kinds():
 		state["rounds"][kind] = int(Rules.section("rounds")[kind]["clip"]) * int(rules["start_clips"])
@@ -127,9 +128,9 @@ static func _update_old_save() -> void:
 	state["bosses"] = state["bosses"].filter(func(foe: Dictionary) -> bool: return rival(foe["name"]).is_empty())   # joku ehti tappaa
 	state.erase("named")
 	state.erase("nemesis")
-	for key: String in ["pals", "candidates"]:
-		if not state.has(key):
-			state[key] = []
+	if not state.has("pals"):
+		state["pals"] = []
+	state.erase("candidates")   # palkattavia ei enää ole (kohta 180)
 	if not state.has("story"):
 		state["story"] = new_story()
 		if state["mission"].is_empty():
@@ -223,8 +224,8 @@ static func max_hp() -> int:
 	return Rules.max_hp(int(Rules.unit("player")["hp"]), effects(), state["injuries"])
 
 
-static func xp_needed() -> int:
-	return int(Rules.section("campaign")["xp_base"]) + int(Rules.section("campaign")["xp_step"]) * number("level")
+static func xp_needed(level := 0) -> int:
+	return int(Rules.section("campaign")["xp_base"]) + int(Rules.section("campaign")["xp_step"]) * (level if level > 0 else number("level"))
 
 
 static func add_xp(amount: int) -> int:
@@ -956,6 +957,14 @@ static func freed() -> Array:
 	return deeds["freed"]
 
 
+## Kuollut toveri ei enää asu kaupungissa.
+static func _mourn(called: String) -> void:
+	state["deeds"]["freed"] = freed().filter(func(one: Dictionary) -> bool: return one["name"] != called)
+	for key: String in ["barman", "friend"]:
+		if state["deeds"].get(key, "") == called:
+			state["deeds"].erase(key)
+
+
 ## Antaa vapautetulle nimen, jota kenelläkään muulla kaupunkilaisella ei ole.
 static func _settle_in(person: Dictionary) -> String:
 	var dice := _dice()
@@ -993,12 +1002,14 @@ static func roll_missions() -> void:
 		state["missions"].append(mission)
 	# Sivutehtävät. Pelaaja arvioi itse, mihin on valmis.
 	var spots := [[0.31, 0.47], [0.69, 0.47], [0.5, 0.8]]
+	# Yksinäiselle seikkailijalle on aina tarjolla ainakin yksi pelastustehtävä (kohta 180).
+	var saved := rng.randi_range(0, spots.size() - 1) if state["pals"].is_empty() and _rescues() == 0 else -1
 	for i in 3:
 		var limits: Array = Rules.section("story")["side"][i]
 		var skulls := rng.randi_range(int(limits[0]), int(limits[1]))
 		var pool := hidden_bosses()
-		var hunt := not pool.is_empty() and skulls >= int(Rules.section("nemesis")["hunt_skulls"]) and rng.randf() < float(Rules.section("nemesis")["hunt"])
-		state["missions"].append(_new_mission(rng, "hunt" if hunt else _roll_objective(rng), skulls, places, spots[i]))
+		var hunt := i != saved and not pool.is_empty() and skulls >= int(Rules.section("nemesis")["hunt_skulls"]) and rng.randf() < float(Rules.section("nemesis")["hunt"])
+		state["missions"].append(_new_mission(rng, "hunt" if hunt else RESCUES[rng.randi_range(0, RESCUES.size() - 1)] if i == saved else _roll_objective(rng), skulls, places, spots[i]))
 		if hunt:
 			state["missions"][-1]["boss"] = pool[rng.randi_range(0, pool.size() - 1)]["name"]
 	var shown := shown_rivals()
@@ -1022,8 +1033,13 @@ static func _rival_mission(rng: RandomNumberGenerator, places: Array, foe: Dicti
 	return mission
 
 
+static func _rescues() -> int:
+	return state["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] in RESCUES).size()
+
+
 static func _roll_objective(rng: RandomNumberGenerator) -> String:
-	var options: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false))
+	var full := _rescues() >= int(Rules.section("social")["rescues"])
+	var options: Array = Rules.section("objectives").keys().filter(func(id: String) -> bool: return id != "boss" and not Rules.section("objectives")[id].get("special", false) and not (full and id in RESCUES))
 	return options[rng.randi_range(0, options.size() - 1)]
 
 
@@ -1274,9 +1290,10 @@ static func finish(result: Dictionary) -> Dictionary:
 		state["fled"] = result["escaped"]["name"]
 	out["money"] += int(result.get("ransom", 0))
 	if result.has("pals"):
+		for pal: Dictionary in state["pals"]:
+			if not result["pals"].any(func(other: Dictionary) -> bool: return other["seed"] == pal["seed"]):
+				_mourn(name_of(pal))
 		state["pals"] = result["pals"]
-	if not mission.has("road"):
-		state["candidates"] = []
 	state["money"] = number("money") + int(out["money"])
 	if result["outcome"] == "win" and not mission.has("road"):
 		var interest := _remember_deed(mission["objective"], result.get("freed", {}))
@@ -1291,6 +1308,7 @@ static func finish(result: Dictionary) -> Dictionary:
 	if int(out["kill_points"]) > 0:
 		_light_sun(["dusk_icon", "dusk_tree"])
 	state["kills"] = number("kills") + int(result["kills"])
+	out["team_xp"] = xp   # toverit eivät hyödy pelaajan perkeistä
 	out["xp"] = add_xp(xp)
 	out["levels"] = number("level") - level
 	state["mission"] = {}

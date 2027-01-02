@@ -32,6 +32,21 @@ static func need(id: String, gun: String) -> String:
 	return before
 
 
+## Voiko hahmo, jolla on perkit known, saada tämän perkin seuraavaksi?
+static func can_have(id: String, gun: String, known: Array, blade := "", bombs := false) -> bool:
+	var all := Rules.section("perks")
+	var perk: Dictionary = all[id]
+	var fits := usable(id, gun) or (blade != "" and str(perk.get("foe", "")) == "melee")
+	if str(perk.get("foe", "")) == "throw" and not bombs and not BOMBS.any(func(b: String) -> bool: return b in known):
+		return false
+	if not fits or known.count(id) >= int(perk.get("levels", 1)):
+		return false
+	if perk.has("group") and known.any(func(o: String) -> bool: return o != id and all[o].get("group", "") == perk["group"]):
+		return false
+	var before := need(id, gun)
+	return before == "" or before in known
+
+
 ## count perkkiä yhdestä lajista: kill = tappopuu, muuten XP-puut yhteensä. likes = jengin suosimat perkit,
 ## blade = lähitaisteluase, jolla hahmo hyökkää, bombs = hahmolla on pommeja ilman perkkejäkin.
 static func roll(rng: RandomNumberGenerator, gun: String, kill: bool, count: int, known: Array = [], likes: Array = [], blade := "", bombs := false) -> Array:
@@ -39,16 +54,7 @@ static func roll(rng: RandomNumberGenerator, gun: String, kill: bool, count: int
 	var out: Array = known.duplicate()
 	for i in count:
 		var options := all.keys().filter(func(id: String) -> bool:
-				var perk: Dictionary = all[id]
-				var fits := usable(id, gun) or (blade != "" and str(perk.get("foe", "")) == "melee")
-				if str(perk.get("foe", "")) == "throw" and not bombs and not BOMBS.any(func(b: String) -> bool: return b in out):
-					return false
-				if (perk["tree"] == "kill") != kill or not fits or out.count(id) >= int(perk.get("levels", 1)):
-					return false
-				if perk.has("group") and out.any(func(o: String) -> bool: return o != id and all[o].get("group", "") == perk["group"]):
-					return false
-				var before := need(id, gun)
-				return before == "" or before in out)
+				return (all[id]["tree"] == "kill") == kill and can_have(id, gun, out, blade, bombs))
 		if options.is_empty():
 			break
 		var liked := options.filter(func(id: String) -> bool: return id in likes)

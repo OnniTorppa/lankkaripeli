@@ -1443,6 +1443,7 @@ func _test_crosses() -> void:
 	Campaign.state["guns"]["black"] = ["shotgun~2~hit=1"]
 	Campaign.state["guns"]["blades"] = ["axe", "machete", "knife~1"]
 	Campaign.state["stash"] = ["shotgun"]
+	Campaign._settle_in({})
 	for cash: int in [0, 5000]:
 		Campaign.state["money"] = cash
 		for id: String in ["store", "black", "guns", "smith", "doctor", "pals", "saloon"] + (["forge"] if not Campaign.has_room("forge") else []):
@@ -3833,19 +3834,65 @@ func _test_allies() -> void:
 	_check(Campaign.cost(100) == 80 and Campaign.in_stock("bandages") == 4 and s["guns"]["black"].size() == 1 and Rules.tier(s["guns"]["black"][0]) == 1, "Kaupankäynti: hinnat, varasto ja takahuone")
 	_check(Campaign.reward_of({"reward": 100, "objective": "kill"}) == 110 and Campaign.reward_of({"reward": 100, "objective": "boss"}) == 160, "Maine ja Palkkionmetsästäjä nostavat palkkiota")
 	s["perks"] = ["maine", "toveri", "toinenase", "koulutus"]
+	_check(Pals.candidates().is_empty() and s["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] in Campaign.RESCUES).size() >= 1, "kukaan ei ole palkattavissa, pelastustehtävä on tarjolla")
+	var counts := {}
+	for i in 60:
+		Campaign.roll_missions()
+		counts[s["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] in Campaign.RESCUES).size()] = true
+	_check(not counts.has(0) and counts.has(1) and counts.keys().max() <= 2, "pelastustehtäviä 1-2: %s" % [counts.keys()])
+	for i in 3:
+		Campaign._settle_in({})
 	var pal: Dictionary = Pals.candidates()[0]
-	_check(Pals.candidates().size() == 3 and pal["perks"].size() >= 2 and pal["perks"].size() <= 8 and Pals.price(pal) == 200 + 25 * pal["perks"].size(), "kolme ehdokasta, hinta perkkien mukaan")
-	_check(Pals.hire(0) and not Pals.hire(0) and s["money"] == 3000 - Pals.price(pal), "yhden toverin voi palkata")
+	_check(Pals.candidates().size() == 3 and pal["perks"].size() >= 2 and pal["perks"].size() <= 8 and Campaign.name_of(pal) == Campaign.freed()[0]["name"] and pal["person"]["look"] == Campaign.freed()[0]["look"], "pelastetut ovat ehdokkaita omalla nimellään ja ulkonäöllään")
+	_check(Pals.price(pal) == 200 + 25 * pal["perks"].size(), "palkka perkkien mukaan: %d" % Pals.price(pal))
+	s["money"] = Pals.price(pal) - 1
+	_check(not Pals.join(0) and s["pals"].is_empty(), "ilman rahaa ei palkata")
+	s["money"] = 3000 + Pals.price(pal)
+	_check(Pals.join(0) and not Pals.join(0) and s["money"] == 3000 and Pals.candidates().size() == 2 and Campaign.freed().size() == 3, "yksi lähtee mukaan palkkaa vastaan")
+	counts.clear()
+	for i in 60:
+		Campaign.roll_missions()
+		counts[s["missions"].filter(func(m: Dictionary) -> bool: return m["objective"] in Campaign.RESCUES).size()] = true
+	_check(counts.has(0) and counts.keys().max() <= 2, "toverin kanssa pelastuksia ei taata: %s" % [counts.keys()])
 	s["perks"].append("seriffi")
-	_check(Pals.hire(0) and s["pals"].size() == 2 and Pals.price(s["pals"][0]) == roundi((200 + 25 * s["pals"][0]["perks"].size()) * 0.5), "Seriffi: toinen toveri puoleen hintaan")
+	var half := Pals.price(Pals.candidates()[0])
+	_check(half == roundi((200 + 25 * Pals.candidates()[0]["perks"].size()) * 0.5) and Pals.join(0) and s["pals"].size() == 2 and s["money"] == 3000 - half, "Sheriffi: toinen toveri puoleen hintaan")
+	s["money"] = 3000
+	# Kohta 181: kehitys
+	pal["xp"] = 0
+	pal["level"] = 1
+	pal["kills"] = 13
+	var owned: int = pal["perks"].size()
+	var news := Pals.grow(Campaign.xp_needed(1) + 10)
+	_check(pal["level"] == 2 and int(pal["xp"]) == 10 and pal["points"] == 1 and pal["kill_points"] == 1 and pal["kills"] == 1 and pal["perks"].size() == owned and news.size() == 2 and news[0]["choose"], "Koulutus: pisteet odottavat valintaa")
+	var open_ones: Array = Rules.section("perks").keys().filter(func(id: String) -> bool: return Pals.can_learn(pal, id))
+	_check(not open_ones.is_empty() and Pals.learn(0, open_ones[0]) and pal["perks"].size() == owned + 1 and pal["perks"][-1] == open_ones[0], "pelaaja valitsee toverin perkin")
+	s["perks"].erase("koulutus")
+	news = Pals.grow(0)
+	_check(Pals.points(pal) == 0 and pal["perks"].size() == owned + 2 and not news[0]["choose"] and pal["perks"].all(func(id: String) -> bool: return Foes.usable(id, "revolver")), "ilman Koulutusta toveri valitsee itse: %s" % [news])
+	s["perks"].append("koulutus")
+	var growth: int = pal["perks"].size()
+	Pals.dismiss(0)
+	_check(s["pals"].size() == 1 and Pals.candidates().size() == 2 and Campaign.resume() and Pals.candidates().any(func(one: Dictionary) -> bool: return one["perks"].size() == growth), "kaupunkiin jäänyt säilyttää perkkinsä myös tallennuksessa")
+	s = Campaign.state
+	_check(Pals.join(Pals.candidates().find_custom(func(one: Dictionary) -> bool: return Campaign.name_of(one) == Campaign.name_of(pal))), "jäänyt toveri lähtee uudelleen mukaan")
+	_check(s["money"] == 3000, "paluusta ei makseta uudestaan")
+	var swap: Dictionary = s["pals"][1]
+	swap["perks"] = ["sitkea", "taito", "taito", "voima"]
+	_check(not Pals.train(1, ["sitkea"]) and Pals.train(1, ["sitkea", "hp1", "taito", "voima"]) and not Pals.train(1, ["sitkea", "hp1", "taito", "taito"]) and swap["perks"][1] == "hp1", "Koulutus: kaikki perkit vaihtuvat kerran")
+	# Vanhan tallennuksen palkattu toveri
+	var hired := Pals.roll(Campaign._dice())
+	for key: String in ["xp", "level", "points", "kills", "kill_points"]:
+		hired.erase(key)
+	hired["trained"] = true
+	s["pals"] = [hired, s["pals"][1]]
+	Pals.grow(Campaign.xp_needed(1))
+	_check(hired["level"] == 2 and Pals.points(hired) == 1, "vanhan tallennuksen toveri kehittyy")
+	hired["points"] = 0
 	s["stash"] = ["rifle", Rules.roll_weapon(Campaign._dice(), "bow", 1)]
 	_check(Pals.guns_for() == ["", "rifle"], "vain tavallinen ase kelpaa toverille")
 	Pals.give_gun(0, "rifle")
 	_check(s["pals"][0]["gun"] == "rifle" and s["stash"].size() == 1, "toveri sai kiväärin")
-	var count: int = s["pals"][1]["perks"].size()
-	_check(not Pals.train(1, ["sitkea"]) or count == 1, "koulutus ei muuta perkkien määrää")
-	s["pals"][1]["perks"] = ["sitkea", "taito", "taito", "voima"]
-	_check(Pals.train(1, ["sitkea", "hp1", "taito", "voima"]) and not Pals.train(1, ["sitkea", "hp1", "taito", "voima"]), "koulutus onnistuu kerran")
 	s["pals"][0]["injuries"] = ["kasi"]
 	_check(Pals.heal(0, "kasi") and s["pals"][0]["injuries"].is_empty(), "lääkäri hoitaa toverin")
 	# Kohta 77: lääkäri hoitaa HP:t, talli antaa vähän ja saluuna kaikki
@@ -3884,7 +3931,12 @@ func _test_allies() -> void:
 	await _shot("90d_kaupunki")
 	s["pals"][0]["injuries"] = []
 	s["pals"][0]["hp"] = Pals.max_hp(s["pals"][0])
-	town._train(0, "social", "", true)
+	s["pals"][0]["points"] = 1
+	town._train(0, "social")
+	await _wait(0.3)
+	await _shot("91b_valinta")
+	s["pals"][0]["trained"] = false
+	town._retrain(0, "social", "", true)
 	await _wait(0.8)
 	await _shot("91_koulutus")
 	s["perks"] = ["maine", "tinkija", "kanta", "pimea", "toveri", "toinenase", "koulutus", "seriffi"]
@@ -3920,7 +3972,7 @@ func _test_allies() -> void:
 			b._hurt(e, 9999)
 	await _wait(0.8)
 	await _go_home(b)
-	_check(b.state == b.State.OVER and Campaign.state["pals"].size() == 1 and Campaign.state["candidates"].is_empty(), "kuollut toveri poistuu, elävä palaa, ehdokkaat vaihtuvat")
+	_check(b.state == b.State.OVER and Campaign.state["pals"].size() == 1 and Campaign.freed().size() == 2, "kuollut toveri poistuu myös kaupungista, elävä palaa: %d" % Campaign.freed().size())
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
 	# Pelottelu
 	b = await _open_battle("test", "kill", 5, {"perks": ["maine", "pahamaine", "kadetylos", "kaksin", "legenda"], "plain": true})
@@ -7028,10 +7080,9 @@ func _test_fame() -> void:
 	var s: Dictionary = Campaign.state
 	var end := {"outcome": "win", "kills": 0, "hp": 50, "tnt": 0, "bandages": 0, "kits": 0, "healed": 0, "injuries": []}
 	# Rajat ja hinnat
-	var pal := {"perks": []}
 	for plan: Array in [[-100, "Pahamaineinen", 300, 150], [-60, "Pahamaineinen", 300, 150], [-59, "Pelätty", 250, 150], [-20, "Pelätty", 250, 150], [-19, "Tuntematon", 200, 150], [19, "Tuntematon", 200, 150], [20, "Kunnioitettu", 180, 135], [59, "Kunnioitettu", 180, 135], [60, "Sankari", 160, 120]]:
 		s["reputation"] = plan[0]
-		_check(Campaign.reputation()["name"] == plan[1] and preload("res://scripts/pals.gd").price(pal) == plan[2] and Campaign.doctor_price() == plan[3], "reputaatio %d: %s, toveri %d $, lääkäri %d $" % [plan[0], Campaign.reputation()["name"], preload("res://scripts/pals.gd").price(pal), Campaign.doctor_price()])
+		_check(Campaign.reputation()["name"] == plan[1] and Pals.price({"perks": []}) == plan[2] and Campaign.doctor_price() == plan[3], "reputaatio %d: %s, toveri %d $, lääkäri %d $" % [plan[0], Campaign.reputation()["name"], Pals.price({"perks": []}), Campaign.doctor_price()])
 	s["reputation"] = 98
 	# Luotettavuus vaikuttaa vasta viidennen tehtävän jälkeen
 	var job := {"reward": 200, "objective": "kill", "elite": false}
@@ -9628,6 +9679,23 @@ func _test_doors() -> void:
 	_place(b, foe, Vector3i(15, 10, 0))
 	await b.try_attack(foe.cell)
 	_check(not foe.ambushed, "hälytettyä ei voi yllättää uudestaan")
+	# Yhden hälytys ei pelasta muita yllätykseltä
+	p.start_turn()
+	b.state = b.State.PLAYER
+	p.fill("revolver")
+	_place(b, mate, Vector3i(15, 9, 0))
+	mate.alert = false
+	mate.ambushed = false
+	mate.hp = mate.max_hp
+	await b.try_attack(mate.cell)
+	_check(foe.alert and not foe.ambushed and mate.hp > 0 and mate.ambushed, "tietämätön yllättyy, vaikka toinen on jo hälytetty")
+	mate.alert = false
+	mate.ambushed = false
+	b.explode(Vector3i(17, 7, 0), "tnt", p)
+	_check(mate.ambushed and not foe.ambushed, "räjähdyskin yllättää vain tietämättömän")
+	mate.ambushed = false
+	mate.alert = false
+	await _wait(0.5)
 
 	# 172: lamauttava tuli, myös korkean suojan takana
 	ready.call(Vector3i(8, 10, 0), Vector3i(11, 10, 0))

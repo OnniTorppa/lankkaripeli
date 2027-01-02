@@ -86,7 +86,7 @@
   "unique": { "last_factor": 2, "bell_push": 1, "quiet_noise": 7, "venom": 10, "venom_turns": 3 },
   "social": {
     "hands_range": 6, "hands_hp": 0.3, "hands_money": 15, "legend": -2, "bounty": 1, "alarm": 10, "group_retreat": 0.3, "wire_sight": 4,
-    "pal_price": 200, "pal_perk_price": 25, "sheriff": 0.5, "pal_perks": [1, 4],
+    "rescues": 2, "pal_price": 200, "pal_perk_price": 25, "sheriff": 0.5, "pal_perks": [1, 4],
     "names": [
       { "share": 25, "men": ["Jesse", "Wyatt", "Silas", "Amos", "Ezra", "Virgil", "Caleb", "Harvey"],
         "women": ["Clara", "Josie", "Hattie", "Ruth", "Mabel", "Pearl", "Abigail", "Dorothy"],
@@ -348,10 +348,10 @@
     "kadetylos": { "tree": "social", "needs": "pahamaine", "at": [3, 2], "name": "Kädet ylös!", "effects": { "hands": 1 }, "text": "[Y] Enintään 6 ruudun päässä oleva vihollinen, jolla on alle 30 % HP:sta, antautuu. Lasketaan tapoksi ja tuo 15 $. 1 toiminto. Pomot eivät antaudu." },
     "kaksin": { "foe": "!shotgun", "tree": "social", "needs": "kadetylos", "at": [3, 3], "name": "Kaksintaistelu", "effects": { "duel": 1 }, "text": "[J] Kerran taistelussa: sinä ja valittu vihollinen menetätte suojan hyödyt toisianne vastaan yhden vuoron ajaksi. Ei maksa toimintoa." },
     "legenda": { "tree": "social", "needs": "pahamaine", "at": [4, 2], "name": "Legenda", "effects": { "legend": 1 }, "text": "Vihollisella on -2 osumiin sinua vastaan, kunnes juuri hän osuu sinuun." },
-    "toveri": { "foe": false, "tree": "social", "needs": "maine", "at": [6, 1], "name": "Toveri", "effects": { "pals": 1 }, "text": "Voit palkata saluunasta yhden toverin. Hän taistelee itsenäisesti rinnallasi. Kuolema on lopullinen." },
+    "toveri": { "foe": false, "tree": "social", "needs": "maine", "at": [6, 1], "name": "Toveri", "effects": { "pals": 1 }, "text": "Voit palkata saluunasta yhden pelastamasi ihmisen. Hän taistelee itsenäisesti rinnallasi. Kuolema on lopullinen." },
     "toinenase": { "foe": false, "tree": "social", "needs": "toveri", "at": [6, 2], "name": "Toinen ase", "effects": { "pal_gun": 1 }, "text": "Voit antaa toverille varastostasi tavallisen ampuma-aseen (taso 0) revolverin lisäksi." },
-    "koulutus": { "foe": false, "tree": "social", "needs": "toinenase", "at": [6, 3], "name": "Koulutus", "effects": { "train": 1 }, "text": "Voit kerran toveria kohti valita hänen perkkinsä uudelleen. Perkkien määrä ei muutu." },
-    "seriffi": { "foe": false, "tree": "social", "needs": "koulutus", "at": [6, 4], "name": "Sheriffi", "effects": { "pals": 1, "sheriff": 1 }, "text": "Voit palkata toisen toverin, ja toverit maksavat puolet." },
+    "koulutus": { "foe": false, "tree": "social", "needs": "toinenase", "at": [6, 3], "name": "Koulutus", "effects": { "train": 1 }, "text": "Voit kerran toveria kohti vaihtaa kaikki hänen perkkinsä. Uudet perkit valitset itse." },
+    "seriffi": { "foe": false, "tree": "social", "needs": "koulutus", "at": [6, 4], "name": "Sheriffi", "effects": { "pals": 1, "sheriff": 1 }, "text": "Voit palkata toisen toverin, ja toverit maksavat puolet vähemmän." },
     "paja": { "tree": "craft", "needs": "", "at": [3, 0], "name": "Työpaja", "effects": { "workshop": 1 }, "text": "Kaatuneiden vihollisten aseista saa rautaa 50 %:n todennäköisyydellä." },
     "kototnt": { "tree": "craft", "needs": "paja", "at": [1, 1], "name": "Kotitekoinen dynamiitti", "effects": { "fuse": 1 }, "text": "Voit valmistaa dynamiittia: 2 ruutia ja kangas. Voit myös valita dynamiitin viiveen [H]. Todellinen viive on valittu -1, 0 tai +1 vuoroa." },
     "poltto": { "tree": "craft", "needs": "kototnt", "at": [1, 2], "name": "Polttopullo", "effects": {}, "text": "Voit valmistaa polttopullon: kangas ja viski. Tuli palaa 3 ruudun alueella 3 vuoroa, tekee 15-25 vauriota vuorossa ja leviää hitaasti puurakenteita pitkin." },

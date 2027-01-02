@@ -512,11 +512,10 @@ func _prepare_units(difficulty: int) -> void:
 		_boss.heal(0)
 
 
-## Palkatut toverit tulevat pelaajan viereen.
+## Toverit tulevat pelaajan viereen.
 func _join_pals() -> void:
 	for pal: Dictionary in (practice.get("pals", []) if mission.is_empty() else Campaign.state["pals"]):
-		var woman: bool = pal["person"]["woman"]
-		var look := Looks.model({"woman": woman, "look": Looks.roll_seed(int(pal["seed"]), woman)})
+		var look := Looks.model({"woman": pal["person"]["woman"], "look": Pals.look_of(pal)})
 		Pals.prepare(_add_friend("companion", _pal_spot(), look), pal, Voxels.guns())
 
 
@@ -2263,6 +2262,8 @@ func _finish(outcome: String) -> void:
 		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "rounds": {} if Campaign.plenty else player.all_rounds(), "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
 				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()}
 		var gained := Campaign.finish(result)
+		if outcome != "death":
+			gained["pals"] = Pals.grow(int(gained["team_xp"]))
 		if outcome == "death" and not ironman and not _death.get("slayer", {}).is_empty():
 			Campaign.note_loaded_kill(Foes.as_copy(_death["slayer"]), _death["spot"], _death["named"], _death["own"])
 		if outcome == "death":
@@ -2290,6 +2291,8 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 		text = Lang.f("%s karkasi. Hän voi tulla vastaan toisessa kentässä.\n", _named.display_name) + text
 	for pal: Dictionary in _lost_pals:
 		text += Lang.f("\n%s kuoli", Campaign.name_of(pal))
+	for one: Dictionary in gained.get("pals", []):
+		text += Lang.f("\n%s saa uuden perkin. Valitse se saluunassa.", one["name"]) if one["choose"] else Lang.f("\n%s oppi: %s", [one["name"], Lang.join(", ", Rules.names(one["perks"], "perks"))])
 	var words := _loot_words(gained.get("loot", {}))
 	if words != "":
 		text += Lang.t("\nSaalis: ") + words
@@ -2369,6 +2372,8 @@ func _pals_left() -> Array:
 	for unit: Unit in friends:
 		if not unit.pal.is_empty():
 			unit.pal["hp"] = unit.hp
+			unit.pal["kills"] = int(unit.pal.get("kills", 0)) + unit.slain
+			unit.slain = 0
 			unit.pal["injuries"] = unit.injuries.duplicate()
 			out.append(unit.pal)
 	out.append_array(_returning)
@@ -4900,15 +4905,14 @@ func _mark_unaware(who: Unit) -> void:
 
 
 func _forget_unaware() -> void:
-	if _sneak:
-		_ambush(_unaware)
+	_ambush(_unaware)
 	_unaware = []
 	_sneak = false
 
 
-## Viholliset, jotka pelaajan hyökkäys voi yllättää: kukaan ei vielä tiedä hänestä.
+## Viholliset, jotka pelaajan hyökkäys voi yllättää: ne, jotka eivät vielä tiedä hänestä.
 func _nappers(owner: Variant) -> Array:
-	return enemies.duplicate() if is_instance_valid(owner) and owner == player and _is_quiet() else []
+	return enemies.filter(func(e: Unit) -> bool: return not e.alert) if is_instance_valid(owner) and owner == player else []
 
 
 ## Hyökkäyksestä hälyttyneet eivät ehdi hyökätä ensimmäisellä vuorollaan (kohta 171).
@@ -5666,6 +5670,7 @@ func _count_kill() -> void:
 		_kills += 1
 	elif _attacker.side == 0:
 		_team_kills += 1
+		_attacker.slain += 1
 
 
 func _knock_out(unit: Unit) -> void:

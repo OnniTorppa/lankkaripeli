@@ -38,6 +38,7 @@ const ROADS: Array[String] = ["farm", "graveyard", "town"]   # näihin siirrytä
 
 static var next: Dictionary = {}   # mihin seuraava kaupunkinäkymä avautuu: {"place": "farm", "door": "bed"}
 
+var _draft: Array = []      # koulutettavan toverin uudet perkit
 var _grid := Grid.new()
 var _map: Dictionary
 var _player: Unit
@@ -65,7 +66,6 @@ var _pages := {}             # kärry -> sivu, jolta se avattiin (asekauppa tai 
 var _cart_of := ""           # kauppa, jonka kärry on auki
 var _doctor_at := 0       # lääkärin listan vieritys säilyy, kun rivi menee kärryyn
 var _going := ""             # paikka, johon kävellään klikkauksesta
-var _draft: Array = []      # koulutettavan toverin uudet perkit
 var _icon := Notebook.Icon.new()
 var _residents: Residents         # vapautetut kadulla
 var _who := Ui.label("", 24)       # hiiren alla olevan asukkaan nimi
@@ -701,7 +701,7 @@ func _saloon() -> void:
 	box.add_child(Ui.offer(Lang.t("Heinissä tallissa"), Lang.t("Parantaa HP:ta. Päivä vaihtuu."),
 			Ui.button(Lang.t("Ilmainen") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _sleep.bind("saloon", _sleep_rough, Lang.t("Heräsit heinä suussa")), Campaign.can_sleep())))
 	box.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
-	box.add_child(Ui.offer(Lang.t("Toverit"), Lang.t("Palkkaa taistelija rinnallesi.") if Pals.limit() > 0 else Lang.t("Vaatii perkin Toveri puusta Sosiaalinen."), Ui.button(Lang.t("Toverit"), open.bind("pals"), Pals.limit() > 0)))
+	box.add_child(Ui.offer(Lang.t("Toverit"), Lang.t("Palkkaa pelastamasi ihminen rinnallesi.") if Pals.limit() > 0 else Lang.t("Vaatii perkin Toveri puusta Sosiaalinen."), Ui.button(Lang.t("Toverit"), open.bind("pals"), Pals.limit() > 0)))
 
 
 func _rest(home := false) -> bool:
@@ -720,7 +720,7 @@ func _sleep_rough() -> bool:
 	return true
 
 
-## Omat toverit ja kolme ehdokasta.
+## Omat toverit ja kaupungin pelastetut.
 func _pals() -> void:
 	var box := _begin(Lang.t("Toverit"), 1180)
 	box.add_theme_constant_override("separation", 7)
@@ -737,26 +737,62 @@ func _pals() -> void:
 			var next: String = guns[(guns.find(pal["gun"]) + 1) % guns.size()]
 			buttons.append(Ui.button(Lang.f("Ase: %s", (Rules.weapon(pal["gun"])["name"].to_lower() if pal["gun"] != "" else "revolveri")), _do.bind("pals", Pals.give_gun.bind(i, next), Lang.t("Ase vaihdettiin")), guns.size() > 1, 15))
 		if with.has("train"):
-			buttons.append(Ui.button(Lang.t("Koulutettu") if pal["trained"] else Lang.t("Kouluta"), _train.bind(i, "survival", "", true), not pal["trained"], 15))
-		buttons.append(Ui.button(Lang.t("Erota"), _do.bind("pals", Pals.dismiss.bind(i), Lang.f("%s lähti", Campaign.name_of(pal))), true, 15))
+			buttons.append(Ui.button(Lang.f("Perkit (%d)", Pals.points(pal)), _train.bind(i, "kill" if int(pal.get("points", 0)) == 0 and Pals.points(pal) > 0 else "survival"), true, 15))
+		buttons.append(Ui.button(Lang.t("Jää kaupunkiin"), _do.bind("pals", Pals.dismiss.bind(i), Lang.f("%s jäi kaupunkiin", Campaign.name_of(pal))), true, 15))
 		box.add_child(_pal_row(pal, buttons))
 		for injury: String in pal["injuries"]:
 			var price := Campaign.doctor_price()
 			box.add_child(Ui.row([Ui.label(Lang.f("Vamma: %s", Rules.section("injuries")[injury]["name"]), 16, Color("ff9a70"), 300), Ui.deal(price, Campaign.number("money"), Lang.t("Lääkäri"), _do.bind("pals", Pals.heal.bind(i, injury), Lang.t("Vamma parani")), "", 15)]))
-	box.add_child(Ui.label(Lang.f("Tarjolla (paikkoja %d / %d)", [pals.size(), Pals.limit()]), 20, Ui.GOLD))
-	for i in Pals.candidates().size():
-		var pal: Dictionary = Pals.candidates()[i]
-		box.add_child(_pal_row(pal, [Ui.deal(Pals.price(pal), Campaign.number("money"), Lang.t("Palkkaa"), _do.bind("pals", Pals.hire.bind(i), Lang.f("Palkkasit: %s", Campaign.name_of(pal))), "" if pals.size() < Pals.limit() else Lang.t("Ei paikkoja"), 16)]))
+	box.add_child(Ui.label(Lang.f("Pelastetut (mukana %d / %d)", [pals.size(), Pals.limit()]), 20, Ui.GOLD))
+	var waiting := Pals.candidates()
+	if waiting.is_empty():
+		box.add_child(Ui.label(Lang.t("Kaupungissa ei ole pelastettuja. Vapauta vankeja tehtävissä."), 17))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 7)
+	for i in waiting.size():
+		var price := Pals.price(waiting[i])
+		var room := pals.size() < Pals.limit()
+		var go := _do.bind("pals", Pals.join.bind(i), Lang.f("%s lähti mukaan", Campaign.name_of(waiting[i])))
+		list.add_child(_pal_row(waiting[i], [Ui.deal(price, Campaign.number("money"), Lang.t("Palkkaa"), go, "" if room else Lang.t("Ei tilaa"), 15) if price > 0 else Ui.button(Lang.t("Pyydä mukaan"), go, room, 15)]))
+	if waiting.size() > 5:
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size = Vector2(1120, 300)
+		scroll.add_child(list)
+		box.add_child(scroll)
+	else:
+		box.add_child(list)
 	box.add_child(Ui.button(Lang.t("Takaisin"), open.bind("saloon")))
 
 
 func _pal_row(pal: Dictionary, buttons: Array) -> HBoxContainer:
-	var words := Ui.label(Lang.f("HP %d / %d. %s", [int(pal["hp"]), Pals.max_hp(pal), Lang.join(", ", perk_names(pal["perks"], "perks"))]), 16, Ui.PAPER, 560)
+	var words := Ui.label(Lang.f("Taso %d, HP %d / %d. %s", [int(pal.get("level", 1)), int(pal["hp"]), Pals.max_hp(pal), Lang.join(", ", perk_names(pal["perks"], "perks"))]), 16, Ui.PAPER, 560)
 	return Ui.row([Ui.label(Campaign.name_of(pal), 19, Ui.GOLD.lightened(0.3), 200), words] + buttons, 10)
 
 
-## Koulutus: perkkien määrä pysyy samana.
-func _train(index: int, tree: String, picked := "", fresh := false) -> void:
+## Koulutus: pelaaja valitsee toverin uudet perkit.
+func _train(index: int, tree: String, picked := "") -> void:
+	var pal: Dictionary = Campaign.state["pals"][index]
+	close()
+	var box := _begin(Lang.f("%s: koulutus", Campaign.name_of(pal)), 1240)
+	box.add_theme_constant_override("separation", 7)
+	var buttons: Array = []
+	for id: String in TREES:
+		buttons.append(Ui.button(Lang.f("%s (%d)", [TREES[id], int(pal.get("kill_points" if id == "kill" else "points", 0))]), _train.bind(index, id), id != tree, 18))
+	box.add_child(Ui.row(buttons))
+	var view := PerkTree.new(tree, picked, pal["perks"], true)
+	view.picked.connect(func(id: String) -> void: _train(index, tree, id))
+	box.add_child(view)
+	var text := Ui.label(Lang.t("Klikkaa perkkiä, jonka toveri oppii.") if picked == "" else Lang.f("%s: %s", [Rules.section("perks")[picked]["name"], Rules.section("perks")[picked]["text"]]), 17, Ui.PAPER, 1160)
+	text.custom_minimum_size.y = 74
+	box.add_child(text)
+	var useful: bool = picked == "" or picked in pal["perks"] or Foes.usable(picked, pal["gun"] if pal["gun"] != "" else "revolver")
+	box.add_child(Ui.row([Ui.button(Lang.t("Opi") if useful else Lang.t("Toveri ei hyödy tästä perkistä"), _do.bind("pals", Pals.learn.bind(index, picked), Lang.t("Toveri oppi perkin")), picked != "" and Pals.can_learn(pal, picked)),
+			Ui.button(Lang.t("Perkit on jo vaihdettu") if pal.get("trained", false) else Lang.t("Vaihda kaikki perkit"), _retrain.bind(index, tree, "", true), not pal.get("trained", false)), Ui.button(Lang.t("Takaisin"), open.bind("pals"))]))
+
+
+## Kaikkien perkkien vaihto kerran. Määrä pysyy samana.
+func _retrain(index: int, tree: String, picked := "", fresh := false) -> void:
 	var pal: Dictionary = Campaign.state["pals"][index]
 	if fresh:
 		_draft = pal["perks"].duplicate()
@@ -765,14 +801,13 @@ func _train(index: int, tree: String, picked := "", fresh := false) -> void:
 	box.add_theme_constant_override("separation", 7)
 	var buttons: Array = []
 	for id: String in TREES:
-		buttons.append(Ui.button(TREES[id], _train.bind(index, id), id != tree, 18))
+		buttons.append(Ui.button(TREES[id], _retrain.bind(index, id), id != tree, 18))
 	buttons.append(Ui.label(Lang.f("Perkkejä %d / %d", [_draft.size(), pal["perks"].size()]), 20, Ui.GOLD))
 	box.add_child(Ui.row(buttons))
-	var gun: String = "revolver"
 	var view := PerkTree.new(tree, picked, _draft, true)
 	view.picked.connect(func(id: String) -> void:
 		if Campaign.is_open(id, _draft):
-			if not Foes.usable(id, gun):
+			if not Foes.usable(id, pal["gun"] if pal["gun"] != "" else "revolver"):
 				_say(Lang.t("Toveri ei hyödy tästä perkistä"))
 			elif _draft.size() >= pal["perks"].size():
 				_say(Lang.t("Poista ensin jokin perkki klikkaamalla sitä"))
@@ -780,12 +815,12 @@ func _train(index: int, tree: String, picked := "", fresh := false) -> void:
 				_draft = _draft + [id]
 		elif id in _draft:
 			_draft = Campaign.forget(id, _draft)
-		_train(index, tree, id))
+		_retrain(index, tree, id))
 	box.add_child(view)
 	var text := Ui.label(Lang.t("Klikkaa perkkiä lisätäksesi tai poistaaksesi sen. Koulutuksen voi tehdä vain kerran.") if picked == "" else Lang.f("%s: %s", [Rules.section("perks")[picked]["name"], Rules.section("perks")[picked]["text"]]), 17, Ui.PAPER, 1160)
 	text.custom_minimum_size.y = 74
 	box.add_child(text)
-	box.add_child(Ui.row([Ui.button(Lang.t("Vahvista koulutus"), _do.bind("pals", Pals.train.bind(index, _draft), Lang.t("Koulutus on valmis")), _draft.size() == pal["perks"].size()), Ui.button(Lang.t("Peru"), open.bind("pals"))]))
+	box.add_child(Ui.row([Ui.button(Lang.t("Vahvista koulutus"), _do.bind("pals", Pals.train.bind(index, _draft), Lang.t("Koulutus on valmis")), _draft.size() == pal["perks"].size()), Ui.button(Lang.t("Peru"), _train.bind(index, tree))]))
 
 
 ## Harvinaiset varusteet ja yksi parannettu ase.

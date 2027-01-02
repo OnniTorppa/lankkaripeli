@@ -271,7 +271,7 @@ static func _town() -> Array:
 	var days: Array = Rules.section("shop").values().map(func(item: Dictionary) -> int: return int(item["restock_days"]))
 	return [
 		Lang.t("Tallit: kartta, josta lähdet tehtäviin."),
-		Lang.f("Saluuna: huone yöksi (%d $) ja toverien palkkaus. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
+		Lang.f("Saluuna: huone yöksi (%d $) ja toverit. Nukkua voi kerran tehtävien välissä.", Campaign.rest_price()),
 		Lang.t("Kauppa: räjähteet, savupommit, polttopullot, tarvikkeet ja varusteet."),
 		Lang.t("Asekauppa ja aseseppä: osta, myy ja paranna aseita."),
 		Lang.t("Lääkäri: parantaa vammat ja myy siteitä ja lääkärinlaukkuja."),
@@ -300,10 +300,12 @@ static func _crafting() -> Array:
 
 
 static func _pals() -> Array:
-	var rules := Rules.section("social")
 	return [
-		Lang.t("Perkillä Toveri voit palkata saluunasta taistelijan. Hän toimii itsenäisesti sinun vuorosi jälkeen."),
-		Lang.f("Palkka maksetaan kerran: %d $ ja %d $ jokaisesta perkistä. Maine muuttaa hintaa. Ehdokkaat vaihtuvat tehtävän jälkeen.", [int(rules["pal_price"]), int(rules["pal_perk_price"])]),
+		Lang.t("Perkillä Toveri voit palkata saluunasta ihmisen, jonka olet pelastanut. Hän toimii itsenäisesti sinun vuorosi jälkeen."),
+		Lang.f("Palkka maksetaan kerran: %d $ ja %d $ jokaisesta perkistä. Maine muuttaa hintaa.", [int(Rules.section("social")["pal_price"]), int(Rules.section("social")["pal_perk_price"])]),
+		Lang.t("Pelastetut muuttavat kaupunkiin. Jos sinulla ei ole toveria, kartalla on aina ainakin yksi pelastustehtävä."),
+		Lang.t("Toverit saavat kokemusta tehtävistä ja tappopuun pisteitä omista tapoistaan. Uudet perkit he valitsevat aseensa mukaan. Perkillä Koulutus valitset ne itse."),
+		Lang.t("Kaupunkiin jäänyt toveri säilyttää perkkinsä ja palaa mukaan ilmaiseksi."),
 		Lang.f("Toverit paranevat, kun nukut saluunan huoneessa, tai lääkärillä hintaan %d $.", Pals.treat_price()),
 		Lang.t("Toverin kuolema on pysyvä."),
 	]

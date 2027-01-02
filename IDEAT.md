@@ -2071,7 +2071,7 @@ Käyttäjä kysyi tavaroiden ajanmukaisista nimistä ja hyväksyi ehdotuksen: "V
 ### 171-187. Käyttäjän 17 ideaa (hyväksytty 2.1.2027, aloituslupa annettu)
 **Käyttäjä antoi aloitusluvan kaikille kuudelle paketille 2.1.2027 ("kaikki").** Paketit tehdään järjestyksessä, ja jokainen julkaistaan erikseen testattuna. Sisällön hän hyväksyi samana päivänä: viisi tarkennusta (merkitty "käyttäjä") ja "kaikki muu ok". Kohdat, joissa lukee "oletus", ovat ideointisession tarkennuksia.
 
-**Paketti 1: pienet**
+**Paketti 1: pienet** (julkaistu, versio 64)
 - **171. Ambushed.** Kun pelaaja hyökkää huomaamattomana, viholliset, jotka eivät olleet huomanneet häntä, eivät voi hyökätä ensimmäisellä vuorollaan. He saavat liikkua suojaan, mutta eivät ampua, heittää tai lyödä. Nykyiset yllätysedut pysyvät.
 - **172. Suppressed**, haulikkoperkki. Vihollinen, jota kohti on ammuttu haulikolla, saa -3 osumiin seuraavan vuoronsa loppuun. Käyttäjä: pätee myös korkean suojan takana, "tärkein fakta on että vihollista päin on ammuttu". Vaurion ei siis tarvitse mennä läpi. Ei kasaudu. Koskee kaikkia kartiossa, myös avoimella (oletus). Paikka Hajonnan jälkeen (oletus).
   - Vihollisen osumat pelaajaan (d20 + 3 >= 11): avoimella 65 -> 50 %, matalan suojan takana 40 -> 25 %, korkean takana 15 -> 0 %.
@@ -2087,7 +2087,7 @@ Kehityssession säädöt pakettiin 1 (versio 64, oletuksia):
 - Harhaluoti osuu vain samassa kerroksessa, aina vartaloon, ilman kriittistä osumaa.
 - Myös räjähdyksellä tai tulella voi yllättää.
 
-**Paketti 2: varusteet yhdessä**
+**Paketti 2: varusteet yhdessä** (julkaistu, versio 65)
 - **177. Ammukset.** Käyttäjän oma malli: kaikissa aseissa lasketaan panokset, maksimi 10 x lipas, vihollisella 40-100 % maksimista. Saaliiksi pelaaja saa sen, mitä vihollisen lippaassa on kuollessa, ei hänen varastoaan.
   - Hinnat / kpl (oletus): revolveri ja pistooli 2 $, haulikot 3 $, kivääri 4 $, norsupyssy 15 $, nuoli 2 $. Haulikko ja sahattu käyttävät samoja. Uusi hahmo saa 5 lipasta, ja vanha tallennus täytetään maksimiin. Lähitaistelu toimii aina.
 - **178. Heitettävien slotti.** Kaikki heitettävät yhdessä slotissa, enintään 3, taskuperkillä 5. Lajeja saa sekoittaa. Tehtävän lainadynamiitti ja lainalangat eivät vie tilaa. Vanhan tallennuksen ylimääräiset menevät varastoon (oletus). Puukot erikseen kuten nyt (oletus).
@@ -2117,13 +2117,20 @@ Kehityssession säädöt pakettiin 3 (versio 66, oletuksia):
 
 **Paketti 4: kentät**
 - **182. Luontokentät.** Leiri tiheän metsän keskellä, jokia ja järviä. Joen yli kahlataan 1 ruutu / toiminto tai mennään puu- tai kivisiltaa. Vesi sammuttaa palavan hahmon. Ensin metsä, joki ja sillat, kukkulat viimeisenä. Fps mitataan tiheässä metsässä.
-- **183. Moniosaiset kentät.** 2-3 osaa: helpompi alue ensin, siirtymänä kanjonin silta tai räjäytettävä luolan suuaukko ja tunnelikenttä. HP ja tavarat säilyvät, takaisin saa kääntyä. **Käyttäjä 2.1.2027: "vain viimeinen kenttä on missio aiemmat ovat vain matkustusta".** Välikentissä ei ole tehtävää eikä palkkiota, vaan niiden läpi pitää päästä uloskäynnille. Vihollisia ei tarvitse tappaa (oletus), ja tapoista saa kokemusta ja saaliin kuten muuallakin (oletus). Räjäytykseen lainadynamiittia. Vaikeustaso vapaa.
+- **183. Moniosaiset kentät.** 2-3 osaa: helpompi alue ensin, siirtymänä kanjonin silta tai räjäytettävä luolan suuaukko ja tunnelikenttä. HP ja tavarat säilyvät, takaisin saa kääntyä. **Käyttäjä 2.1.2027: "vain viimeinen kenttä on missio aiemmat ovat vain matkustusta".** Välikentissä ei ole tehtävää eikä palkkiota, vaan niiden läpi pitää päästä uloskäynnille. Vihollisia ei tarvitse tappaa. Käyttäjä 2.1.2027: välikentistä ei saa kokemusta, mutta kaiken muun saa (saalis ym.). Tappopuun pisteet tulevat tapoista kuten nyt (oletus). Räjäytykseen lainadynamiittia. Vaikeustaso vapaa.
 
 Kehityssession säädöt kohtaan 182 (versio 67, oletuksia):
 - Metsäleiri on viides tavallinen kenttätyyppi, maasto Metsä, noin 290 puuta. Nopeus sama kuin rosvoleirissä.
 - Joki kulkee kentän poikki, kaksi siltaa: puu ja kivi. **Käyttäjä 2.1.2027: molemmat sillat voi räjäyttää, puusillan myös polttaa. Jos kenttää ei voi sen takia läpäistä, pelaaja epäonnistuu.** Sillalla oleva putoaa veteen (oletus). Tehtävä epäonnistuu vasta, kun tavoitteeseen ei pääse myöskään kahlaamalla, ja pelaaja palaa elossa kaupunkiin (oletus).
 - Osassa kentistä on järvi: reunoilla kahlataan, keskellä on liian syvää. Vesi ei syty.
 - Kukkulat tehdään kohdan 183 jälkeen.
+
+Kehityssession säädöt kohtaan 183 (versio 68, oletuksia):
+- Noin joka kolmas sivutehtävä on moniosainen. Pomot, nemesis ja sarjat ovat yksiosaisia.
+- 2 osaa: kanjonin silta ja tehtävä. 3 osaa: luolan suuaukko, luola ja tehtävä. Alkuosat ovat yhden pääkallon helpompia.
+- Suuaukon kivet murtuvat yhdellä dynamiitilla, lainaksi 3. Luola on aina pimeä, eikä hevosta voi vihellellä sinne.
+- Osan jälkeen voi jatkaa tai palata kaupunkiin. Päivä vaihtuu vasta koko tehtävän lopussa. Peli jatkuu seuraavasta osasta, jos sen sulkee välissä.
+- Alkuosista ei palkkiota eikä kokemusta (korjauspyyntö lähetetty 2.1.2027, koodissa oli 0,6x palkkio ja kokemus).
 
 **Paketti 5**
 - **184. Näkyvät vammat, arvet ja raajat.** Vammat näkyvät kehossa ja jättävät kevyitä arpia (asetus päälle / pois). 100+ vauriota torsoon: 25 % menettää raajan (käsi x2, jalka x2), muuten heitetään tavallinen vamma. Puinen korvike on huonompi kuin oma raaja. Koskee myös vihollisia. Lisäksi silmälappu, puuttuva korva, puuttuvat sormet, palanut iho, ontuminen ja verinen side.
@@ -2137,12 +2144,10 @@ Kehityssession säädöt kohtaan 182 (versio 67, oletuksia):
 **Paketti 6**
 - **187. Partner mode ja coop.** Yksi pelaaja ohjaa kahta hahmoa tai kaksi pelaajaa kumpikin omaansa. Downed: 100 HP, ei voi tehdä mitään, makaa pidellen kylkeään, vuotaa 10 HP / vuoro (Vaikea 20), viholliset kohtelevat normaalisti. Nosto vie 2 toimintoa ja lääkärinlaukun tai 2 sidettä. Enemmän vihollisia. Ensin yksinpeli, sitten coop samalla koneella, verkkopeli viimeisenä.
 
-## Harkinnassa
+### 188. Vapaa liikkuminen kartalla ja hienompi kartta (hyväksytty 2.1.2027)
+Käyttäjä: "lisätään batlebrothers tyylinen mapissa liikkuminen ja hienompi ja yksityiskohtaisempi kartta". Ehdotuksen yksityiskohdat käyttäjä hyväksyi vastauksellaan "muut" (tulkinta: muu viestissä ehdotettu sopii). Nyt kartta (`travel_map.gd`) on kuva, jolta valitaan tehtävä, ja matka on välitön. Omat mallit ja säännöt, ei kopioita.
 
-### 188. Vapaa liikkuminen kartalla ja hienompi kartta (suunta hyväksytty 2.1.2027, yksityiskohdat auki)
-Käyttäjä: "lisätään batlebrothers tyylinen mapissa liikkuminen ja hienompi ja yksityiskohtaisempi kartta". EI SAA TOTEUTTAA ennen kuin yksityiskohdat on hyväksytty. Nyt kartta (`travel_map.gd`) on kuva, jolta valitaan tehtävä, ja matka on välitön. Omat mallit ja säännöt, ei kopioita.
-
-Ehdotus:
+Säännöt:
 - **Liikkuminen:** pelaajan hahmo ratsastaa kartalla klikattuun paikkaan. Aika kuluu vain liikkuessa, ja matkan voi pysäyttää.
 - **Maasto:** tie 1x, preeria 0,8x, metsä 0,5x, vuoret 0,4x. Joen yli vain silloista ja kahlaamoista. Koko kartan yli noin 2 päivää.
 - **Liikkuvat ryhmät:** rosvojoukkoja, kauppiaita, seriffin miehiä ja etsityn pomon jengi. Ryhmän pääkallot näkyvät, ja ne ajavat takaa tai pakenevat. Kiinni jäädessä taistelu alkaa sen maaston kentällä. Nykyinen väijytys tiellä sulautuu tähän.
@@ -2152,7 +2157,9 @@ Ehdotus:
 - Ei ruokaa eikä päiväpalkkoja, jotta matkasta ei tule kirjanpitoa.
 - Sopii yhteen kohdan 183 kanssa: kanjonin silta tai tunneli voi olla kartalla portti seuraavalle alueelle.
 - Heikkoudet: iso työ (samaa luokkaa kuin partner mode), ja matka voi alkaa tuntua odottelulta. Siksi nopeutus ja suora matka jo käytyihin paikkoihin.
-- Ehdotettu järjestys: paketin 5 jälkeen, ennen partner modea.
+- Järjestys: paketin 5 jälkeen, ennen partner modea.
+
+## Harkinnassa
 
 ### Varmistus kertaostoksille (kohta 109)
 Lääkäri, saluunan huone, farmin huoneet ja toverin palkkaus tapahtuvat yhdellä klikkauksella ilman kärryä.

@@ -92,6 +92,7 @@ var kits := 0                  # lääkärinlaukut
 var healed := 0                # taistelussa parannetut vammat
 var turn_actions := 0          # toiminnot vuoron alussa
 var prone := false
+var slain := 0                 # toverin tapot tässä taistelussa
 var rationed := false          # vihollisen panosten määrä on arvottu
 var ambushed := false          # yllätettiin: ei hyökkää seuraavalla vuorollaan (kohta 171)
 var cowed := 0                 # Lamauttava tuli: omia vuoroja, joilla osuminen on huonompi (kohta 172)
