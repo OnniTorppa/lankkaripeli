@@ -176,8 +176,9 @@ func show_elite(skulls: int) -> void:
 	fade.tween_callback(box.queue_free)
 
 
-func show_turn(title: String, color: Color, number := -1) -> void:
-	_turn_words = [title, number]
+## who: kahden pelaajan pelissä vuorossa olevan hahmon nimi.
+func show_turn(title: String, color: Color, number := -1, who := "") -> void:
+	_turn_words = [title, number] if who == "" else [title, number, who]
 	_turn.text = _turn_text()
 	_turn.modulate = color
 
@@ -197,6 +198,8 @@ func show_buttons(texts: Dictionary, enabled: Dictionary) -> void:
 
 
 func _turn_text() -> String:
+	if _turn_words.size() > 2:
+		return Lang.f(_turn_words[0], _turn_words.slice(1))
 	return Lang.f(_turn_words[0], _turn_words[1]) if _turn_words[1] >= 0 else Lang.t(_turn_words[0])
 
 

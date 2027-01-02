@@ -44,6 +44,8 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 	sign_license(person)
 	if person.has("second"):
 		_add_partner(person["second"])
+		if person.get("coop", false):
+			state["coop"] = true
 	draft = {}
 	active = true
 	restock()

@@ -586,6 +586,16 @@ func _show_slots() -> void:
 	_hud.set_slots(_arsenal(), Voxels.guns().merged({"trap": Voxels.trap(), "bandage": Pictures.item("bandages")}))
 
 
+## Kaksi pelaajaa: kumpikin ohjaa omaa hahmoaan ja päättää oman osuutensa vuorosta.
+func _is_coop() -> bool:
+	return _mate != null and Campaign.state.get("coop", false)
+
+
+## Toinen pelaaja ei ole vielä pelannut osuuttaan.
+func _mate_waits() -> bool:
+	return _is_coop() and _is_up(_mate) and _mate.actions > 0
+
+
 func swap_hero() -> void:
 	if state != State.PLAYER or not _is_up(_mate):
 		return
@@ -596,6 +606,8 @@ func swap_hero() -> void:
 	_flee_asked = false
 	_show_slots()
 	_rig.focus(player.position)
+	if _is_coop():
+		_show_player_turn()
 	_refresh_player_view()
 
 
@@ -1019,7 +1031,10 @@ func _start_player_turn() -> void:
 
 
 func _show_player_turn() -> void:
-	_hud.show_turn("Vuoro %d: sinä", PLAYER_COLOR, turn_number)
+	if _is_coop():
+		_hud.show_turn("Vuoro %d: %s", PLAYER_COLOR, turn_number, player.display_name)
+	else:
+		_hud.show_turn("Vuoro %d: sinä", PLAYER_COLOR, turn_number)
 
 
 func _set_hour(value: float) -> void:
@@ -1078,6 +1093,11 @@ func _finish_player_action() -> void:
 func end_turn() -> void:
 	if state == State.PLAYER:
 		_note("vuoro")
+		if _mate_waits():
+			player.actions = 0
+			_rest = {}
+			swap_hero()
+			return
 		_run_enemy_turn()
 
 
@@ -7209,6 +7229,7 @@ func _refresh_player_view() -> void:
 		usable[id] = any or _can_use(id)
 	_hud.show_guns(ammo, usable, "knife" if weapon == "fists" else ("tnt" if weapon in THROWN and weapon != "trap" else weapon))
 	_hud.show_buttons({
+		"end": Lang.f("[Space] Anna vuoro: %s", _mate.display_name) if _mate_waits() else Lang.t("[Space] Päätä vuoro"),
 		"swap": Lang.f("[Z] %s, %d HP", [_mate.display_name, _mate.hp]) if _mate != null else "",
 		"alt": alt_text,
 		"ap": "" if player.count("ap") <= 0 else Lang.f("[L] Läpäisevät %d: %s", [player.count("ap"), Lang.t("päällä") if player.ap_on else "pois"]),

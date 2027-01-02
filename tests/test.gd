@@ -10636,6 +10636,22 @@ func _test_pair() -> void:
 	Campaign.save()
 	_check(Campaign.resume() and Campaign.partner_name() == "Mary", "tallennus säilyttää parin")
 	s = Campaign.state
+
+	# Aloitusvalikko: yksi, kaksi hahmoa tai kaksi pelaajaa
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.8)
+	var menu: Node = current_scene
+	menu.choose_count({"first": "Bob", "last": "", "woman": false, "coop": true}, false)
+	await _wait(0.2)
+	var picks: Array = menu._panel.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == "Valitse")
+	_check(picks.size() == 3 and menu._panel.find_children("*", "Label", true, false).any(func(x: Label) -> bool: return x.text == "Kaksi pelaajaa"), "valikossa on kolme vaihtoehtoa: %d" % picks.size())
+	await _shot("187_valikko")
+	picks[2].pressed.emit()
+	await _wait(0.2)
+	_check(menu._panel.get_script().resource_path.ends_with("license.gd"), "toinen pelaaja täyttää oman luvan")
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false, "second": {"first": "Mary", "last": "", "woman": true}, "coop": true})
+	_check(Campaign.state.get("coop", false) and Campaign.has_partner(), "kahden pelaajan seikkailu alkaa")
+	Campaign.state = s
 	# Kaupunki
 	change_scene_to_file("res://town.tscn")
 	await _wait(0.8)
@@ -10667,6 +10683,25 @@ func _test_pair() -> void:
 	_check(b.state == b.State.PLAYER and b.player == bob and b.turn_number == 1, "toiminnot loppuivat: toinen jatkaa samalla vuorolla")
 	await _wait(0.2)
 	await _shot("187_taistelu")
+	# Kaksi pelaajaa: välilyönti antaa vuoron toiselle, ja vasta molempien jälkeen tulevat viholliset
+	s["coop"] = true
+	bob.actions = before
+	mary.actions = before
+	b._show_player_turn()
+	b._refresh_player_view()
+	_check(b._hud._turn.text == "Vuoro 1: Bob" and b._hud._buttons["end"].text == "[Space] Anna vuoro: Mary", "kahden pelaajan vuoro näkyy: %s, %s" % [b._hud._turn.text, b._hud._buttons["end"].text])
+	await _wait(0.2)
+	await _shot("187_coop")
+	b.end_turn()
+	_check(b.state == b.State.PLAYER and b.player == mary and b.turn_number == 1 and b._hud._turn.text == "Vuoro 1: Mary" and b._hud._buttons["end"].text == "[Space] Päätä vuoro", "vuoro siirtyi toiselle pelaajalle: %s, %s" % [b._hud._turn.text, b._hud._buttons["end"].text])
+	b.end_turn()
+	_check(b.state == b.State.ENEMY or b.turn_number == 2, "molempien jälkeen on vihollisten vuoro")
+	await _until(func() -> bool: return b.state == b.State.PLAYER)
+	_check(b.turn_number == 2 and bob.actions > 0 and mary.actions > 0, "uusi vuoro antaa molemmille toiminnot")
+	s.erase("coop")
+	if b.player != bob:
+		b.swap_hero()
+	b.turn_number = 1
 	# Maahan ja ylös
 	_place(b, mary, b.grid.nearest_free(bob.cell))
 	b._hurt(mary, 500)

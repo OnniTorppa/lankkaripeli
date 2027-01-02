@@ -133,12 +133,18 @@ func name_hero(ironman: bool) -> void:
 ## Kohta 187: yksi pelaaja voi ohjata kahta hahmoa.
 func choose_count(person: Dictionary, ironman: bool) -> void:
 	person.erase("second")
+	person.erase("coop")
 	var box := _open(Lang.t("Montako hahmoa?"), 640, Callable())
 	box.add_child(Ui.offer(Lang.t("Yksi hahmo"), Lang.t("Seikkailet yksin tai palkattujen tovereiden kanssa."), Ui.button(Lang.t("Valitse"), choose_prologue.bind(person, ironman))))
-	box.add_child(Ui.offer(Lang.t("Kaksi hahmoa"), Lang.t("Ohjaat molempia. Raha, varasto ja farmi ovat yhteisiä, ja vihollisia on puolet enemmän."), Ui.button(Lang.t("Valitse"), license.bind(func(other: Dictionary) -> void:
-		person["second"] = other
-		choose_prologue(person, ironman)))))
+	box.add_child(Ui.offer(Lang.t("Kaksi hahmoa"), Lang.t("Ohjaat molempia. Raha, varasto ja farmi ovat yhteisiä, ja vihollisia on puolet enemmän."), Ui.button(Lang.t("Valitse"), license.bind(_second.bind(person, ironman, false)))))
+	box.add_child(Ui.offer(Lang.t("Kaksi pelaajaa"), Lang.t("Kumpikin ohjaa omaa hahmoaan samalla koneella. Pelaatte vuorotellen ennen vihollisten vuoroa."), Ui.button(Lang.t("Valitse"), license.bind(_second.bind(person, ironman, true)))))
 	box.add_child(Ui.button(Lang.t("Takaisin"), create.bind(person, choose_count.bind(ironman))))
+
+
+func _second(other: Dictionary, person: Dictionary, ironman: bool, coop: bool) -> void:
+	person["second"] = other
+	person["coop"] = coop
+	choose_prologue(person, ironman)
 
 
 ## Ensimmäinen hahmo pelaa aina prologin. Seuraavat voivat ohittaa sen.

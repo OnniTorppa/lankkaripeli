@@ -1,4 +1,9 @@
 {
+  "Vuoro %d: %s": "Turn %d: %s",
+  "[Space] Anna vuoro: %s": "[Space] Pass to %s",
+  "Kaksi pelaajaa": "Two players",
+  "Kumpikin ohjaa omaa hahmoaan samalla koneella. Pelaatte vuorotellen ennen vihollisten vuoroa.": "Each of you controls your own character on the same computer. You take your turns one after the other, before the enemies.",
+  "Kahden pelaajan pelissä [Space] antaa vuoron toiselle pelaajalle. Viholliset toimivat, kun molemmat ovat valmiita.": "With two players, [Space] passes the turn to the other player. The enemies act when both of you are done.",
   "%s on maassa ja vuotaa verta. Nosta hänet": "%s is down and bleeding. Help them up",
   "%s: HP %d": "%s: HP %d",
   "%s: uusi tappopuun piste!": "%s: new kill tree point!",
