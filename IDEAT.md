@@ -2049,6 +2049,7 @@ Nyt karkaava pomo (`battle.gd` `_slip_away`, alle 30 % HP) juoksee kaikilla toim
 - Koskee pomoja, jotka voivat karata kentältä: nemesis ja nimetyt, myös junassa.
 - Ei muuta (oletus): tarinapomojen vetäytyminen suojaan, valkoisen liinan pakenijat, 30 % HP-raja ja karkaamisten enimmäismäärä.
 - Osuus `rules.json`-tiedostoon kohtaan "nemesis".
+- Pitkää mittausta ei ajeta, sääntö jää (käyttäjä 2.1.2027).
 - **Mittaus:** kuinka suuri osa karkaamaan lähteneistä pomoista pääsee pakoon ennen ja jälkeen, samat kentät ja sama botti.
 
 ### 170. Ajanmukaiset nimet neljälle tavaralle (hyväksytty 1.1.2027)
@@ -2086,6 +2087,8 @@ Kehityssession säädöt pakettiin 1 (versio 64, oletuksia):
 - Ovista noin 75 % on alussa kiinni. Ladoissa, farmilla ja kaupungissa ei ole ovia. Hiipiessä ovi kuuluu 2 ruutuun, muuten 4. Ovea ei voi sulkea, jos aukossa on joku tai jotain.
 - Harhaluoti osuu vain samassa kerroksessa, aina vartaloon, ilman kriittistä osumaa.
 - Myös räjähdyksellä tai tulella voi yllättää.
+
+- **Vaikeus version 64 jälkeen:** käyttäjä 2.1.2027: "Pidetään ennallaan". Mitattu 63 -> 64, 105 paria: voitto 87 -> 94 %, kuolema 9,5 -> 4,8 %. Mittaus 64 vastaan 65: "Jätä väliin".
 
 **Paketti 2: varusteet yhdessä** (julkaistu, versio 65)
 - **177. Ammukset.** Käyttäjän oma malli: kaikissa aseissa lasketaan panokset, maksimi 10 x lipas, vihollisella 40-100 % maksimista. Saaliiksi pelaaja saa sen, mitä vihollisen lippaassa on kuollessa, ei hänen varastoaan.
@@ -2154,7 +2157,7 @@ Suunnitelma, vaihe 1 (kehityssessio 2.1.2027, oletuksia; käydään läpi käytt
 - Uudessa seikkailussa valinta "Kaksi hahmoa". Omat perkit, aseet, vammat ja HP, yhteiset rahat, varasto, farmi ja tehtävät.
 - Omat toiminnot samalla vuorolla, hahmoa vaihdetaan napilla tai klikkaamalla.
 - Seikkailu päättyy, kun molemmat ovat kaatuneina tai kuolleina. Vihollisia noin 50 % enemmän. Vanhat tallennukset jatkuvat yhdellä hahmolla.
-- AVOIN käyttäjälle: jatkuuko seikkailu yhdellä hahmolla, jos toinen kuolee lopullisesti? Oletus: jatkuu.
+- Jos toinen hahmo kuolee lopullisesti, seikkailu jatkuu yhdellä (käyttäjä hyväksyi 2.1.2027).
 - Vaihe 2 on coop samalla koneella, vaihe 3 verkkopeli.
 
 ### 188. Vapaa liikkuminen kartalla ja hienompi kartta (hyväksytty 2.1.2027)
@@ -2167,6 +2170,7 @@ Säännöt:
 - **Näkö:** pelaaja näkee ryhmät vain läheltä, yöllä lyhyemmältä. Muu kartta tuntuu siksi elävältä.
 - **Ulkoasu:** voxelityylinen kartta, jossa on metsiä, vuoria, jokia, rautatie, kaupunki, farmi ja hylättyjä paikkoja. Käydyt paikat jäävät näkyviin.
 - **Päivät:** nyt yksi tehtävä on yksi päivä. Uudessa aika tulee matkasta, joten kaupan täydennys (1-6 päivää) ja tehtävien vaihtuminen pitää tasapainottaa uudelleen.
+- Kaupan täydennysaika uudella kartalla on 2-9 päivää, ennen 1-6 (käyttäjä hyväksyi 2.1.2027).
 - Ei ruokaa eikä päiväpalkkoja, jotta matkasta ei tule kirjanpitoa.
 - Sopii yhteen kohdan 183 kanssa: kanjonin silta tai tunneli voi olla kartalla portti seuraavalle alueelle.
 - Heikkoudet: iso työ (samaa luokkaa kuin partner mode), ja matka voi alkaa tuntua odottelulta. Siksi nopeutus ja suora matka jo käytyihin paikkoihin.
@@ -2174,9 +2178,33 @@ Säännöt:
 
 ## Harkinnassa
 
-### Varmistus kertaostoksille (kohta 109)
-Lääkäri, saluunan huone, farmin huoneet ja toverin palkkaus tapahtuvat yhdellä klikkauksella ilman kärryä.
-Ehdotus: nappi vaatii kaksi klikkausta. Ensimmäinen muuttaa tekstiksi "Varmista 150 $", toinen ostaa. Nappi palautuu, kun hiiri siirtyy pois tai 3 sekuntia kuluu. Toinen klikkaus hyväksytään aikaisintaan 0,4 sekunnin päästä, jotta tuplaklikkaus ei osta. Saluunan huone jätetään ilman varmistusta, koska virhe maksaa vain 40 $.
+### 189-202. Käyttäjän toinen idealista: elävä maailmankartta (2.1.2027)
+EI SAA TOTEUTTAA ennen käyttäjän lupaa. "K" = käyttäjän oma sääntö, "E" = ideointisession ehdotus, jota käyttäjä ei ole hyväksynyt.
+
+- **189. Linnat ja katedraalit.** K: todella harvinaisia, haastavia, aina moniosaisia. Linnan 1. kenttä on ulkopuoli: osa vihollisista muureilla, osa ulkona, pelaajan pitää päästä sisään. Portti on heikko kohta, mutta paljon kestävämpi kuin tavallinen seinä. Pelaaja ei voi avata sitä, mutta sen voi polttaa. Muurit ovat hyvin kestävää kiveä. 2. kenttä on muurien sisällä, ja pelaaja aloittaa siitä kohdasta, josta murtautui, myös itse räjäytetystä reiästä.
+  - E: teemana vanha espanjalainen linnoitus ja lähetysasema, jotta ne sopivat länteen. 4-5 pääkalloa. Portti 1500 HP, muuri 4000 HP (dynamiitti tekee 800-1400 rakenteisiin): portti 2 dynamiittia, muuri 3-5. Lainaksi 3 dynamiittia, jotta kenttä ei jää jumiin.
+- **190. Ruoka.** K: ruokaa saa kantaa rajattomasti, mutta se pilaantuu. Monta ruokalajia, joiden hinta-laatusuhde vaihtelee. Vain osa on myynnissä, arvotaan joka täydennyksessä. Korvaa kohdan 188 säännön "ei ruokaa".
+  - E: yksi annos / vuorokausi. Pavut, kuivaliha, leipä, liha, hedelmät ja säilykkeet, 1-15 vuorokautta säilyviä. Ilman ruokaa HP ei palaudu ja max HP laskee 10 / vuorokausi, enintään -40. Nälkä ei tapa.
+- **191. Näkyvät paikat.** K: linnat ja muut suuret paikat näkyvät kartalla. Jos niissä ei ole tehtävää, ne ovat hylättyjä ja niitä voi tutkia.
+- **192. Piilopaikat.** K: löytyvät sattumalta kartalta, vähintään 3 pääkalloa. Lähettävät joukkoja, joiden voima on enintään leirin voima - 1. Tuhoamisesta 50 $ x pääkallot kaupungista, ja leiristä satunnaisia tarvikkeita, aarteita ja harvoin paranneltu ase.
+  - E: joukko lähtee 2-4 päivän välein, enintään 2 / leiri yhtä aikaa. Uusi leiri syntyy 10-15 päivän kuluttua, enintään 4 kerralla.
+- **193. Vesi ja leili.** K: täyttö ilmaiseksi kaupungissa, joissa ja järvissä. Riittää 2 vuorokautta, ei pilaannu. Valmistuspuuhun perkki Better Water Storage x3, +1 vuorokausi / taso (enintään 5).
+  - E: ilman vettä -1 liike ja 10 HP / 12 tuntia, alaraja 20 HP. Jano ei tapa.
+- **194. Ei paluuta kaupunkiin taistelun jälkeen.** K: voiton, paon ja häviön jälkeen pelaaja on kartalla taistelupaikan vieressä. Haettu esine tai ihminen pitää viedä kaupunkiin, ja viholliset voivat yrittää siepata matkalla. Suojeltavat ovat aseistettuja mutta varovaisia. Pelastettu ottaa aseensa läheltä, esim. hirtettävän ase roikkuu paalussa.
+  - E: tapporetken palkkio tulee heti, vain haku- ja pelastustehtävät viedään kaupunkiin. Sieppaus enintään kerran / tehtävä.
+- **195. Kaatunut puu.** K: puusta tulee nyt typerän näköinen ruskea 1x1-tukki, ja asteittainen tuhoutuminen korvaa sen. Koodissa syy on `prop.gd`:n malli `T_half`. E: sama runko säilyy, lehvistö ja yläosa katoavat ja runko kuluu osumakohdasta kannoksi.
+- **196. Tehtävä vie kellon verran aikaa.** K: ei enää vuorokautta. E: 1 kierros = 2 minuuttia, vähintään 15 minuuttia. Päiviin sidotut asiat (kauppa, pomot, tehtävien vaihtuminen) lasketaan kellosta, tehtävät vaihtuvat 3 päivän välein.
+- **197. Aika kulkee koko ajan kartalla.** K: välilyönti pysäyttää. Korvaa kohdan 188 säännön, jossa aika kuluu vain liikkuessa. E: kartta avautuu pysäytettynä, ja valikot, kohtaamiset ja taistelut pysäyttävät ajan.
+- **198. Kartan ulkonäkö muuttuu kellonajan mukaan** (K).
+- **199. Puolueettomat ryhmät ja rikollisuus.** K: karavaaneja, matkalaisia, palkkionmetsästäjiä, lainvalvojia ja muita. Rosvot taistelevat niiden kanssa, ja pelaaja voi auttaa tai ryöstää. Viattomien ryöstämisestä kertyy palkkio pelaajan päästä, ja mitä suurempi se on, sitä kovemmat jahtaavat ja pidemmälle. Nyt pelissä on vain kauppiaat ja seriffin miehet.
+  - E: pois pääsee maksamalla seriffille palkkion 1,5-kertaisena tai se laskee 10 $ / päivä. Kaupunkiin pääsee aina, jotta peli ei lukkiudu. Ryöstö laskee mainetta.
+- **200. Viattomalle kuolleen ase ei ole saatavissa** eikä tappajasta tule etsintäkuulutettua (K).
+- **201. Todella iso maailmankartta** (K). Nyt 84 x 64 ruutua ja noin 2 vuorokautta laidasta laitaan. E: 168 x 128 eli 4x pinta-ala, noin 4 vuorokautta, ja 2-3 pientä kylää tai kauppa-asemaa, koska muuten paluu kaupunkiin on liian pitkä. Fps mitataan.
+- **202. Tehtäväkirja.** K: tehtävät ovat kirjassa etsintäkuulutusten vieressä, ja hyväksytty tehtävä näkyy kartalla. E: enintään 3 hyväksyttyä kerralla.
+- Maaston nopeudet (K: tie ja avoin pelto nopeimmat) ovat jo pelissä: tie 1, preeria 0,8, metsä 0,5, vuoret 0,4.
+
+E, järjestys: A) 195, 198, 200, 202. B) 194, 196, 197. C) 201, 191, 190, 193. D) 192, 199. E) 189.
+Suurin riski: ruoka, vesi, iso kartta ja paluumatkat lisäävät kaikki matkustamista. Taistelun pitää pysyä pääasiana, joten nopeutus on tarpeen ja osuus peliajasta mitataan.
 
 ### Taustatietoa: 300 reilua bottipeliä versiolla 21 (28.12.2026)
 100 peliä joka vaikeustasolla, ironman, ei huijauksia. Kukaan ei läpäissyt peliä. Lähde: `testaaja/tulokset300/`. Alla olevissa taisteluluvuissa ei ole mukana tiejengin väijytyksiä, joista botti pakeni aina.
@@ -2237,6 +2265,7 @@ Kehityssession mittaus pelin omalla botilla. Botti on selvästi ihmistä huonomp
 
 ## Hylätyt
 
+- **Varmistus kertaostoksille (109):** käyttäjä 2.1.2027 testaajan istunnossa: "Ei varmistusta".
 - **Junan lattia palaa kuten lautalattia:** käyttäjä hylkäsi 30.12.2026. Koko juna syttyisi, ja tehtävästä tulisi joko mahdoton tai liian helppo. Junan lattia pysyy palamattomana kuten nyt (palaa enintään 3 kierrosta kuten tyhjä maa). Kokeessa palava lattia levitti tulen 4 palossa 4:stä vaunusta toiseen.
 - **Auto loot -perkki** (kohta 138): käyttäjä perui 30.12.2026, koska peli kerää saaliin jo itsestään, kun kaikki viholliset ovat poissa.
 - **Aseen nosto tasolle II vasta 4 pääkallon voitosta** (kohta 137): käyttäjä piti noston vapaana 30.12.2026.

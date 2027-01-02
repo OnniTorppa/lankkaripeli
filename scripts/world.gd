@@ -3,6 +3,7 @@ extends RefCounted
 ## Maailma on aina sama. Pelaajan paikka, kello ja ryhmät ovat seikkailun tallennuksessa.
 
 const Rules := preload("res://scripts/rules.gd")
+const Dice := preload("res://scripts/dice.gd")
 const Campaign := preload("res://scripts/campaign.gd")
 
 const SIZE := Vector2i(84, 64)
@@ -244,7 +245,7 @@ static func fill_bands() -> void:
 
 static func _dice() -> RandomNumberGenerator:
 	var out := RandomNumberGenerator.new()
-	out.randomize()
+	Dice.wake(out)
 	return out
 
 

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
+const Dice := preload("res://scripts/dice.gd")
 const Looks := preload("res://scripts/looks.gd")
 const Maps := preload("res://scripts/maps.gd")
 const Biomes := preload("res://scripts/biomes.gd")
@@ -31,7 +32,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 	var rules := Rules.section("campaign")
 	var player := Rules.unit("player")
 	state = {
-		"uid": "%d-%d" % [int(Time.get_unix_time_from_system()), randi()], "ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
+		"uid": "%d-%d" % [int(Time.get_unix_time_from_system()), Dice.number()], "ironman": ironman, "setting": setting, "day": 1, "money": int(rules["start_money"]), "xp": 0, "level": 1, "points": 0,
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "fire_arrow": 0, "poison_arrow": 0, "plate": 0, "chest": {}, "rounds": {}, "healed": 0, "kill_points": 0, "stock": {}, "refill": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
@@ -57,7 +58,15 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 
 ## Tiedot, jotka ovat hahmon omia. Kaikki muu on yhteistä: rahat, varasto, farmi, tehtävät ja toverit.
 const OWN: Array[String] = ["person", "xp", "level", "points", "kill_points", "kills", "tally", "perks", "gear", "injuries", "scars", "armour", "healed", "hp", "arms", "knives", "rounds",
-	"tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug", "fire_arrow", "poison_arrow", "plate"]
+	"tnt", "bandages", "kits", "smoke", "fire", "nail", "ap", "slug", "fire_arrow", "poison_arrow", "plate", "seat"]
+
+
+## Kumman pelaajan hahmo on vuorossa: 0 = ensimmäinen, 1 = toinen (verkkopelissä vieras).
+static func seat() -> int:
+	if has_partner() and state.get("seat") == null:   # version 72 tallennus
+		state["seat"] = 0
+		state["partner"]["seat"] = 1
+	return int(state.get("seat", 0))
 
 
 static func has_partner() -> bool:
@@ -66,14 +75,61 @@ static func has_partner() -> bool:
 
 ## Uuden seikkailun toinen hahmo aloittaa samoista varusteista.
 static func _add_partner(person: Dictionary) -> void:
+	state["seat"] = 0
 	var other := {}
 	for key in OWN:
 		other[key] = state[key].duplicate(true) if state[key] is Array or state[key] is Dictionary else state[key]
 	other["knives"] = [new_knife()]
+	other["seat"] = 1
 	state["partner"] = other
 	swap_hero()
 	sign_license(person)
 	swap_hero()
+
+
+## Verkkopeli: koko seikkailu niin, että ensimmäinen hahmo on vuorossa.
+static func canonical() -> Dictionary:
+	var turned := has_partner() and seat() != 0
+	if turned:
+		swap_hero()
+	var out: Dictionary = state.duplicate(true)
+	if turned:
+		swap_hero()
+	return out
+
+
+## Verkkopeli: tiedot poluittain. "s:" yhteiset, "0:" ja "1:" hahmojen omat.
+static func flat() -> Dictionary:
+	var out := {}
+	var mine := seat()
+	for key: String in state:
+		if key in OWN:
+			out["%d:%s" % [mine, key]] = state[key]
+		elif key != "partner":
+			out["s:" + key] = state[key]
+	if has_partner():
+		for key: String in state["partner"]:
+			out["%d:%s" % [1 - mine, key]] = state["partner"][key]
+	return out
+
+
+## Kaverin muutos. value: [arvo] tai [] = poistettu.
+static func put_flat(path: String, value: Array) -> void:
+	var key := path.substr(2)
+	var place := state
+	if not path.begins_with("s:"):
+		if not key in OWN or key == "seat":
+			return
+		if path.to_int() != seat():
+			if not has_partner():
+				return
+			place = state["partner"]
+	elif key in OWN or key == "partner":
+		return
+	if value.is_empty():
+		place.erase(key)
+	else:
+		place[key] = value[0]
 
 
 ## Vaihtaa, kumman hahmon tiedot ovat käytössä.
@@ -543,10 +599,10 @@ static func restock() -> void:
 	roll_guns()
 	if effects().has("black"):
 		var rng := RandomNumberGenerator.new()
-		rng.randomize()
+		Dice.wake(rng)
 		var kinds: Array = _for_sale()["guns"]
 		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds[rng.randi_range(0, kinds.size() - 1)], 2 if state.get("late", false) else int(Rules.section("tiers")["early_max"]))]
-	state["armour_sale"] = randf() < float(Rules.section("gear")["haarniska"]["scarce"])
+	state["armour_sale"] = Dice.part() < float(Rules.section("gear")["haarniska"]["scarce"])
 	var due: Dictionary = state.get_or_add("refill", {})
 	var stock: Dictionary = state.get_or_add("stock", {})
 	for id: String in Rules.section("shop"):
@@ -654,7 +710,7 @@ static func new_knife() -> Dictionary:
 ## Asekaupan hylly: arvotut ampuma-aseet ja lähitaisteluaseet. Vaihtuu joka vuorokausi.
 static func roll_guns() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	Dice.wake(rng)
 	var kinds := _for_sale()
 	state["guns"] = {"black": state["guns"]["black"]} if state.get("guns", {}).has("black") else {}
 	for part: String in kinds:
@@ -757,7 +813,7 @@ static func saw(index: int) -> bool:
 
 static func _dice() -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	Dice.wake(rng)
 	return rng
 
 
@@ -1403,7 +1459,7 @@ static func abandon() -> void:
 	var words := "Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, "
 	var name := ""
 	if not options.is_empty():
-		var id: String = options[randi() % options.size()]
+		var id: String = options[Dice.number() % options.size()]
 		hurt.append(id)
 		name = all[id]["name"].to_lower()
 	if name == "":

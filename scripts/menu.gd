@@ -22,11 +22,14 @@ static var _choice := {"one": "revolver", "one2": "revolver", "two": "shotgun", 
 var _root := Control.new()
 var _panel: Control
 var _setting := "normal"
+var _net_open := false
+static var _address := ""
 var _spin: Node3D
 var _sounds := Sounds.new()
 
 
 func _ready() -> void:
+	get_node("/root/Net").at_menu()
 	Campaign.active = false
 	Town.next = {}
 	Battle.mission = {}
@@ -61,6 +64,7 @@ func show_main() -> void:
 	box.add_child(Ui.button(Lang.t("Uusi seikkailu"), choose_mode))
 	box.add_child(Ui.button(Lang.t("Päivän haaste"), choose_daily))
 	box.add_child(Ui.button(Lang.t("Harjoitus"), choose_practice))
+	box.add_child(Ui.button(Lang.t("Verkkopeli"), choose_net))
 	box.add_child(Ui.button(Lang.t("Hautausmaa"), func() -> void: get_tree().change_scene_to_file("res://graveyard.tscn")))
 	var rows := Options.buttons(_sounds, show_main)
 	box.add_child(Ui.row(rows.slice(0, 2)))
@@ -130,6 +134,61 @@ func name_hero(ironman: bool) -> void:
 	license(choose_count.bind(ironman), Campaign.draft)
 
 
+## Verkkopeli: isännöi tai liity. Näkymä päivittyy, kun yhteyden tila muuttuu.
+func choose_net() -> void:
+	var net := get_node("/root/Net")
+	if not net.changed.is_connected(_net_changed):
+		net.changed.connect(_net_changed)
+	var box := _open(Lang.t("Verkkopeli"), 680, func() -> void:
+		_net_open = false
+		show_main())
+	_net_open = true
+	if net.role == net.Role.HOST:
+		box.add_child(Ui.label(Lang.f("Osoite kotiverkossa: %s", net.home_address()), 22))
+		if net.public_address != "":
+			box.add_child(Ui.label(Lang.f("Osoite netissä: %s", net.public_address), 22))
+		box.add_child(Ui.label(Lang.f("Liittymiskoodi: %s", net.code), 28, Ui.GOLD))
+		box.add_child(Ui.label(net.status, 20))
+		if net.public_address == "":
+			box.add_child(Ui.offer(Lang.t("Pelaa netin yli"), Lang.t("Avaa reitittimestä portin pelin ajaksi."), Ui.button(Lang.t("Avaa"), net.open_router)))
+		if Campaign.has_save():
+			box.add_child(Ui.button(Lang.t("Jatka seikkailua"), resume))
+		box.add_child(Ui.button(Lang.t("Uusi seikkailu"), choose_mode))
+		box.add_child(Ui.label(Lang.t("Valitse uudessa seikkailussa Kaksi pelaajaa. Kaveri ohjaa toista hahmoa."), 16, Ui.FADED, 620))
+		box.add_child(Ui.button(Lang.t("Lopeta isännöinti"), func() -> void:
+			net.stop()
+			net.status = ""
+			choose_net()))
+		return
+	box.add_child(Ui.offer(Lang.t("Isännöi"), Lang.t("Seikkailu tallentuu sinun koneellesi."), Ui.button(Lang.t("Isännöi"), net.host)))
+	var fields := []
+	for hint: String in [Lang.t("Isännän osoite"), Lang.t("Liittymiskoodi")]:
+		var edit := LineEdit.new()
+		edit.placeholder_text = hint
+		edit.max_length = 60
+		edit.custom_minimum_size.y = 44
+		edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		edit.add_theme_font_size_override("font_size", 20)
+		fields.append(edit)
+	fields[0].text = _address
+	box.add_child(Ui.row(fields))
+	box.add_child(Ui.button(Lang.t("Liity"), func() -> void:
+		_address = fields[0].text
+		net.join(_address, fields[1].text)))
+	if net.status != "":
+		box.add_child(Ui.label(net.status, 20, Ui.GOLD, 620))
+	box.add_child(Ui.button(Lang.t("Takaisin"), func() -> void:
+		_net_open = false
+		if net.role == net.Role.GUEST:
+			net.stop()
+		show_main()))
+
+
+func _net_changed() -> void:
+	if _net_open and is_inside_tree():
+		choose_net.call_deferred()
+
+
 ## Kohta 187: yksi pelaaja voi ohjata kahta hahmoa.
 func choose_count(person: Dictionary, ironman: bool) -> void:
 	person.erase("second")
@@ -137,7 +196,7 @@ func choose_count(person: Dictionary, ironman: bool) -> void:
 	var box := _open(Lang.t("Montako hahmoa?"), 640, Callable())
 	box.add_child(Ui.offer(Lang.t("Yksi hahmo"), Lang.t("Seikkailet yksin tai palkattujen tovereiden kanssa."), Ui.button(Lang.t("Valitse"), choose_prologue.bind(person, ironman))))
 	box.add_child(Ui.offer(Lang.t("Kaksi hahmoa"), Lang.t("Ohjaat molempia. Raha, varasto ja farmi ovat yhteisiä, ja vihollisia on puolet enemmän."), Ui.button(Lang.t("Valitse"), license.bind(_second.bind(person, ironman, false)))))
-	box.add_child(Ui.offer(Lang.t("Kaksi pelaajaa"), Lang.t("Kumpikin ohjaa omaa hahmoaan samalla koneella. Pelaatte vuorotellen ennen vihollisten vuoroa."), Ui.button(Lang.t("Valitse"), license.bind(_second.bind(person, ironman, true)))))
+	box.add_child(Ui.offer(Lang.t("Kaksi pelaajaa"), Lang.t("Kumpikin ohjaa omaa hahmoaan samalla koneella tai verkkopelissä. Pelaatte vuorotellen ennen vihollisten vuoroa."), Ui.button(Lang.t("Valitse"), license.bind(_second.bind(person, ironman, true)))))
 	box.add_child(Ui.button(Lang.t("Takaisin"), create.bind(person, choose_count.bind(ironman))))
 
 
@@ -225,6 +284,10 @@ func _continue() -> void:
 		# Peli suljettiin kesken tehtävän: se alkaa alusta. Ironmanissa näin käy vain ennen päivitystä jääneelle tehtävälle.
 		Campaign.state["counted"] = true
 		Campaign.save()
+		var net := get_node("/root/Net")
+		if net.active():
+			net.launch(Campaign.state["mission"])
+			return
 		Battle.mission = Campaign.state["mission"]
 		get_tree().change_scene_to_file("res://battle.tscn")
 

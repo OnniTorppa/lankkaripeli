@@ -4,6 +4,7 @@ extends RefCounted
 ## "!tunniste" = ei hyödytä sellaisella aseella, "throw" = vaatii heitettävän pommin.
 
 const Rules := preload("res://scripts/rules.gd")
+const Dice := preload("res://scripts/dice.gd")
 const Unit := preload("res://scripts/unit.gd")
 const Voxels := preload("res://scripts/voxels.gd")
 const Campaign := preload("res://scripts/campaign.gd")
@@ -147,7 +148,7 @@ static func give(unit: Unit, perks: Array, rng: RandomNumberGenerator, models: D
 ## deeds = rikokset {"name", "gun", "place", "petty"}, stamp = järjestysnumero (suurin on viimeisin tappaja).
 static func new_nemesis(who: Unit, loot: Dictionary, skulls: int, setting: String, victim: String, old: Dictionary = {}, deed: Dictionary = {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	Dice.wake(rng)
 	var out := {}
 	var gun: String = loot["gun"]
 	var took: Array = loot["all"]
@@ -265,7 +266,7 @@ static func _add_order(foe: Dictionary, rng: RandomNumberGenerator, setting: Str
 ## Uusi tason 0 bossi maailmaan: sopii 3-5 pääkallon kenttiin.
 static func new_boss(setting: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	Dice.wake(rng)
 	var person := Looks.stranger(rng)
 	Looks.dress(person, rng, 0, Campaign.flairs())
 	var out := new_named(rng, 3, setting, person["woman"])
@@ -337,7 +338,7 @@ static func refit(perks: Array, gun: String, blade := "") -> Array:
 		if (usable(id, gun) or (blade != "" and str(all[id].get("foe", "")) == "melee")) and (need(id, gun) == "" or need(id, gun) in out):
 			out.append(id)
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	Dice.wake(rng)
 	for kill: bool in [false, true]:
 		var of_kind := func(id: String) -> bool: return (all[id]["tree"] == "kill") == kill
 		out = roll(rng, gun, kill, perks.filter(of_kind).size() - out.filter(of_kind).size(), out, [], blade)
@@ -350,7 +351,7 @@ static func escaped(nemesis: Dictionary) -> Dictionary:
 	out["escapes"] = int(out["escapes"]) + 1
 	if int(out["escapes"]) <= int(Rules.section("nemesis")["max_escapes"]):
 		var rng := RandomNumberGenerator.new()
-		rng.randomize()
+		Dice.wake(rng)
 		_learn(out, true, rng)
 	return out
 

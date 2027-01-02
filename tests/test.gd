@@ -138,6 +138,9 @@ func _run() -> void:
 		"doors": await _test_doors()
 		"world": await _test_world()
 		"pair": await _test_pair()
+		"net": await _test_net()
+		"net_guest": await _net_guest()
+		"twin", "twin2": await _test_twin(part)
 		"limbs": await _test_limbs()
 		"limbs2": await _test_limb_looks()
 		"hills": await _test_hills()
@@ -10765,3 +10768,306 @@ func _test_pair() -> void:
 	await _until(func() -> bool: return b.state == b.State.OVER)
 	_check(b.state == b.State.OVER and Campaign.graves().size() == graves + 2 and not Campaign.has_save(), "molempien kaaduttua seikkailu päättyy, kaksi hautaa")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.grave_path))
+
+
+## Verkkopeli kahdella ohjelmalla: tämä on isäntä, vieras käynnistetään omana ohjelmanaan. Vain koneen sisäinen osoite.
+func _test_net() -> void:
+	Engine.time_scale = 12.0
+	await process_frame
+	Rules.section("units")["player"]["hp"] = 9000   # molemmissa ohjelmissa: testin pelaaja ei väistele
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	var h: Node = root.get_node("Net")
+	h.trace = true
+	var Net: GDScript = h.get_script()
+	_check(Net.is_public("85.76.1.2") and not Net.is_public("192.168.1.5") and not Net.is_public("100.70.0.1") and not Net.is_public("10.0.0.1") and not Net.is_public(""), "netin osoite tunnistetaan")
+	var port := 28000 + OS.get_process_id() % 2000
+	_check(h.host("127.0.0.1", port) and h.code.length() == 6, "isännöinti alkaa: %s" % h.status)
+	# Väärä koodi ja roskaviestit
+	var g: Node = Net.new()
+	root.add_child(g)
+	g.join("127.0.0.1", "VAARA1", port)
+	await _until(func() -> bool: return g.role == g.Role.NONE)
+	_check(not h.joined and g.status == "Väärä koodi", "väärä koodi ei pääse sisään: %s" % g.status)
+	g.join("127.0.0.1", "VAARA1", port)
+	await _until(func() -> bool: return g._peer == null or g._peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED)
+	g._send(1, ["act", 0, 0, ["do", "end"]])
+	g._send(1, ["key", {"s:money": [9999]}])
+	await _wait(0.5)
+	g.stop()
+	g.queue_free()
+	# Valikko
+	change_scene_to_file("res://main.tscn")
+	await _wait(0.8)
+	await _shot("187_paavalikko")
+	current_scene.choose_net()
+	await _wait(0.3)
+	_check(current_scene._panel.find_children("*", "Label", true, false).any(func(x: Label) -> bool: return h.code in x.text), "valikko näyttää liittymiskoodin")
+	await _shot("187_isanta")
+	# Kaupunki ensin yksin, sitten kaveri liittyy
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false, "second": {"first": "Mary", "last": "", "woman": true}, "coop": true})
+	Campaign.state["money"] = 500
+	Campaign.state["hp"] = 9000
+	Campaign.state["partner"]["hp"] = 9000
+	Campaign.state["town_seen"] = true
+	change_scene_to_file("res://town.tscn")
+	await _wait(0.8)
+	var paper := "user://verkkoraportti_%d.txt" % OS.get_process_id()
+	OS.set_environment("VERKKO", "%d %s %s" % [port, h.code, paper])
+	var args := ["--log-file", ProjectSettings.globalize_path("user://verkkovieras_%d.log" % OS.get_process_id()), "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tests/test.gd", "--", "net_guest"] + Array(OS.get_cmdline_user_args().slice(1))
+	if DisplayServer.get_name() == "headless":
+		args.push_front("--headless")
+	var pid := OS.create_process(OS.get_executable_path(), args)
+	await _net_until(func() -> bool: return h.joined, 40)
+	_check(h.joined, "kaveri liittyy omasta ohjelmastaan")
+	await _net_until(func() -> bool: return Campaign.number("bandages") + int(Campaign.state["partner"]["bandages"]) > 2, 30)
+	_check(int(Campaign.state["partner"]["bandages"]) == 5 and Campaign.number("money") == 470, "kaverin ostos näkyy: rahaa %d, siteitä %d" % [Campaign.number("money"), int(Campaign.state["partner"]["bandages"])])
+	Campaign.state["money"] = Campaign.number("money") - 20
+	Campaign.state["tnt"] = 3
+	await _wait(1.0)
+	_check(current_scene._friend != null and current_scene._friend.visible and current_scene._friend.display_name == "Mary" and Campaign.name_of(Campaign.state) == "Bob", "kaverin hahmo näkyy kaupungissa")
+	await _shot("187_verkkokaupunki")
+	# Ensimmäinen taistelu: isäntä lähtee, kaveri tulee mukaan
+	var mission: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+	mission.merge({"objective": "kill", "kind": "ranch", "difficulty": 2, "seed": 321, "elite": false, "named": false, "boss": ""}, true)
+	mission.erase("way")
+	current_scene.travel(mission)
+	var bytes: int = h.sent_bytes
+	await _net_battle(h)
+	_check(h._log.any(func(e: Array) -> bool: return e[3][0] == "attack") and h.replays == 0, "taistelu pysyi samana: tekoja %d, toistoja %d, lähetetty %.0f kt" % [h._log.size(), h.replays, (h.sent_bytes - bytes) / 1024.0])
+	await _wait(1.5)
+	# Toinen taistelu: kaveri aloittaa, peli erotetaan tahallaan ja yhteys katkeaa kesken
+	current_scene._to_town()
+	await _net_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://town.tscn", 10)
+	await _wait(1.0)
+	_check(Campaign.seat() == 0 and h.together(), "takaisin kaupungissa omana hahmona: paikka %d, kaveri %s, tulos %s" % [Campaign.seat(), h.together(), Campaign.active])
+	# Yhteinen ratsastus: isäntä johtaa, kaveri seuraa
+	current_scene.open("map")
+	var map: Node = current_scene._panel
+	Campaign.state["bands"] = []
+	var from := World.here()
+	Engine.time_scale = 1.0
+	map._start()
+	_check(map.go(World.FARM), "ratsastus alkaa")
+	await _net_until(func() -> bool: return World.here() != from, 20)
+	await _shot("187_johtaja")
+	await _net_until(func() -> bool: return current_scene._panel == null or not current_scene._panel.is_moving(), 30)
+	Engine.time_scale = 12.0
+	await _net_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://battle.tscn", 30)
+	_check(current_scene.scene_file_path == "res://battle.tscn", "kaveri voi aloittaa tehtävän")
+	await _net_battle(h)
+	_check(h.replays >= 1 and h.replays <= h.MAX_REPLAYS, "ero korjattiin toistamalla: %d" % h.replays)
+	await _wait(2.0)
+	h.stop()
+	await _net_until(func() -> bool: return not OS.is_process_running(pid), 30)
+	_check(not OS.is_process_running(pid), "kaverin ohjelma päättyi")
+	var text := FileAccess.get_file_as_string(paper)
+	print("--- vieras\n" + text + "---")
+	_check("VALMIS" in text and not "VIRHE" in text, "vieraan omat tarkistukset")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(paper))
+
+
+func _net_until(condition: Callable, seconds: float) -> void:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+
+
+## Pelaa omalla vuorolla taistelun loppuun. each: kutsutaan ennen jokaista omaa tekoa.
+func _net_battle(net: Node, each := Callable()) -> void:
+	await _net_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://battle.tscn" and current_scene.get("state") != null, 20)
+	var b := current_scene
+	var stuck := Time.get_ticks_msec() + 75000
+	var before := 0
+	var tried := {}
+	while is_instance_valid(b) and b == current_scene and b.state != b.State.OVER and Time.get_ticks_msec() < stuck:
+		await process_frame
+		if not is_instance_valid(b) or b != current_scene:
+			break
+		if b.state != b.State.PLAYER or not net.mine() or not net._orders.is_empty() or b.is_filming():
+			continue
+		if each.is_valid() and await each.call(b):
+			if b != current_scene or not is_instance_valid(b):
+				await _net_battle(net, each)
+				return
+			continue
+		if b.turn_number > 9 and not b._done:
+			b.player.hp = b.player.hp   # ei muutosta, taistelu vain jatkuu
+		if b._done:
+			b.give(["do", "return"])
+			continue
+		var act := _twin_pick(b)
+		var now: int = net._sum(b)
+		if now != before:
+			tried.clear()
+		before = now
+		tried[str(act)] = int(tried.get(str(act), 0)) + 1
+		if tried[str(act)] > 2:   # peli ei hyväksynyt tekoa
+			act = ["end"]
+		match act[0]:
+			"attack":
+				if b.weapon != act[2]:
+					b.give(["do", act[2]])
+				else:
+					b.give(["attack", act[1]])
+			"move": b.give(["move", act[1]])
+			"load": b.give(["do", "reload"])
+			"end": b.give(["do", "end"])
+	if current_scene == null or not is_instance_valid(b) or b != current_scene:
+		await _net_battle(net, each)
+		return
+	_check(current_scene.get("state") == Battle.State.OVER, "taistelu päättyi: vuoro %s, tila %s, tekoja %d" % [current_scene.get("turn_number"), current_scene.get("state"), net._log.size()])
+
+
+var _notes: Array = []
+var _broke := false
+var _dropped := false
+
+func _net_say(fine: bool, text: String, paper: String) -> void:
+	_notes.append(("ok    " if fine else "VIRHE ") + text)
+	var file := FileAccess.open(paper, FileAccess.WRITE)
+	file.store_string("\n".join(_notes) + "\n")
+
+
+func _net_guest() -> void:
+	Engine.time_scale = 7.0
+	await process_frame
+	Rules.section("units")["player"]["hp"] = 9000
+	var words := OS.get_environment("VERKKO").split(" ")
+	var paper := words[2]
+	var net: Node = root.get_node("Net")
+	net.trace = true
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	var own := Campaign.save_path
+	net.join("127.0.0.1", words[1], int(words[0]))
+	await _net_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://town.tscn", 30)
+	await _wait(0.8)
+	_net_say(net.together() and Campaign.seat() == 1 and Campaign.name_of(Campaign.state) == "Mary", "vieras on kaupungissa omana hahmonaan", paper)
+	_net_say(Campaign.save_path != own, "vieraan oma tallennus on turvassa", paper)
+	await _wait(1.0)
+	await _shot("187_vieras_kaupunki")
+	Campaign.state["money"] = Campaign.number("money") - 30
+	Campaign.state["bandages"] = 5
+	await _net_until(func() -> bool: return int(Campaign.state["partner"]["tnt"]) == 3, 10)
+	_net_say(Campaign.number("money") == 450 and int(Campaign.state["partner"]["tnt"]) == 3, "isännän ostos näkyy: %d" % Campaign.number("money"), paper)
+	await _net_battle(net)
+	_net_say(net._log.size() > 3, "ensimmäinen taistelu: tekoja %d, rahaa %d" % [net._log.size(), Campaign.number("money")], paper)
+	await _wait(1.0)
+	current_scene._to_town()
+	await _net_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == "res://town.tscn", 10)
+	await _wait(0.3)
+	_net_say(Campaign.name_of(Campaign.state) == "Mary" and current_scene._player.display_name == "Mary", "kaupungissa taas omana hahmona", paper)
+	await _net_until(func() -> bool: return current_scene._panel != null and current_scene._panel.get("watch") == true, 20)
+	_net_say(current_scene._panel != null and current_scene._panel.get("watch") == true, "kaverin ratsastus avaa kartan", paper)
+	var at := World.here()
+	await _net_until(func() -> bool: return World.here() != at, 20)
+	_net_say(World.here() != at, "ratsastaja liikkuu: %s -> %s" % [at, World.here()], paper)
+	await _shot("187_seuraaja")
+	await _net_until(func() -> bool: return not Campaign.state.has("at") and current_scene._panel == null, 30)
+	_net_say(current_scene._panel == null, "perillä kartta sulkeutuu", paper)
+	var mission: Dictionary = Campaign.state["missions"][-1].duplicate(true)
+	mission.merge({"objective": "kill", "kind": "bandit_camp", "difficulty": 2, "seed": 31, "elite": false, "named": false, "boss": ""}, true)
+	mission.erase("way")
+	current_scene.travel(mission)
+	var secret := words[1]
+	var trouble := func(b: Node) -> bool:
+		if not _broke and b.turn_number >= 2:
+			_broke = true
+			b.enemies[0].hp -= 7   # ero isännän peliin
+			return false
+		if _broke and not _dropped and b.turn_number >= 4:
+			_dropped = true
+			net.stop()
+			await _wait(1.0)
+			net.join("127.0.0.1", secret, int(words[0]))
+			await _net_until(func() -> bool: return net.joined and current_scene != null and current_scene.scene_file_path == "res://battle.tscn" and current_scene != b, 20)
+			return true
+		return false
+	await _net_battle(net, trouble)
+	_net_say(_broke, "eron jälkeen peli jatkui, katkaistu %s, tekoja %d" % [_dropped, net._log.size()], paper)
+	await _net_until(func() -> bool: return net.role == net.Role.NONE, 30)
+	await _wait(0.5)
+	_net_say(Campaign.save_path == own and current_scene.scene_file_path == "res://main.tscn", "isännän lopetettua valikkoon ja omiin tallennuksiin: %s %s" % [Campaign.save_path == own, current_scene.scene_file_path], paper)
+	_net_say(true, "VALMIS", paper)
+
+
+## Sama taistelu kahdesti eri nopeudella ja ruudunpäivityksellä: tulosten pitää olla samat (verkkopeli).
+func _test_twin(part: String) -> void:
+	var Dice: GDScript = load("res://scripts/dice.gd")
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	var cases: Array = [["kill", "forest_camp", 3, 77], ["rescue", "ghost_town", 2, 5], ["kill", "bandit_camp", 5, 31], ["person", "ranch", 3, 8]] if part == "twin" else [["boss", "treetops", 3, 44], ["train", "train", 2, 9], ["kill", "hill_camp", 4, 12], ["demolition", "mine", 4, 21]]
+	for case: Array in cases:
+		Dice.share(4711 + int(case[3]))
+		Campaign.start(false, {"first": "Bob", "last": "", "woman": false, "second": {"first": "Mary", "last": "", "woman": true}, "coop": true})
+		Campaign.state["hp"] = 100
+		var start: Dictionary = Campaign.state.duplicate(true)
+		var first := await _twin_run(Dice, case, start, [], 20.0, 0)
+		var second := await _twin_run(Dice, case, start, first[1], 9.0, 40)
+		var same := 0
+		while same < mini(first[0].size(), second[0].size()) and first[0][same] == second[0][same]:
+			same += 1
+		_check(same == first[0].size() and same == second[0].size(), "%s: %d tilaa samat, tekoja %d, vuoroja %d" % [case, same, first[1].size(), first[2]])
+		if same < mini(first[0].size(), second[0].size()):
+			print("ERO tekoon %d %s" % [same, first[1][same - 1] if same > 0 else "alku"])
+			for i in maxi(first[0][same].size(), second[0][same].size()):
+				var a: String = first[0][same][i] if i < first[0][same].size() else "-"
+				var b: String = second[0][same][i] if i < second[0][same].size() else "-"
+				if a != b:
+					print("  A %s\n  B %s" % [a, b])
+	Dice.unshare()
+	Engine.max_fps = 0
+
+
+func _twin_run(Dice: GDScript, case: Array, start: Dictionary, script: Array, speed: float, fps: int) -> Array:
+	Engine.time_scale = speed
+	Engine.max_fps = fps
+	Campaign.state = start.duplicate(true)
+	Dice.share(99)
+	var b := await _mission(case[0], case[2], {"kind": case[1], "seed": case[3]})
+	var prints := [b.fingerprint()]
+	var acts := []
+	while b.state != b.State.OVER and acts.size() < 90 and b.turn_number < 14:
+		await _until(func() -> bool: return b.state in [b.State.PLAYER, b.State.OVER])
+		if b.state == b.State.OVER:
+			break
+		if b._done or (not script.is_empty() and acts.size() >= script.size()):
+			break
+		var act: Array = _twin_pick(b) if script.is_empty() else script[acts.size()]
+		acts.append(act)
+		match act[0]:
+			"attack":
+				b.weapon = act[2]
+				b.mode = ""
+				await b.try_attack(act[1])
+			"move": await b.try_move(act[1])
+			"load": b.try_reload(act[1])
+			"end": b.end_turn()
+		await process_frame
+		await _until(func() -> bool: return b.state in [b.State.PLAYER, b.State.OVER])
+		prints.append(b.fingerprint())
+	return [prints, acts, b.turn_number]
+
+
+## Valinta vain taistelun tilasta, ei arvontaa.
+func _twin_pick(b: Node) -> Array:
+	var p: Unit = b.player
+	if p.actions <= 0:
+		return ["end"]
+	for foe: Unit in b.enemies:
+		if b._seen(foe) and Combat.can_see(b.grid, p.cell, foe.cell):
+			if b.turn_number % 3 == 0 and p.count("tnt") > 0 and Combat.distance(p.cell, foe.cell) > 4:
+				return ["attack", foe.cell, "tnt"]
+			if p.ammo.get("revolver", 0) > 0 and p.shots_left > 0:
+				return ["attack", foe.cell, "revolver"]
+			if p.ammo.get("revolver", 1) == 0:
+				return ["load", "revolver"]
+	if b.enemies.is_empty():
+		return ["end"]
+	var away: Dictionary = b.grid.routes_to(b.enemies[0].cell)
+	var best := p.cell
+	for c: Vector3i in b._reach["cost"]:
+		if away.get(c, INF) < away.get(best, INF) or (away.get(c, INF) == away.get(best, INF) and str(c) < str(best)):
+			best = c
+	return ["move", best] if best != p.cell else ["end"]

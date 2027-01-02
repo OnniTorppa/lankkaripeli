@@ -3,6 +3,7 @@ extends Node3D
 
 const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
+const Dice := preload("res://scripts/dice.gd")
 const Pictures := preload("res://scripts/pictures.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Unit := preload("res://scripts/unit.gd")
@@ -291,7 +292,7 @@ var deeds: Array = []            # pelaajan kaikki teot: [vuoro, ruutu, ase, tap
 
 
 func _ready() -> void:
-	rng.randomize()
+	Dice.wake(rng)
 	if mission.is_empty() and practice.has("daily"):
 		rng.seed = hash(practice["daily"])
 	begun = {"rng": {"seed": rng.seed, "state": rng.state}, "practice": practice.duplicate(true), "mission": mission.duplicate(true),
@@ -318,7 +319,7 @@ func _ready() -> void:
 	if map_kind == "":
 		map_kind = Rules.section("objectives")[_goal()].get("kinds", Maps.KINDS).pick_random()
 	if map_seed == 0:
-		map_seed = randi_range(1, 99999)
+		map_seed = 1 + Dice.number() % 99999
 	_hud.in_mission = not mission.is_empty()
 	var map := Maps.create(map_kind, map_seed, options)
 	_map = map
@@ -366,7 +367,7 @@ func _ready() -> void:
 		_cover_labels.append(label)
 	_rig.bounds = grid.size
 	_rig.focus(player.position, true)
-	_hud.command.connect(_on_command)
+	_hud.command.connect(func(id: String) -> void: give(["do", id]))
 	_show_slots()
 	_hud.add_log(map["name"] if mission.is_empty() else mission["place"])
 	if _elite:
@@ -1028,6 +1029,57 @@ func _start_player_turn() -> void:
 		return
 	_enter_player_state()
 	player_turn_started.emit()
+
+
+func _net() -> Node:
+	return get_node_or_null("/root/Net") if is_inside_tree() else null
+
+
+func _online() -> bool:
+	return _net() != null and _net().active() and not mission.is_empty()
+
+
+## Onko tämän koneen pelaajan hahmo vuorossa. Yksin pelatessa aina.
+func _my_turn() -> bool:
+	return not _online() or _net().mine()
+
+
+func is_filming() -> bool:
+	return _filming
+
+
+## Pelaajan teko. Verkkopelissä sama teko tehdään myös kaverin koneella.
+func give(act: Array) -> void:
+	if _filming:
+		_filming = false
+	elif not _online():
+		obey(act)
+	elif not _net().order(self, act) and state == State.PLAYER and not _net().mine():
+		_hud.show_hint(Lang.f("Vuorossa: %s", player.display_name))
+
+
+func obey(act: Array) -> void:
+	match act[0]:
+		"do": _on_command(str(act[1]))
+		"door": try_door(act[1])
+		"move": try_move(act[1])
+		"attack": try_attack(act[1])
+		"kit": try_kit(str(act[1]))
+
+## Taistelun tila riveinä. Verkkopelissä kumpikin kone laskee nämä ja vertaa.
+func fingerprint() -> Array[String]:
+	var out: Array[String] = ["vuoro %d tila %d noppa %d" % [turn_number, state, rng.state]]
+	var heroes: Array = [player] + ([_mate] if _mate != null else [])
+	var all: Array = enemies + friends.filter(func(f: Unit) -> bool: return not f.hero) + heroes
+	for i in all.size():
+		var unit: Unit = all[i]
+		out.append("%d %s hp %d toim %d am %s vam %s %s%s" % [i, unit.cell, unit.hp, unit.actions, unit.ammo, unit.injuries, "h" if unit.alert else "", "p" if unit.prone else ""])
+	var covers := []
+	for c: Vector3i in grid.props:
+		covers.append("%s %d" % [c, grid.props[c].hp])
+	covers.sort()
+	out.append("esteet %d %d" % [covers.size(), hash(covers)])
+	return out
 
 
 func _show_player_turn() -> void:
@@ -2499,9 +2551,11 @@ func _finish(outcome: String) -> void:
 			Campaign.note_loaded_kill(Foes.as_copy(_death["slayer"]), _death["spot"], _death["named"], _death["own"])
 		if outcome == "death":
 			_show_end(func() -> Array: return [_end_title(outcome), (Lang.again(_death["killer"]) + Lang.t("\nHahmo on haudattu hautausmaalle, ja tallennus on poistettu.") + _growth()) if ironman else (Lang.again(_death["killer"]) + _growth() + Lang.t("\nLataa tallennus ja yritä uudelleen, tai hautaa hahmo ja päätä seikkailu.")),
-					([] if ironman else [[Lang.t("Lataa tallennus"), _retry], [Lang.t("Hautaa hahmo"), _bury]]) + ([[Lang.t("Hautausmaalle"), _to_graves], [Lang.t("Päävalikko"), to_menu]] if ironman else [])])
+					[[Lang.t("Odotetaan isäntää"), func() -> void: pass]] if _online() and _net().role == _net().Role.GUEST else ([] if ironman else [[Lang.t("Lataa tallennus"), _retry], [Lang.t("Hautaa hahmo"), _bury]]) + ([[Lang.t("Hautausmaalle"), _to_graves], [Lang.t("Päävalikko"), to_menu]] if ironman else [])])
 		else:
 			_show_end(_result_page.bind(outcome, gained))
+	if _online():
+		_net().battle_ended()
 	battle_over.emit(outcome == "win")
 
 
@@ -2555,22 +2609,37 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 		text += Lang.t("\nFarmille: ") + Lang.join(", ", gained["materials"].keys().map(func(id: String) -> String: return Lang.f("%s %d", [Rules.section("building")[id]["name"].to_lower(), gained["materials"][id]])))
 	if not player.injuries.is_empty():
 		text += Lang.t("\nVammat: ") + Lang.join(", ", player.injuries.map(func(id: String) -> String: return Rules.section("injuries")[id]["name"]))
-	var buttons: Array = [[Lang.t("Palaa kaupunkiin"), func() -> void: get_tree().change_scene_to_file("res://town.tscn")]]
+	var buttons: Array = [[Lang.t("Palaa kaupunkiin"), _to_town]]
 	if outcome == "win" and mission.has("next"):
 		buttons = [[Lang.f("Jatka: osa %d / %d", [int(mission["part"]) + 1, int(mission["parts"])]), func() -> void:
-			mission = Campaign.go_on()
-			get_tree().reload_current_scene()],
+			_start_again(Campaign.go_on())],
 			[Lang.t("Palaa kaupunkiin"), func() -> void:
 			Campaign.turn_back()
-			get_tree().change_scene_to_file("res://town.tscn")]]
+			_to_town()]]
 	if Campaign.state.has("at"):
 		buttons[-1][0] = Lang.t("Palaa kartalle")
 	if mission.has("road"):
 		var road: Dictionary = mission["road"]
 		buttons.push_front([Lang.f("Jatka matkaa: %s", road["place"]), func() -> void:
-			mission = Campaign.travel(road)
-			get_tree().reload_current_scene()])
+			_start_again(Campaign.travel(road))])
+	if _online() and _net().role == _net().Role.GUEST:
+		buttons = [[Lang.t("Odotetaan isäntää"), func() -> void: pass]] if mission.has("next") or mission.has("road") else [buttons[-1]]
 	return [_end_title(outcome), text, buttons]
+
+
+## Seuraava osa tai sama taistelu uudelleen. Verkkopelissä isäntä aloittaa sen molemmille.
+func _start_again(next: Dictionary) -> void:
+	if _online():
+		_net().launch(next)
+		return
+	mission = next
+	get_tree().reload_current_scene()
+
+
+func _to_town() -> void:
+	if _online():
+		_net().to_town()
+	get_tree().change_scene_to_file("res://town.tscn")
 
 
 func _end_title(outcome: String) -> String:
@@ -2637,8 +2706,7 @@ func _pals_left() -> Array:
 
 func _retry() -> void:
 	if Campaign.resume():
-		mission = Campaign.state["mission"]
-		get_tree().reload_current_scene()
+		_start_again(Campaign.state["mission"])
 
 
 func _bury() -> void:
@@ -2997,12 +3065,12 @@ func _can_use_kit() -> bool:
 
 
 func choose_injury() -> void:
-	if state != State.PLAYER or not _can_use_kit():
+	if state != State.PLAYER or not _can_use_kit() or not _my_turn():
 		return
 	var options: Array = []
 	for id: String in Rules.curable(player.injuries):
 		var injury: Dictionary = Rules.section("injuries")[id]
-		options.append([Lang.f("%s (%s)", [injury["name"], Rules.injury_text(id, player.injuries)]), try_kit.bind(id)])
+		options.append([Lang.f("%s (%s)", [injury["name"], Rules.injury_text(id, player.injuries)]), give.bind(["kit", id])])
 	_hud.show_choice(Lang.t("Lääkärinlaukku"), Lang.t("Minkä vamman hoidat? Maksaa 2 toimintoa."), options)
 
 
@@ -7506,19 +7574,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if weapon == "" and _at_door(_door_under_mouse()):
-				try_door(_door_under_mouse())
+				give(["door", _door_under_mouse()])
 			elif weapon == "" and _is_up(_mate) and _cell_under_mouse() == _mate.cell:
-				_on_command("swap")
+				give(["do", "swap"])
 			elif weapon == "":
-				try_move(_cell_under_mouse())
+				give(["move", _cell_under_mouse()])
 			else:
-				try_attack(_cell_under_mouse())
+				give(["attack", _cell_under_mouse()])
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			var enemy := _enemy_under_mouse()
 			if enemy != null and state == State.PLAYER:
 				show_info(enemy)
 			else:
-				_on_command("cancel")
+				if not _hud.close_choice():
+					give(["do", "cancel"])
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F1:
 			_hud.toggle_help()
@@ -7529,35 +7598,35 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_8:
 				for slot: Array in _arsenal():
 					if slot[0] == OS.get_keycode_string(event.physical_keycode):
-						_on_command(slot[1])
-			KEY_Z: _on_command("swap")
-			KEY_O: _on_command("watch")
-			KEY_L: _on_command("ap")
-			KEY_K: _on_command("hook")
-			KEY_Y: _on_command("hands")
-			KEY_J: _on_command("duel")
-			KEY_P: _on_command("parry")
-			KEY_B: _on_command("douse")
-			KEY_7: _on_command("kit")
-			KEY_V: _on_command("sneak")
-			KEY_X: _on_command("prone")
-			KEY_M: _on_command("horse")
-			KEY_U: _on_command("drag")
-			KEY_G: _on_command("act")
+						give(["do", slot[1]])
+			KEY_Z: give(["do", "swap"])
+			KEY_O: give(["do", "watch"])
+			KEY_L: give(["do", "ap"])
+			KEY_K: give(["do", "hook"])
+			KEY_Y: give(["do", "hands"])
+			KEY_J: give(["do", "duel"])
+			KEY_P: give(["do", "parry"])
+			KEY_B: give(["do", "douse"])
+			KEY_7: give(["do", "kit"])
+			KEY_V: give(["do", "sneak"])
+			KEY_X: give(["do", "prone"])
+			KEY_M: give(["do", "horse"])
+			KEY_U: give(["do", "drag"])
+			KEY_G: give(["do", "act"])
 			KEY_C: _rig.focus(player.position)
 			KEY_F2:
 				Sounds.sounds = not Sounds.sounds
 				_sounds.refresh()
 				_hud.add_log(Lang.t("Äänet päällä") if Sounds.sounds else Lang.t("Äänet pois"))
 			KEY_F10: _leave()
-			KEY_H: _on_command("alt")
-			KEY_R: _on_command("reload")
+			KEY_H: give(["do", "alt"])
+			KEY_R: give(["do", "reload"])
 			KEY_TAB: _open_book()
-			KEY_SPACE: _on_command("end")
+			KEY_SPACE: give(["do", "end"])
 			KEY_F:
 				_roofs = (_roofs + 1) % 3
 				_hud.add_log([Lang.t("Katot: piilossa hahmojen päältä"), Lang.t("Katot: näkyvissä"), Lang.t("Katot: piilossa")][_roofs])
-			KEY_T:  # valaistuksen katselua varten
+			KEY_T when not _online():  # valaistuksen katselua varten
 				_set_hour(hour + 3.0)
 				if state == State.PLAYER:
 					_show_player_turn()

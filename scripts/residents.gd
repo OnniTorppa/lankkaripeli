@@ -2,6 +2,7 @@ extends Node3D
 ## Vapautetut elävät kaupungissa: kävelevät, istuvat kuistilla, juttelevat ja käyvät sisällä. He eivät varaa ruutuja.
 
 const Rules := preload("res://scripts/rules.gd")
+const Dice := preload("res://scripts/dice.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Unit := preload("res://scripts/unit.gd")
 const Voxels := preload("res://scripts/voxels.gd")
@@ -32,7 +33,7 @@ func setup(grid: Grid, map: Dictionary, people: Array, day: int, hour: float, wh
 	_map = map
 	player = who
 	_night = hour < 6.0 or hour >= 20.0
-	_dice.randomize()
+	Dice.wake(_dice)
 	_ways.region = Rect2i(0, 0, grid.size.x, grid.size.y)
 	_ways.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_ways.update()

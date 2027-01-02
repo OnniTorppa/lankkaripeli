@@ -65,6 +65,9 @@ var _carts: Dictionary = {}      # kaupan tunnus -> kärry, tyhjenee kun ikkuna 
 var _pages := {}             # kärry -> sivu, jolta se avattiin (asekauppa tai aseseppä)
 var _cart_of := ""           # kauppa, jonka kärry on auki
 var _doctor_at := 0       # lääkärin listan vieritys säilyy, kun rivi menee kärryyn
+var _net: Node
+var _friend: Unit            # verkkopelissä kaverin hahmo
+var _friend_goal := Vector3.ZERO
 var _going := ""             # paikka, johon kävellään klikkauksesta
 var _icon := Notebook.Icon.new()
 var _swap := Ui.button("", swap_hero, true, 18)   # kahden hahmon pelissä: kumpi asioi
@@ -116,6 +119,8 @@ static func _build(parent: Node3D, map: Dictionary, grid: Grid, hour: float) -> 
 
 
 func _ready() -> void:
+	_net = get_node("/root/Net")
+	_net.at_town()
 	var sounds := Sounds.new()
 	add_child(sounds)
 	sounds.loop("music")
@@ -135,6 +140,8 @@ func _ready() -> void:
 	var hour := clampf(float(Campaign.state["clock"]), 7.0, 19.0) if Campaign.state.has("clock") else 10.0 + Campaign.number("day") * 3 % 9
 	_build(self, _map, _grid, hour)
 	_dress(start)
+	if _net.together() and _net.seat() == 1:
+		_player.position.x += 1.2   # kaverukset vierekkäin
 	add_child(_stroll)
 	_stroll.arrived.connect(_arrive)
 
@@ -236,6 +243,7 @@ func _process(delta: float) -> void:
 		return   # näkymä vaihtui juuri tässä ruudussa
 	_intro = maxf(0.0, _intro - minf(delta, 0.05))   # latauksen pitkä ruutu ei syö nimiä
 	_stroll.frozen = _panel != null
+	_move_friend(delta)
 	_near = "" if _panel != null or _going != "" else _door_near()
 	if _panel == null and _at_road_end():
 		return
@@ -392,7 +400,7 @@ func _news(said := "") -> void:
 
 ## Toinen hahmo asioimaan. Kaikki ikkunat ja kaupat koskevat aina näkyvää hahmoa.
 func swap_hero() -> void:
-	if not Campaign.has_partner() or _panel != null:
+	if not Campaign.has_partner() or _panel != null or _net.together():
 		return
 	Campaign.swap_hero()
 	Campaign.save()
@@ -400,9 +408,68 @@ func swap_hero() -> void:
 	_refresh()
 
 
+# --- Kaveri verkkopelissä ---
+
+## Oma paikka kaverille: ollaanko farmilla, missä kohdassa, ja johdanko matkaa kartalla.
+func my_place() -> Array:
+	return [_at_farm, _player.position.x, _player.position.z, _panel is TravelMap and _panel.is_leading()]
+
+
+func friend_at(farm: Variant, x: Variant, z: Variant, leads: Variant) -> void:
+	if not farm is bool or not x is float or not z is float or not leads is bool or not is_finite(x) or not is_finite(z) or not Campaign.has_partner():
+		return
+	var riding: bool = _panel is TravelMap and _panel.watch
+	# Kaveri lähti ratsastamaan: mukaan kartalle. Jos molemmat lähtivät yhtä aikaa, isäntä johtaa.
+	if leads and not riding and Campaign.state.has("at") and not (my_place()[3] and _net.seat() == 0):
+		if _panel is TravelMap:
+			_panel.follow(Campaign.partner_name())
+		else:
+			open("map")
+			_panel.follow(Campaign.partner_name())
+	elif not leads and _panel is TravelMap and (riding or not Campaign.state.has("at") and _panel.leads and not _panel.is_leading()):
+		if Campaign.state.has("at"):
+			_panel.free_reins()
+		else:
+			close()
+	if _friend == null:
+		_friend = Unit.new()
+		_friend.setup("player", _player.cell, Voxels.person(Battle.player_look(Campaign.state["partner"].get("person", {}))), Ui.PAPER)
+		_friend.display_name = Campaign.partner_name()
+		_friend.heal(0)
+		add_child(_friend)
+		_friend.hide_marker()
+		_friend.position = Vector3(x, _player.position.y, z)
+	_friend.visible = farm == _at_farm and not leads and not Campaign.state.has("at")
+	_friend_goal = Vector3(x, _friend.position.y, z)
+
+
+func _move_friend(delta: float) -> void:
+	if _friend == null:
+		return
+	if not _net.together():
+		_friend.queue_free()
+		_friend = null
+		_refresh()
+		return
+	var way := _friend_goal - _friend.position
+	if way.length() > 4.0:
+		_friend.position = _friend_goal
+	elif way.length() > 0.03:
+		_friend.roam(way * minf(1.0, delta * 9.0), delta)
+	else:
+		_friend.stand()
+
+
+## Kaverin teot muuttivat yhteisiä tietoja.
+func friend_changed() -> void:
+	if _panel is TravelMap:
+		return   # kartta lukee tiedot itse
+	_refresh()
+
+
 func _refresh() -> void:
 	var s := Campaign.state
-	_swap.visible = Campaign.has_partner() and _panel == null
+	_swap.visible = Campaign.has_partner() and _panel == null and not _net.together()
 	if Campaign.has_partner():
 		_swap.text = Lang.f("Vaihda: %s", Campaign.partner_name())
 		_swap.reset_size()
@@ -567,6 +634,9 @@ func _leave(mission: Dictionary) -> void:
 
 
 func travel(mission: Dictionary) -> void:
+	if _net.active():
+		_net.depart(mission)
+		return
 	Battle.mission = Campaign.travel(mission)
 	get_tree().change_scene_to_file("res://battle.tscn")
 

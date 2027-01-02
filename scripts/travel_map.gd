@@ -31,6 +31,9 @@ static var _mesh: ArrayMesh            # maailma on aina sama, joten malli tehd�
 static var _models: Dictionary = {}
 
 var fast := false
+var leads := false                     # l채hdettiin itse liikkeelle
+var watch := false                     # verkkopeli: kaveri ohjaa matkaa
+var _cover: Control
 var _missions: Array
 var _selected := -1
 var _details := VBoxContainer.new()
@@ -349,6 +352,8 @@ func is_moving() -> bool:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if watch:
+		return
 	var click := event as InputEventMouseButton
 	if click == null or not click.pressed or _met or click.position.x > size.x - SIDE:
 		return
@@ -413,13 +418,51 @@ func camp() -> void:
 
 
 func _start() -> void:
+	leads = true
 	if not World.is_away():
 		Campaign.state["clock"] = World.clock()
 		Campaign.state["at"] = [World.TOWN.x, World.TOWN.y]
 		select(_selected)   # ruksi pois matkan ajaksi
 
 
+## Johdetaanko matkaa juuri nyt. Kun johtaja pys채htyy, kumpikin voi jatkaa.
+func is_leading() -> bool:
+	return leads and not watch and (is_moving() or _met) and Campaign.state.has("at")
+
+
+## Kaveri ratsastaa edell채: t채m채 n채kym채 seuraa.
+func follow(leader: String) -> void:
+	stop()
+	_met = false
+	watch = true
+	_cover = ColorRect.new()
+	_cover.color = Color(0, 0, 0, 0.001)
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_cover)
+	var words := Ui.label(Lang.f("%s ratsastaa edell채", leader), 26, Ui.GOLD)
+	words.add_theme_constant_override("outline_size", 9)
+	_cover.add_child(words)
+	words.position = Vector2(24, 76)
+
+
+## Matkan johtaja pys채htyi pois kartalta: ohjat ovat taas vapaat.
+func free_reins() -> void:
+	watch = false
+	leads = false
+	_spot = Vector2(World.here())
+	select(-1)
+	if _cover != null:
+		_cover.queue_free()
+		_cover = null
+
+
 func _process(delta: float) -> void:
+	if watch:
+		if is_inside_tree():
+			_spot = _spot.lerp(Vector2(World.here()), minf(1.0, delta * 4.0))
+			_update_view()
+		return
 	if is_moving() and not _met:
 		_start()
 		var time := delta * RATE * (3.0 if fast else 1.0) * (2.0 if _until > 0.0 else 1.0)
