@@ -196,6 +196,9 @@ func _dress(at: Vector3i) -> void:
 		_player.queue_free()
 	_player = Unit.new()
 	_player.setup("player", at, Voxels.person(Battle.player_look(Campaign.state.get("person", {}))), Ui.PAPER)
+	_player.scars = Campaign.state["scars"]
+	_player.injuries = Campaign.state["injuries"]
+	_player.show_hurt()
 	if Campaign.name_of(Campaign.state) != "":
 		_player.display_name = Campaign.name_of(Campaign.state)
 		_player.heal(0)
@@ -477,6 +480,7 @@ func open(id: String) -> void:
 				_panel.add_child(Poster.new(poster, gray, show_map)), show_map)
 		"pals": _pals()
 		"black": _black_market()
+		"materials": _materials()
 		"store": _store()
 		"doctor": _doctor()
 		"book", "perks", "arms", "craft", "person", "info": _book("" if id == "book" else id)
@@ -548,6 +552,9 @@ func _do(id: String, action: Callable, said: String) -> void:
 	var before := Campaign.number("money")
 	if action.call() != false:
 		_news(said)
+	_player.injuries = Campaign.state["injuries"]
+	_player.scars = Campaign.state["scars"]
+	_player.show_hurt()
 	if Campaign.number("money") != before:
 		_sounds.play("cash", _camera.global_position + _camera.global_basis * Vector3(0, -2, -8))
 	open(id)
@@ -827,7 +834,7 @@ func _retrain(index: int, tree: String, picked := "", fresh := false) -> void:
 func _black_market() -> void:
 	var box := _shop_window("black", Lang.t("Pimeä kauppa"), 1040)
 	for id: String in Rules.section("gear"):
-		if Rules.section("gear")[id].get("rare", false):
+		if Rules.section("gear")[id].get("rare", false) and (not Rules.section("gear")[id].has("scarce") or Campaign.state.get("armour_sale", false) or id in Campaign.state["gear"]):
 			_gear_row(box, id, "black")
 	var shelf: Array = Campaign.state["guns"].get("black", [])
 	for i in shelf.size():
@@ -858,8 +865,34 @@ func _store() -> void:
 	for id: String in Rules.section("gear"):
 		if not Rules.section("gear")[id].get("rare", false):
 			_gear_row(box, id, "store")
+	var doors: Array = []
+	if not Rules.section("farm").keys().all(Campaign.has_room):
+		doors.append(Ui.button(Lang.t("Rakennustarvikkeet"), open.bind("materials")))
 	if Campaign.effects().has("black"):
-		box.add_child(Ui.button(Lang.t("Takahuone"), open.bind("black")))
+		doors.append(Ui.button(Lang.t("Takahuone"), open.bind("black")))
+	if not doors.is_empty():
+		box.add_child(Ui.row(doors))
+
+
+## Tarvikkeet farmin huoneisiin. Ne viedään suoraan farmille.
+func _materials() -> void:
+	var box := _begin(Lang.t("Rakennustarvikkeet"), 820)
+	box.add_child(_money())
+	box.add_child(Ui.label(Lang.t("Tarvikkeet viedään suoraan farmillesi."), 18))
+	var batch := int(Rules.section("supplies")["batch"])
+	for id: String in Rules.section("building"):
+		box.add_child(Ui.offer(Lang.f("%s %d", [Rules.section("building")[id]["name"], batch]), Lang.f("Farmilla %d", Campaign.material(id)),
+				Ui.deal(Campaign.material_price(id), Campaign.number("money"), Lang.t("Osta"), _do.bind("materials", Campaign.buy_material.bind(id), Lang.t("Tarvikkeet lähtivät farmille")))))
+	for id: String in Rules.section("farm"):
+		if not Campaign.has_room(id):
+			box.add_child(Ui.label(Lang.f("%s: %s", [Rules.section("farm")[id]["name"], _needs(id)]), 16, Ui.FADED.lightened(0.25), 760))
+	box.add_child(Ui.button(Lang.t("Takaisin"), open.bind("store")))
+
+
+## "lankkuja 4 / 10, nauloja 5 / 5"
+static func _needs(id: String) -> String:
+	var needs: Dictionary = Rules.section("farm")[id]["needs"]
+	return Lang.join(", ", needs.keys().map(func(what: String) -> String: return Lang.f("%s %d / %d", [Rules.section("building")[what]["name"].to_lower(), mini(Campaign.material(what), int(needs[what])), int(needs[what])])))
 
 
 ## Lääkärin kauppa: tarvikkeet ja vammat samaan kärryyn. Vamma paranee, kun kärry maksetaan.
@@ -902,6 +935,14 @@ func _doctor() -> void:
 func _wound_row(box: Control, all: Array, at: int, kind: String, pal: int) -> void:
 	var id: String = all[at]
 	var injury: Dictionary = Rules.section("injuries")[id]
+	if injury.get("only", "") == "limb":
+		var whose: String = injury["name"] if pal < 0 else Lang.f("%s: %s", [Campaign.name_of(Campaign.state["pals"][pal]), injury["name"].to_lower()])
+		var fit: Control = Control.new()
+		if id in ["kasi_pois", "jalka_pois"]:
+			var credit := Campaign.on_credit(pal)
+			fit = Ui.deal(Campaign.limb_price(), Campaign.limb_price() if credit else _cart("doctor").left(), Lang.t("Velaksi") if credit else Lang.t("Puukäsi") if id == "kasi_pois" else Lang.t("Puujalka"), _do.bind("doctor", Campaign.fit_limb.bind(id, pal), Lang.t("Uusi raaja on paikallaan")))
+		box.add_child(Ui.offer(whose, Rules.injury_text(id, all), fit, Pictures.of(id)))
+		return
 	var add := _add_button("doctor", kind, id, pal)
 	if _cart("doctor").count(kind, id, pal) > all.slice(0, at).count(id):
 		add = Ui.deal(Campaign.doctor_price(), _cart("doctor").left(), "", func() -> void: pass, Lang.t("Kärryssä"))
@@ -1036,7 +1077,8 @@ func _room(id: String) -> void:
 	box.add_child(_money())
 	box.add_child(Ui.label(room["text"], 20, Ui.PAPER, 580))
 	if not done:
-		box.add_child(Ui.deal(int(room["price"]), Campaign.number("money"), Lang.t("Rakenna uudelleen"), _build_room.bind(id)))
+		box.add_child(Ui.label(Lang.f("Tarvikkeet: %s", _needs(id)), 18, Ui.PAPER, 580))
+		box.add_child(Ui.deal(int(room["price"]), Campaign.number("money"), Lang.t("Rakenna uudelleen"), _build_room.bind(id), "" if Campaign.lacking(id).is_empty() else Lang.t("Tarvikkeita puuttuu")))
 	elif id == "bed":
 		box.add_child(Ui.label(Lang.f("HP %d / %d", [Campaign.number("hp"), Campaign.max_hp()]), 20))
 		box.add_child(Ui.button(Lang.t("Nuku") if Campaign.can_sleep() else Lang.t("Et ole väsynyt"), _sleep.bind("bed", _rest.bind(true), Lang.t("Nukuit hyvin")), Campaign.can_sleep()))

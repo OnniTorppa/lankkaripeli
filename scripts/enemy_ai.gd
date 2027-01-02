@@ -61,6 +61,8 @@ static func fear(unit: Unit) -> float:
 
 
 static func is_retreating(unit: Unit) -> bool:
+	if unit.arms() == 0:
+		return true   # ilman käsiä ei voi taistella
 	# Loputon pakoilu ei johda mihinkään: hetken päästä haavoittunutkin palaa.
 	if unit.idle_turns > int(Rules.section("ai")["retreat_turns"]):
 		return false

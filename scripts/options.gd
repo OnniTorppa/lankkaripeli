@@ -3,6 +3,7 @@ extends RefCounted
 
 const Lang := preload("res://scripts/lang.gd")
 const Sounds := preload("res://scripts/sounds.gd")
+const Settings := preload("res://scripts/settings.gd")
 const Ui := preload("res://scripts/ui.gd")
 const FullScreenMode := preload("res://scripts/screen.gd")
 
@@ -22,7 +23,10 @@ static func buttons(speaker: Sounds, redraw: Callable, translated := Callable())
 	var full := Ui.button(Watch.words(), FullScreenMode.toggle)
 	full.add_child(Watch.new())
 	var out: Array = [Ui.button(Lang.f("Äänet: %s", (Lang.t("päällä") if Sounds.sounds else "pois")), switch.bind(false)),
-			Ui.button(Lang.f("Musiikki: %s", (Lang.t("päällä") if Sounds.music else "pois")), switch.bind(true)), full]
+			Ui.button(Lang.f("Musiikki: %s", (Lang.t("päällä") if Sounds.music else "pois")), switch.bind(true)), full,
+			Ui.button(Lang.f("Vammat ja arvet: %s", (Lang.t("näkyvät") if Settings.wounds() else "piilossa")), func() -> void:
+				Settings.set_wounds(not Settings.wounds())
+				redraw.call())]
 	if Lang.options().size() > 1:
 		out.append(Ui.language(func() -> void:
 			Lang.switch()

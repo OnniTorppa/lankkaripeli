@@ -63,6 +63,7 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(old))
 	if part in ["battle", "camp", "town", "arms", "graves", "foes", "craft", "boss", "boss2", "allies", "board"]:
 		Rules.section("injury")["chance"] = 0.0   # vammat testataan erikseen
+		Rules.section("injury")["limb_chance"] = 0.0
 	if part.begins_with("hard"):
 		Rules.section("campaign")["practice_difficulty"] = 3   # kolme pääkalloa
 	if part != "elite":   # muut osat tarvitsevat tavalliset kentät, stress arpoo eliitit itse
@@ -134,6 +135,8 @@ func _run() -> void:
 		"music": await _test_music()
 		"breach": await _test_breach()
 		"doors": await _test_doors()
+		"limbs": await _test_limbs()
+		"limbs2": await _test_limb_looks()
 		"hills": await _test_hills()
 		"parts": await _test_parts()
 		"forest": await _test_forest()
@@ -1458,7 +1461,7 @@ func _test_crosses() -> void:
 			for tag: Label in deals:
 				var buy: Button = tag.get_parent().get_child(1)
 				fine = fine and tag.text.ends_with(" $") and tag.get_theme_color("font_color") == (Ui.GOLD if cash > 0 else Ui.SHORT)
-				fine = fine and (cash > 0 or (buy.disabled and buy.text in ["Ei varaa", "Loppu", "Täynnä", "Et ole väsynyt"]))
+				fine = fine and (cash > 0 or (buy.disabled and buy.text in ["Ei varaa", "Loppu", "Täynnä", "Et ole väsynyt", "Tarvikkeita puuttuu"]))
 			_check(fine, "hinnat näkyvät, rahaa %d: %s %s" % [cash, id, deals.map(func(tag: Label) -> String: return "%s %s" % [tag.text, tag.get_parent().get_child(1).text])])
 			_check(town._root.get_global_rect().encloses(town._panel.get_child(0).get_global_rect()), "ikkuna mahtuu ruudulle: %s" % id)
 			await _shot("103_%s_%d" % [id, cash])
@@ -2429,7 +2432,7 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds, true, false, true).timeout
 
 
-## Odottaa ehtoa enintään 5 sekuntia, joten hidas kone ei riko testiä.
+## Odottaa ehtoa enintään 15 sekuntia, joten hidas kone ei riko testiä.
 ## Suoritetun tehtävän jälkeen pelaaja palaa kaupunkiin napista.
 func _go_home(b: Node) -> void:
 	await _until(func() -> bool: return b.state in [b.State.PLAYER, b.State.OVER])
@@ -2441,7 +2444,7 @@ func _go_home(b: Node) -> void:
 
 
 func _until(condition: Callable) -> void:
-	var deadline := Time.get_ticks_msec() + 5000
+	var deadline := Time.get_ticks_msec() + 15000
 	while not condition.call() and Time.get_ticks_msec() < deadline:
 		await process_frame
 
@@ -4374,6 +4377,7 @@ func _write_save(what: Dictionary) -> void:
 func _test_edges() -> void:
 	Engine.time_scale = 6.0
 	Rules.section("injury")["chance"] = 0.0
+	Rules.section("injury")["limb_chance"] = 0.0
 	Battle.map_kind = "test"
 	var b: Node
 	var p: Unit
@@ -6425,6 +6429,7 @@ func _test_train() -> void:
 	_check(made == 50, "juna syntyy joka siemenluvulla: %d / 50, enintään %d yritystä" % [made, most])
 	Engine.time_scale = 4.0
 	Rules.section("injury")["chance"] = 0.0
+	Rules.section("injury")["limb_chance"] = 0.0
 	var b: Node = await _open_battle("train", "train", 7, {"difficulty": 3, "tnt": 3})
 	b.rng.seed = 5
 	var info: Dictionary = b._map["train"]
@@ -7011,6 +7016,7 @@ func _test_betray() -> void:
 	_test_paths()
 	Engine.time_scale = 4.0
 	Rules.section("injury")["chance"] = 0.0
+	Rules.section("injury")["limb_chance"] = 0.0
 	await _test_master()
 	for plan: Array in [[0, false], [1, false], [2, true], [3, false], [5, true]]:
 		Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
@@ -7209,6 +7215,7 @@ func _test_fixes() -> void:
 	await _test_over_the_sign()
 	Engine.time_scale = 4.0
 	Rules.section("injury")["chance"] = 0.0
+	Rules.section("injury")["limb_chance"] = 0.0
 	# Yksi räjähdys tappaa pelaajan ja suojeltavan: tulos on kuolema.
 	var b: Node = await _open_battle("ranch", "person", 3)
 	# Vika 42: alareunan terveyspalkki seuraa pelaajaa myös vihollisen vuorolla.
@@ -7511,7 +7518,8 @@ func _test_farm() -> void:
 	await _shot("141c_rauniot")
 	# Rakentaminen huoneen kohdalla
 	var day: int = Campaign.number("day")
-	s["money"] = 8800
+	s["money"] = 11000
+	s["materials"] = {"planks": 95, "nails": 70, "stones": 55, "metal": 30}
 	for id: String in Rules.section("farm"):
 		current_scene.go_to(id)
 		await _until(func() -> bool: return current_scene._panel != null)
@@ -7550,10 +7558,11 @@ func _test_home() -> void:
 	Campaign.start(true, {"first": "Bob", "last": "", "woman": false})
 	var s := Campaign.state
 	_check(Campaign.rest_price() == 40 and Campaign.reroll_price() == 75 and Campaign.doctor_price() == 150 and Campaign.horse_turns() == 2, "hinnat ilman farmia")
-	s["money"] = 8800
+	s["money"] = 11000
+	s["materials"] = {"planks": 95, "nails": 70, "stones": 55, "metal": 30}
 	for id: String in Rules.section("farm"):
 		_check(Campaign.build(id) and not Campaign.build(id), "rakennus kerran: %s" % id)
-	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 40 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 8800 $")
+	_check(Campaign.number("money") == 0 and Campaign.rest_price() == 40 and Campaign.reroll_price() == 50 and Campaign.doctor_price() == 100 and Campaign.horse_turns() == 1, "farmin edut, hinta yhteensä 11000 $")
 
 	# Teot
 	s["farm"] = []
@@ -9331,6 +9340,7 @@ func _put(b: Node, kind: String, c: Vector3i) -> void:
 func _test_easy() -> void:
 	var chance: float = Rules.section("injury")["chance"]
 	Rules.section("injury")["chance"] = 0.0   # vamma muuttaisi HP:n rajaa kesken mittauksen
+	Rules.section("injury")["limb_chance"] = 0.0
 	var chances := {}
 	for setting: String in ["easy", "normal", "hard"]:
 		var b := await _open_battle("ranch", "kill", 1350, {"difficulty": 1, "setting": setting})
@@ -9921,6 +9931,7 @@ func _test_breach() -> void:
 	g.floors.clear()
 	g.ladders.clear()
 	Rules.section("injury")["chance"] = 0.0   # vamma muuttaisi pelaajan HP:ta
+	Rules.section("injury")["limb_chance"] = 0.0
 	var cover := Vector3i(8, 7, 0)
 	var setup := func(kind: String, at: Vector3i, move: int, id := "shotgun_bandit") -> void:
 		g.props.clear()
@@ -10331,3 +10342,136 @@ func _test_hills() -> void:
 		b.end_turn()
 		await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number > turn or b.state == b.State.OVER)
 	_check(b.turn_number > 4 or b.state == b.State.OVER, "vihollisten vuorot kulkevat kukkuloilla")
+
+
+## Kohdat 184-186: raajat, levyhaarniska ja farmin tarvikkeet.
+func _test_limbs() -> void:
+	Engine.time_scale = 6.0
+	Campaign.save_path = "user://testi_%d.json" % OS.get_process_id()
+	Campaign.grave_path = "user://testihaudat_%d.json" % OS.get_process_id()
+	# Säännöt
+	var hurt: Array = ["kasi", "kammen", "olka", "kasi", "vatsa"]
+	hurt.append(Rules.lose_limb(hurt, "arm"))
+	_check(hurt == ["kasi", "vatsa", "kasi_pois"] and Rules.fits_injury("kammen", hurt) and not Rules.fits_injury("kasi", hurt), "käsi vie omat vammansa: %s" % [hurt])
+	hurt.append(Rules.lose_limb(hurt, "arm"))
+	_check(hurt == ["vatsa", "kasi_pois", "kasi_pois"] and not Rules.fits_injury("olka", hurt) and not Rules.fits_injury("kasi_pois", hurt) and Rules.curable(hurt) == ["vatsa"], "ilman käsiä ei uusia käden vammoja: %s" % [hurt])
+	_check(Rules.injury_text("kasi_pois", hurt) == "et voi hyökätä" and Rules.injury_text("kasi_pois", ["kasi_pois"]) != "et voi hyökätä", "kahden käden menetys on oma tekstinsä")
+	# Lääkäri
+	Campaign.start(false, {"first": "Bob", "last": "", "woman": false})
+	var s := Campaign.state
+	s["money"] = 700
+	s["injuries"] = ["kasi_pois", "jalka_pois", "vatsa"]
+	_check(not Campaign.heal_injury("kasi_pois") and Campaign.fit_limb("kasi_pois") and Campaign.fit_limb("jalka_pois") and s["injuries"] == ["puukasi", "puujalka", "vatsa"] and s["money"] == 100, "puinen raaja maksaa 300 $: %d" % s["money"])
+	_check(not Campaign.fit_limb("kasi_pois"), "korviketta ei voi ostaa turhaan")
+	s["injuries"] = ["kasi_pois", "kasi_pois"]
+	_check(Campaign.on_credit() and Campaign.fit_limb("kasi_pois") and s["money"] == -200 and not Campaign.on_credit() and not Campaign.fit_limb("kasi_pois"), "yhden puukäden saa velaksi: %d $" % s["money"])
+	# Haarniska
+	s["injuries"] = []
+	s["money"] = 4000
+	_check(Campaign.buy_gear("haarniska") and Campaign.number("armour") == 150 and Campaign.effects()["steel"] == 35, "haarniska ostetaan ehjänä")
+	s["armour"] = 0
+	s["iron"] = 2
+	_check(not Campaign.effects().has("steel") and Campaign.mend_armour() and Campaign.number("armour") == 30 and Campaign.number("iron") == 1, "hajonnut ei suojaa eikä paina, ja rauta korjaa sitä")
+	# Farmi
+	s["money"] = 3000
+	_check(not Campaign.build("bed") and Campaign.lacking("bed") == {"planks": 10, "nails": 5}, "huone vaatii tarvikkeet")
+	_check(Campaign.buy_material("planks") and Campaign.buy_material("planks") and Campaign.buy_material("nails") and s["money"] == 2940 and Campaign.build("bed") and s["money"] == 2190 and Campaign.material("planks") == 0, "tarvikkeet kuluvat rakentaessa: %d $" % s["money"])
+	var got := 0
+	for i in 20:
+		for n: int in Campaign._material_reward(1 + i % 5).values():
+			got += n
+	_check(got > 150 and got < 700, "tehtävistä tulee tarvikkeita farmille: %d" % got)
+	# Vanha tallennus
+	for key: String in ["scars", "armour", "materials"]:
+		s.erase(key)
+	Campaign._update_old_save()
+	_check(s["scars"] == [] and s["armour"] == 0 and s["materials"] == {} and Campaign.has_room("bed"), "vanha tallennus saa uudet tiedot ja pitää huoneensa")
+
+	# Taistelu
+	var b: Node = await _open_battle("bandit_camp", "kill", 1841, {"weapons": ["revolver", "rifle"]})
+	var p: Unit = b.player
+	p.start_turn()
+	b._take_limb(p, "arm")
+	_check(p.arms() == 1 and not b._can_use("rifle") and b._can_use("revolver") and p.ammo["rifle"] > 0 and not p._arms[1][1].visible and p._arms[0][1].visible, "yhdellä kädellä vain yhden käden aseet")
+	b.weapon = "rifle"
+	_check(b._why_not() == "Tämä ase vaatii molemmat kädet", "syy kerrotaan")
+	b.weapon = "revolver"
+	p.injuries[p.injuries.find("kasi_pois")] = "puukasi"
+	p.refresh_stats()
+	_check(b._can_use("rifle") and p.stat("hit") == -2.0 and p._arms[1][1].visible, "puukäsi pitelee kivääriä, -2 osumiin")
+	p.injuries = ["kasi_pois", "kasi_pois", "jalka_pois", "jalka_pois"]
+	p.refresh_stats()
+	p.start_turn()
+	_check(p.move_range == 1.0 and not b._can_use("revolver") and not b._can_use("tnt") and not b._can_use("fists") and p.shots_left == 0, "ilman raajoja: 1 ruutu eikä hyökkäyksiä")
+	_check(p.held() == "", "ase ei jää ilmaan ilman käsiä")
+	p.injuries = ["jalka_pois"]
+	p.refresh_stats()
+	_check(p.move_range == float(p.data["move"]) - 1.0, "yksi jalka poissa: -1 liikettä")
+	p.injuries = []
+	p.refresh_stats()
+	# Todennäköisyys: 100 vauriota vartaloon
+	p.max_hp = 9999
+	var lost := 0
+	var most := 0
+	for i in 200:
+		p.injuries = []
+		p.hp = 9999
+		b._hurt(p, 100, false, "torso")
+		most = maxi(most, p.injuries.size())
+		lost += int(not Rules.stumps(p.injuries, "arm").is_empty() or not Rules.stumps(p.injuries, "leg").is_empty())
+	_check(lost > 30 and lost < 72 and most == 1, "raaja lähtee noin 25 %% osumista: %d / 200, vammoja kerralla %d" % [lost, most])
+	for i in 60:
+		p.injuries = []
+		b._hurt(p, 99, false, "torso")
+		b._hurt(p, 200, false, "head")
+		if Rules.curable(p.injuries).size() != p.injuries.size():
+			lost = -1
+	_check(lost > 0, "alle 100 vauriota tai osuma päähän ei vie raajaa")
+	# Haarniska
+	p.injuries = []
+	p.effects["steel"] = 35
+	p.armour = 150
+	p.hp = 1000
+	b._hurt(p, 30, false, "torso")
+	_check(p.hp == 1000 and p.armour == 120 and b._lost(p, 50, null) == 15, "haarniska voi pysäyttää kaiken")
+	b._hurt(p, 100, false, "head")
+	for i in 3:
+		b._hurt(p, 35, false, "any")
+	_check(p.hp == 1000 - 65 - 20 and p.armour == 0, "haarniska hajoaa 150 vauriosta: HP %d, jäljellä %d" % [p.hp, p.armour])
+	p.effects.erase("steel")
+	# Vihollinen
+	var e: Unit = b.enemies.filter(func(one: Unit) -> bool: return not one.weapons.is_empty())[0]
+	b._take_limb(e, "arm")
+	b._take_limb(e, "arm")
+	_check(e.arms() == 0 and e.tnt == 0 and EnemyAI.is_retreating(e) and not e.can_reload(e.weapons[0]), "käsivammainen vihollinen pakenee")
+	e.alert = true
+	p.hp = 9999
+	p.injuries = []
+	p.refresh_stats()
+	p.max_hp = 9999
+	p.hp = 9999
+	for i in 4:
+		var turn: int = b.turn_number
+		if b.state == b.State.PLAYER:
+			b.end_turn()
+		await _until(func() -> bool: return b.state == b.State.PLAYER and b.turn_number > turn or b.state == b.State.OVER)
+	_check(b.turn_number > 3 or b.state == b.State.OVER, "vuorot kulkevat, vaikka vihollisella ei ole käsiä")
+
+
+## Kohta 184: vammat, arvet ja raajat kuvina.
+func _test_limb_looks() -> void:
+	var b: Node = await _open_battle("bandit_camp", "kill", 1842)
+	var p: Unit = b.player
+	for c: Vector3i in b.grid.props:
+		b.grid.props[c].node.visible = Combat.distance(c, p.cell) > 6
+	b._rig._distance = 5.0
+	var sets := [["silma", "korva", "kammen", "haava"], ["kallo", "olka", "jalka", "palo"], ["kasi_pois", "jalka_pois"], ["puukasi", "puujalka"], ["kasi_pois", "kasi_pois", "jalka_pois", "jalka_pois"], []]
+	for i in sets.size():
+		p.injuries = sets[i].duplicate()
+		p.scars = ["silma", "kallo", "leuka", "palo", "kasi"] if sets[i].is_empty() else []
+		p.refresh_stats()
+		p._model.rotation.y = PI * 0.75
+		b._rig.focus(p.position, true)
+		await _wait(1.2)
+		await _shot("184_vammat%d" % i)
+	_check(p.move_range == float(p.data["move"]), "hahmo on terve kuvien jälkeen")

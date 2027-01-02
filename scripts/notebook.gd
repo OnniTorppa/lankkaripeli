@@ -335,6 +335,10 @@ func _gun(id: String, buttons: Array) -> VBoxContainer:
 func _craft() -> void:
 	var columns := [_column(0, Lang.t("Valmistus")), _column(1)]
 	columns[0].add_child(Ui.label(Lang.f("Kangas %d   Ruuti %d   Rauta %d   Viski %d", ["cloth", "powder", "iron", "alcohol"].map(Campaign.number)), 19))
+	if "haarniska" in Campaign.state["gear"]:
+		var most := int(Rules.section("supplies")["armour"])
+		columns[1].add_child(Ui.row([Ui.label(Lang.f("Levyhaarniska: kestävyys %d / %d", [Campaign.number("armour"), most]), 17, Ui.FADED, 300),
+				Ui.button(Lang.t("Korjaa: 1 rauta"), _do.bind("craft", Campaign.mend_armour, Lang.t("Korjasit haarniskaa")), Campaign.can_mend_armour(), 16)], 10))
 	var recipes: Array = Rules.section("recipes").keys()
 	for i in recipes.size():
 		var id: String = recipes[i]

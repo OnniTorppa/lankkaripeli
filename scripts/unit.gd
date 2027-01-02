@@ -12,6 +12,8 @@ const Lang := preload("res://scripts/lang.gd")
 const Rules := preload("res://scripts/rules.gd")
 const Prop := preload("res://scripts/prop.gd")
 const Voxels := preload("res://scripts/voxels.gd")
+const Hurt := preload("res://scripts/hurt.gd")
+const Settings := preload("res://scripts/settings.gd")
 
 # Animaatioiden kestot sekunteina, eivät vaikuta sääntöihin.
 const STEP_TIME := 0.24   # per ruutu
@@ -74,6 +76,13 @@ var tnt := 0
 var bandages := 0
 static var foe_rules: Dictionary = {}   # vaikeustason muutos vihollisille: {"hit": -2, "damage": 0.75} (kohta 135)
 var effects: Dictionary = {}   # perkit, varusteet tai vaikeustaso: {"hit": 1, ...}
+var scars: Array = []          # parannetut vammat, näkyvät arpina
+var armour := 0                # levyhaarniskan jäljellä oleva kestävyys
+var _parts: Dictionary = {}
+var _torso: MeshInstance3D
+var _marked := ""             # mitkä vammat mallissa jo näkyvät
+var _limp := Vector2.ONE       # askeleen pituus: vasen, oikea jalka
+var _low := 0.0                # ilman jalkoja vartalo on alempana
 var injuries: Array = []       # vammojen tunnukset
 var alert := false             # onko vihollinen huomannut pelaajan
 var home: Vector3i
@@ -215,7 +224,9 @@ func setup(id: String, start: Vector3i, parts: Dictionary, color: Color) -> void
 	_stance.add_child(_model)
 	_girth = parts.get("girth", Vector2.ZERO)
 	_hang = HANG + Vector3(_girth.x, 0, 0)
-	_add_piece(parts.get("body", {}), Voxels.CENTERED)
+	_parts = parts
+	add_to_group("people")
+	_torso = _add_piece(parts.get("body", {}), Voxels.CENTERED)
 	_left = _add_leg(parts.get("left", {}))
 	_right = _add_leg(parts.get("right", {}))
 	for arm: Array in _arms:
@@ -328,6 +339,7 @@ func equip(new_effects: Dictionary, new_injuries: Array) -> void:
 	for weapon: String in weapons:
 		fill(weapon)
 	open_wounds(injuries)
+	drop_useless()
 	_draw_bar(hp)
 
 
@@ -355,10 +367,94 @@ func refresh_stats() -> void:
 	_refresh_move()
 	max_hp = Rules.max_hp(int(data["hp"]), effects, injuries)
 	hp = mini(hp, max_hp)
+	show_hurt()
+
+
+# --- Raajat ---
+
+func arms() -> int:
+	return 2 - Rules.missing(injuries, "arm")
+
+
+## Kahden käden ase vaatii molemmat kädet. Ilman käsiä ei voi hyökätä.
+func can_hold(id: String) -> bool:
+	return arms() > (1 if Rules.weapon(id).get("class", "") == "two" else 0)
+
+
+## Tekoäly ei yritä ampua aseella, jota se ei voi enää pitää kädessä.
+func drop_useless() -> void:
+	if unit_id == "player" or arms() == 2:
+		return
+	for id: String in weapons:
+		if not can_hold(id):
+			ammo[id] = 0
+	if arms() == 0:
+		tnt = 0
+		for id: String in ["smoke", "fire", "nail"]:
+			items.erase(id)
+		shots_left = 0
+
+
+## Vammat, arvet ja puiset raajat malliin. Puuttuva raaja näkyy aina, muut asetuksen mukaan.
+func show_hurt() -> void:
+	if _parts.is_empty() or not _parts.has("arm_fore") or _torso == null:
+		return
+	var on := Settings.wounds()
+	var key := "%s %s %s" % [injuries, scars, on]
+	if key == _marked or (_marked == "" and injuries.is_empty() and scars.is_empty()):
+		return
+	_marked = key
+	var seen: Array = injuries if on else injuries.filter(func(id: String) -> bool: return Rules.section("injuries")[id].get("only", "") == "limb")
+	var old: Array = scars if on else []
+	var skin: Color = _parts["arm_fore"].get(Vector3i(0, -6, 0), Color("d9a077"))
+	_reshape(_torso, Hurt.body(_parts["body"], seen, old, skin))
+	var arms_gone := Rules.stumps(injuries, "arm")
+	for i in 2:
+		var side: Array = _arms[1 - i]   # vasen menee ensin, jotta ase pysyy oikeassa kädessä
+		var state: String = arms_gone[i] if i < arms_gone.size() else ""
+		var made := Hurt.arm(_parts["arm_upper"], _parts["arm_fore"], state, i - arms_gone.size(), seen, old, skin)
+		_reshape(side[0], made[0])
+		_reshape(side[1], made[1])
+		side[1].visible = not made[1].is_empty()
+	var legs_gone := Rules.stumps(injuries, "leg")
+	_limp = Vector2.ONE
+	for i in 2:
+		var state: String = legs_gone[i] if i < legs_gone.size() else ""
+		var hurt := "jalka" in injuries and i == legs_gone.size()
+		if state != "" or hurt:
+			_limp[i] = 0.35
+		_reshape_leg(i, Hurt.leg(_parts["left" if i == 0 else "right"], state, hurt and on))
+	_low = -6.0 * Voxels.PERSON_SIZE if Rules.missing(injuries, "leg") == 2 else 0.0
+	_model.position.y = _low
+	if _held != "" and not can_hold(_held):
+		hold("")
+
+
+func _reshape(node: MeshInstance3D, voxels: Dictionary) -> void:
+	for piece: Array in _pieces:
+		if piece[0] == node:
+			piece[1] = voxels
+			node.mesh = Voxels.build_mesh(voxels, Voxels.PERSON_SIZE, piece[2], [], false) if not voxels.is_empty() else null
+
+
+func _reshape_leg(i: int, voxels: Dictionary) -> void:
+	var knee := Voxels.HIP / 2
+	var thigh := {}
+	var shin := {}
+	for v: Vector3i in voxels:
+		(shin if v.y < knee else thigh)[v] = voxels[v]
+	var leg: MeshInstance3D = [_left, _right][i]
+	var bent: bool = leg.mesh != _leg_meshes[i][0]
+	_reshape(leg, voxels)
+	_leg_meshes[i][0] = leg.mesh
+	_leg_meshes[i][1] = thigh
+	_knees[i].mesh = Voxels.build_mesh(shin, Voxels.PERSON_SIZE, Voxels.CENTERED - Vector3(0, knee, 0), [], false) if not shin.is_empty() else null
+	if bent:
+		_bend_knees(true)
 
 
 func _refresh_move() -> void:
-	move_range = maxf(1.0, float(data["move"]) + stat("move") + _move_bonus - float(sneaking))
+	move_range = maxf(1.0, float(data["move"]) + stat("move") + _move_bonus - float(sneaking)) if Rules.missing(injuries, "leg") < 2 else 1.0
 
 
 func set_sneaking(on: bool) -> void:
@@ -603,6 +699,8 @@ func _held_place(id: String) -> Dictionary:
 
 ## Vie nykyisen aseen säilöön ja ottaa uuden käteen. Tyhjä tunnus = kädet vapaiksi.
 func hold(id: String) -> void:
+	if id != "" and _guns.has(id) and not can_hold(id):
+		id = ""   # ase jää selkään tai koteloon
 	if (id == _held and _second == "") or (id != "" and not _guns.has(id)):
 		return
 	if _swap != null:
@@ -959,7 +1057,7 @@ static func cell_to_world(c: Vector3i) -> Vector3:
 ## Palauttaa vuoron alussa parantuneet HP:t.
 func start_turn(rest := true) -> int:
 	actions = int(Rules.section("turn")["actions_per_turn"])
-	shots_left = int(data["shots_per_turn"])
+	shots_left = int(data["shots_per_turn"]) if arms() > 0 else 0
 	exposed = false
 	moved = false
 	aim_used = false
@@ -994,7 +1092,7 @@ func spare(weapon: String) -> int:
 
 
 func can_reload(weapon: String) -> bool:
-	return ammo.get(weapon, 0) < capacity(weapon) and spare(weapon) > 0
+	return ammo.get(weapon, 0) < capacity(weapon) and spare(weapon) > 0 and can_hold(weapon)
 
 
 ## Tavallinen panos jäi käyttämättä, kun ammuttiin erikoispanos.
@@ -1151,10 +1249,10 @@ func stand() -> void:
 
 
 func _stride(t: float) -> void:
-	_model.position.y = sin(t * PI) * 0.06
+	_model.position.y = _low + sin(t * PI) * 0.06 * (1.0 if _limp == Vector2.ONE else 1.6)
 	var swing := sin(t * TAU)
-	_left.rotation.x = swing * 0.6
-	_right.rotation.x = -swing * 0.6
+	_left.rotation.x = swing * 0.6 * _limp.x
+	_right.rotation.x = -swing * 0.6 * _limp.y
 	if _held == "" or not _held_place(_held).has("left"):
 		hand_left = _mirror(_hang) + Vector3(0, absf(swing), swing * 3.0)
 

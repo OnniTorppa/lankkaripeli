@@ -35,7 +35,7 @@ static func start(ironman: bool, person: Dictionary = {}, setting := "normal") -
 		"perks": [], "gear": [], "injuries": [], "hp": int(player["hp"]), "tnt": int(rules["start_tnt"]), "bandages": 1,
 		"kits": 0, "cloth": 0, "iron": 0, "alcohol": 0, "powder": 0, "smoke": 0, "fire": 0, "nail": 0, "ap": 0, "slug": 0, "fire_arrow": 0, "poison_arrow": 0, "plate": 0, "chest": {}, "rounds": {}, "healed": 0, "kill_points": 0, "stock": {}, "refill": {},
 		"arms": {"one": "revolver", "one2": "", "two": "", "melee": ""}, "stash": [], "knives": [new_knife()], "town_seen": false,
-		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0,
+		"tally": {}, "earned": 0, "farm": [], "road": [], "deeds": {}, "known": [], "reputation": 0, "tries": 0, "successes": 0, "scars": [], "armour": 0, "materials": {},
 		"late": false, "new_pay": true, "wins": 0, "kills": 0, "missions": [], "mission": {}, "story": new_story(), "pals": [], "rivals": _read_rivals(), "branch": {}, "bosses": [],
 	}
 	for kind: String in _round_kinds():
@@ -82,7 +82,7 @@ static func _update_old_save() -> void:
 	for key: String in ["kits", "cloth", "iron", "alcohol", "healed", "powder", "smoke", "fire", "nail", "ap", "slug", "plate", "fire_arrow", "poison_arrow"]:
 		if not state.has(key):
 			state[key] = 0
-	for extra: Array in [["farm", []], ["road", []], ["deeds", {}], ["known", []], ["reputation", 0], ["tries", 0], ["successes", 0]]:
+	for extra: Array in [["farm", []], ["road", []], ["deeds", {}], ["known", []], ["reputation", 0], ["tries", 0], ["successes", 0], ["scars", []], ["armour", 0], ["materials", {}]]:
 		if not state.has(extra[0]):
 			state[extra[0]] = extra[1]
 	if not state.has("new_pay"):   # kohta 139: tarjolla olevat tehtävät saavat uudet palkkiot
@@ -199,7 +199,8 @@ static func number(key: String) -> int:
 
 ## Perkkien ja varusteiden vaikutukset yhteensä: {"hit": 1, "max_hp": 15, ...}. Vammat lisää unit.gd.
 static func effects() -> Dictionary:
-	return effects_of(state["perks"], state["gear"], number("healed"))
+	# Hajonnut haarniska ei suojaa eikä paina.
+	return effects_of(state["perks"], state["gear"].filter(func(id: String) -> bool: return id != "haarniska" or number("armour") > 0), number("healed"))
 
 
 static func effects_of(perks: Array, gear: Array = [], scars := 0) -> Dictionary:
@@ -346,7 +347,7 @@ static func trust_bonus() -> float:
 
 
 static func pay(price: int) -> bool:
-	if number("money") < price:
+	if price > 0 and number("money") < price:   # velkaisena ilmainen on yhä ilmaista
 		return false
 	state["money"] = number("money") - price
 	return true
@@ -476,6 +477,7 @@ static func restock() -> void:
 		rng.randomize()
 		var kinds: Array = _for_sale()["guns"]
 		state["guns"]["black"] = [Rules.roll_weapon(rng, kinds[rng.randi_range(0, kinds.size() - 1)], 2 if state.get("late", false) else int(Rules.section("tiers")["early_max"]))]
+	state["armour_sale"] = randf() < float(Rules.section("gear")["haarniska"]["scarce"])
 	var due: Dictionary = state.get_or_add("refill", {})
 	var stock: Dictionary = state.get_or_add("stock", {})
 	for id: String in Rules.section("shop"):
@@ -516,7 +518,7 @@ static func craft(id: String) -> bool:
 
 ## Leikkaussarja kaupungissa. Taistelussa saman tekee battle.gd.
 static func use_kit(id: String) -> bool:
-	if number("kits") <= 0 or not id in state["injuries"]:
+	if number("kits") <= 0 or not id in Rules.curable(state["injuries"]):
 		return false
 	state["kits"] = number("kits") - 1
 	_cure(id)
@@ -531,7 +533,47 @@ static func kit_heal(limit: int, with: Dictionary, hurt: Array = []) -> int:
 
 static func _cure(id: String) -> void:
 	state["injuries"].erase(id)
+	state["scars"].append(id)
 	state["healed"] = number("healed") + 1
+
+
+## Puinen raaja menetetyn tilalle. index -1 = pelaaja, muuten toveri.
+static func fit_limb(id: String, index := -1) -> bool:
+	var hurt: Array = state["injuries"] if index < 0 else state["pals"][index]["injuries"]
+	var at := hurt.find(id)
+	if at < 0 or not limb_price_ok(index):
+		return false
+	state["money"] = number("money") - limb_price()
+	hurt[at] = "puukasi" if id == "kasi_pois" else "puujalka"
+	save()
+	return true
+
+
+static func limb_price() -> int:
+	return cost(Rules.section("injury")["limb_price"])
+
+
+## Ilman käsiä ei voi ansaita, joten lääkäri antaa yhden puukäden velaksi. Velka on miinusta rahoissa.
+static func on_credit(index := -1) -> bool:
+	return index < 0 and Rules.missing(state["injuries"], "arm") == 2 and number("money") < limb_price()
+
+
+static func limb_price_ok(index := -1) -> bool:
+	return number("money") >= limb_price() or on_credit(index)
+
+
+## Haarniska korjataan raudalla.
+static func can_mend_armour() -> bool:
+	return "haarniska" in state["gear"] and number("iron") > 0 and number("armour") < int(Rules.section("supplies")["armour"])
+
+
+static func mend_armour() -> bool:
+	if not can_mend_armour():
+		return false
+	state["iron"] = number("iron") - 1
+	state["armour"] = mini(int(Rules.section("supplies")["armour"]), number("armour") + int(Rules.section("supplies")["armour_iron"]))
+	save()
+	return true
 
 
 # --- Aseet ---
@@ -781,12 +823,15 @@ static func buy_gear(id: String) -> bool:
 	if id in state["gear"] or not pay(cost(Rules.section("gear")[id]["price"])):
 		return false
 	state["gear"].append(id)
+	if id == "haarniska":
+		state["armour"] = int(Rules.section("supplies")["armour"])
+		state["armour_sale"] = false
 	save()
 	return true
 
 
 static func heal_injury(id: String) -> bool:
-	if not id in state["injuries"] or not pay(doctor_price()):
+	if not id in Rules.curable(state["injuries"]) or not pay(doctor_price()):
 		return false
 	_cure(id)
 	save()
@@ -882,9 +927,55 @@ static func has_room(id: String) -> bool:
 	return id in state.get("farm", [])
 
 
-static func build(id: String) -> bool:
-	if has_room(id) or not pay(int(Rules.section("farm")[id]["price"])):
+# Rakennustarvikkeet ovat farmilla valmiina (kohta 186).
+
+static func material(id: String) -> int:
+	return int(state["materials"].get(id, 0))
+
+
+## Mitä huoneesta vielä puuttuu: {"planks": 4}.
+static func lacking(id: String) -> Dictionary:
+	var out := {}
+	var needs: Dictionary = Rules.section("farm")[id]["needs"]
+	for what: String in needs:
+		if material(what) < int(needs[what]):
+			out[what] = int(needs[what]) - material(what)
+	return out
+
+
+static func material_price(id: String) -> int:
+	return cost(int(Rules.section("building")[id]["price"]) * int(Rules.section("supplies")["batch"]))
+
+
+static func buy_material(id: String) -> bool:
+	if not pay(material_price(id)):
 		return false
+	state["materials"][id] = material(id) + int(Rules.section("supplies")["batch"])
+	save()
+	return true
+
+
+## Voitetusta tehtävästä tulee tarvikkeita farmille, kunnes kaikki huoneet on rakennettu.
+static func _material_reward(difficulty: int) -> Dictionary:
+	if Rules.section("farm").keys().all(has_room):
+		return {}
+	var luck := _dice()
+	var out := {}
+	var kinds: Array = Rules.section("building").keys()
+	for i in 2:
+		var id: String = kinds[luck.randi_range(0, kinds.size() - 1)]
+		var span: Array = Rules.section("supplies")["reward"]
+		out[id] = out.get(id, 0) + luck.randi_range(int(span[0]), int(span[1])) + difficulty - 1
+	for id: String in out:
+		state["materials"][id] = material(id) + out[id]
+	return out
+
+
+static func build(id: String) -> bool:
+	if has_room(id) or not lacking(id).is_empty() or not pay(int(Rules.section("farm")[id]["price"])):
+		return false
+	for what: String in Rules.section("farm")[id]["needs"]:
+		state["materials"][what] = material(what) - int(Rules.section("farm")[id]["needs"][what])
 	state["farm"].append(id)
 	save()
 	return true
@@ -1235,7 +1326,7 @@ static func leaving_counts() -> bool:
 static func abandon() -> void:
 	var all := Rules.section("injuries")
 	var hurt: Array = state["injuries"].duplicate()
-	var options := all.keys().filter(func(id: String) -> bool: return all[id].get("only", "") != "fire" and hurt.count(id) < int(all[id]["max"]))
+	var options := all.keys().filter(func(id: String) -> bool: return all[id].get("only", "") != "fire" and Rules.fits_injury(id, hurt))
 	var words := "Jätit taistelun kesken, joten se laskettiin paoksi. 1 HP, "
 	var name := ""
 	if not options.is_empty():
@@ -1277,6 +1368,9 @@ static func finish(result: Dictionary) -> Dictionary:
 		return out
 	for key: String in ["hp", "tnt", "bandages", "kits", "injuries"]:
 		state[key] = result[key]
+	state["scars"] = result.get("scars", state["scars"])
+	if effects().has("steel"):
+		state["armour"] = int(result.get("armour", state["armour"]))
 	if not state["injuries"].is_empty():
 		meet("vammat")
 	if mission["objective"] == "boss" and mission.get("series", "") != "":
@@ -1311,6 +1405,10 @@ static func finish(result: Dictionary) -> Dictionary:
 			out["money"] += out["challenge"]
 		xp += mission_xp(difficulty)
 		state["wins"] = number("wins") + int(not mission.has("next"))
+		if not mission.has("next"):
+			var sent := _material_reward(difficulty)
+			if not sent.is_empty():
+				out["materials"] = sent
 		state["late"] = state.get("late", false) or difficulty >= int(Rules.section("tiers")["shop_skulls"])   # kauppoihin tulee tason II aseita
 		if mission["objective"] == "treasure":
 			var found := _keep_loot(roll_treasure(_dice(), difficulty))

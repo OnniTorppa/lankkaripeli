@@ -504,7 +504,9 @@ func _prepare_units(difficulty: int) -> void:
 	player.arm(Campaign.weapons(), s["arms"]["melee"], s["knives"].duplicate(true), Voxels.guns())
 	if player.melee_weapon != "":
 		_spare = s["knives"].duplicate(true)
+	player.scars = s["scars"].duplicate()
 	player.equip(Campaign.effects(), s["injuries"].duplicate())
+	player.armour = Campaign.number("armour") if player.stat("steel") > 0.0 else 0
 	player.hp = mini(player.max_hp, int(s["hp"]))
 	player.heal(0)
 	player.tnt = int(s["tnt"])
@@ -1549,6 +1551,8 @@ func _ration(unit: Unit) -> void:
 
 ## Panokset loppuivat: toinen ase käteen tai kohti lähitaistelua. Palauttaa false, jos kumpikaan ei onnistu.
 func _run_dry(unit: Unit, aim: Vector3i) -> bool:
+	if unit.arms() == 0:
+		return false
 	for i in range(1, unit.weapons.size()):
 		if unit.ammo[unit.weapons[i]] > 0 or unit.can_reload(unit.weapons[i]):
 			unit.weapons.push_front(unit.weapons.pop_at(i))
@@ -1833,7 +1837,7 @@ func _stands_firm(unit: Unit) -> bool:
 
 
 func _can_mend(unit: Unit) -> bool:
-	return unit.bandages > 0 or (unit.kits > 0 and not unit.injuries.is_empty()) or unit.stat("regen") > 0.0
+	return unit.bandages > 0 or (unit.kits > 0 and not Rules.curable(unit.injuries).is_empty()) or unit.stat("regen") > 0.0
 
 
 ## Viholliset eivät peräänny, kun heitä on vähän jäljellä, ja kukin vain kerran. Toveri niin usein kuin voi parantaa itseään.
@@ -2041,10 +2045,11 @@ func _cone_targets(shooter: Unit, gun: String, aim: Vector3i) -> Array:
 func _ai_treat(unit: Unit, value: float) -> bool:
 	if value > 0.0 and not _shies(unit):
 		return false
-	if unit.kits > 0 and unit.actions >= int(Rules.section("abilities")["kit_actions"]) and not unit.injuries.is_empty():
+	if unit.kits > 0 and unit.actions >= int(Rules.section("abilities")["kit_actions"]) and not Rules.curable(unit.injuries).is_empty():
 		unit.kits -= 1
 		unit.actions -= int(Rules.section("abilities")["kit_actions"])
-		unit.injuries.remove_at(0)
+		unit.scars.append(Rules.curable(unit.injuries)[0])
+		unit.injuries.erase(unit.scars[-1])
 		unit.healed += 1
 		unit.refresh_stats()
 		unit.heal(Campaign.kit_heal(unit.max_hp, unit.effects, unit.injuries))
@@ -2286,7 +2291,7 @@ func _finish(outcome: String) -> void:
 		items["plate"] = maxi(0, player.count("plate") - int(player.plate <= 0))
 		player.tnt = maxi(0, player.tnt - maxi(0, _loan - _loan_used))   # laina kuluu ensin, loput palautetaan
 		var result := {"challenge": _challenge != "" and not _challenge_lost, "items": items, "ransom": _ransom, "pals": _pals_left(), "loot": loot, "outcome": "flee" if outcome == "fail" else outcome, "rounds": {} if Campaign.plenty else player.all_rounds(), "knives": player.knives.duplicate(true) + _spare, "tally": tally, "killer": _death["killer"], "cause": _death["cause"], "slayer": _death.get("slayer", {}), "escaped": Foes.escaped(_rival) if _slipped and not _rival.is_empty() else (Foes.escaped(_named_foe) if _named_left else {}), "slain": _slain(), "ours": _bounty_ours, "betrayed": _betrayed, "reputation": _reputation + (_saved_allies() if outcome == "win" else 0), "freed": _prisoner.person if _prisoner != null else (_ward.person if _ward != null else {}), "kills": _kills, "team_kills": _team_kills, "hp": player.hp, "tnt": player.tnt,
-				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate()}
+				"bandages": player.bandages, "kits": player.kits, "healed": player.healed, "injuries": player.injuries.duplicate(), "scars": player.scars.duplicate(), "armour": player.armour}
 		var gained := Campaign.finish(result)
 		if outcome != "death":
 			gained["pals"] = Pals.grow(int(gained["team_xp"]))
@@ -2339,6 +2344,8 @@ func _result_page(outcome: String, gained: Dictionary) -> Array:
 		text += Lang.t("\nUusi taso!")
 	if gained["kill_points"] > 0:
 		text += Lang.t("\nUusi tappopuun piste!")
+	if gained.has("materials"):
+		text += Lang.t("\nFarmille: ") + Lang.join(", ", gained["materials"].keys().map(func(id: String) -> String: return Lang.f("%s %d", [Rules.section("building")[id]["name"].to_lower(), gained["materials"][id]])))
 	if not player.injuries.is_empty():
 		text += Lang.t("\nVammat: ") + Lang.join(", ", player.injuries.map(func(id: String) -> String: return Rules.section("injuries")[id]["name"]))
 	var buttons: Array = [[Lang.t("Palaa kaupunkiin"), func() -> void: get_tree().change_scene_to_file("res://town.tscn")]]
@@ -2412,6 +2419,7 @@ func _pals_left() -> Array:
 			unit.pal["kills"] = int(unit.pal.get("kills", 0)) + unit.slain
 			unit.slain = 0
 			unit.pal["injuries"] = unit.injuries.duplicate()
+			unit.pal["scars"] = unit.scars.duplicate()
 			out.append(unit.pal)
 	out.append_array(_returning)
 	_lost_pals = Campaign.state["pals"].filter(func(pal: Dictionary) -> bool: return not out.any(func(p: Dictionary) -> bool: return p["seed"] == pal["seed"]))
@@ -2776,14 +2784,14 @@ func _can_bandage() -> Array[Unit]:
 
 
 func _can_use_kit() -> bool:
-	return player.kits > 0 and player.actions >= int(Rules.section("abilities")["kit_actions"]) and not player.injuries.is_empty()
+	return player.kits > 0 and player.actions >= int(Rules.section("abilities")["kit_actions"]) and not Rules.curable(player.injuries).is_empty()
 
 
 func choose_injury() -> void:
 	if state != State.PLAYER or not _can_use_kit():
 		return
 	var options: Array = []
-	for id: String in player.injuries:
+	for id: String in Rules.curable(player.injuries):
 		var injury: Dictionary = Rules.section("injuries")[id]
 		options.append([Lang.f("%s (%s)", [injury["name"], Rules.injury_text(id, player.injuries)]), try_kit.bind(id)])
 	_hud.show_choice(Lang.t("Lääkärinlaukku"), Lang.t("Minkä vamman hoidat? Maksaa 2 toimintoa."), options)
@@ -2791,7 +2799,7 @@ func choose_injury() -> void:
 
 ## Leikkaussarja parantaa valitun vamman ja osan HP:stä.
 func try_kit(id: String) -> bool:
-	if state != State.PLAYER or not _can_use_kit() or not id in player.injuries:
+	if state != State.PLAYER or not _can_use_kit() or not id in Rules.curable(player.injuries):
 		return false
 	_note("leikkaussarja", id)
 	_begin_busy()
@@ -2799,6 +2807,7 @@ func try_kit(id: String) -> bool:
 	player.kits -= 1
 	player.healed += 1
 	player.injuries.erase(id)
+	player.scars.append(id)
 	player.refresh_stats()
 	var amount := Campaign.kit_heal(player.max_hp, player.effects, player.injuries)
 	player.heal(amount)
@@ -4302,6 +4311,7 @@ func _off_train(unit: Unit, words: String, falls := true) -> void:
 	if not unit.pal.is_empty():
 		unit.pal["hp"] = unit.hp
 		unit.pal["injuries"] = unit.injuries.duplicate()
+		unit.pal["scars"] = unit.scars.duplicate()
 		_returning.append(unit.pal)
 	elif unit == _boss:
 		_slipped = true
@@ -4575,6 +4585,8 @@ func _why_unseen(c: Vector3i) -> String:
 
 
 func _why_not() -> String:
+	if not weapon in TOOLS and not player.can_hold(weapon):
+		return Lang.t("Et voi hyökätä ilman käsiä") if player.arms() == 0 else Lang.t("Tämä ase vaatii molemmat kädet")
 	if weapon in THROWN and player.count(weapon) <= 0:
 		return Lang.f("%s on loppu", Rules.weapon(weapon)["name"])
 	if player.ammo.get(weapon, 1) == 0:
@@ -5585,7 +5597,13 @@ func _softened(unit: Unit, amount: int, by: Variant, place := "any") -> int:
 		amount = clampi(amount, 0, maxi(0, unit.hp - 1))   # prologissa ei voi kuolla
 	if place == "torso" and unit.plate > 0 and amount > 0:
 		amount = maxi(1, roundi(amount * float(Rules.section("abilities")["plate_part"])))
-	return roundi(amount * (1.0 + unit.stat("frail")))
+	amount = roundi(amount * (1.0 + unit.stat("frail")))
+	return amount - _caught(unit, amount)
+
+
+## Levyhaarniskan pysäyttämä osa vauriosta. Se voi pysäyttää kaiken (kohta 185).
+func _caught(unit: Unit, amount: int) -> int:
+	return clampi(mini(amount, int(unit.stat("steel"))), 0, unit.armour)
 
 
 ## Viimeinen hengähdys pelastaa tältä osumalta.
@@ -5603,7 +5621,20 @@ func _lost(unit: Unit, amount: int, by: Variant, place := "any") -> int:
 ## injury_bonus: lisä vamman todennäköisyyteen.
 func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus := 0.0) -> void:
 	var plated := place == "torso" and unit.plate > 0 and amount > 0
+	var worn := unit.armour
+	unit.armour = 0
 	amount = _softened(unit, amount, _attacker if is_instance_valid(_attacker) else _culprit, place)
+	unit.armour = worn
+	var stopped := _caught(unit, amount)
+	if stopped > 0:
+		amount -= stopped
+		unit.armour -= stopped
+		_float(unit, Vector3(0, 1.2, 0), Lang.f("Haarniska -%d", stopped) if unit.armour > 0 else Lang.t("Haarniska hajosi"), Color("c8d0d8"))
+		if unit.armour <= 0:
+			_hud.add_log(Lang.t("Levyhaarniska hajosi. Korjaa se raudalla muistikirjassa"))
+		if amount <= 0:
+			_sounds.play("hit", unit.position)
+			return
 	if plated:
 		unit.plate -= 1
 		_float(unit, Vector3(0, 0.9, 0), Lang.t("Rintalevy!") if unit.plate > 0 else Lang.t("Rintalevy hajosi"), Color("c8d0d8"))
@@ -5642,7 +5673,9 @@ func _hurt(unit: Unit, amount: int, crit := false, place := "any", injury_bonus 
 			elif hitter != null:
 				_learn(unit, _news_of([hitter]))   # osuma kertoo, mistä ammuttiin
 		var injury := Rules.section("injury")
-		if saved or (not plated and amount >= int(injury["threshold"]) and rng.randf() < float(injury["chance"]) + injury_bonus):
+		if not plated and place != "head" and amount >= int(injury["limb_damage"]) and rng.randf() < float(injury["limb_chance"]) and _maim(unit):
+			pass   # yhdestä vauriosta tulee enintään yksi vamma
+		elif saved or (not plated and amount >= int(injury["threshold"]) and rng.randf() < float(injury["chance"]) + injury_bonus):
 			_injure(unit, place)
 		return
 	if unit.aiming != null:
@@ -5735,10 +5768,36 @@ func _injure(unit: Unit, place: String) -> void:
 		return
 	var all := Rules.section("injuries")
 	var options := all.keys().filter(func(id: String) -> bool:
-			return (place == "any" or all[id]["place"] == place) and all[id].get("only", "") in (["", "player"] if unit == player else [""]) and unit.injuries.count(id) < int(all[id]["max"]))
+			return (place == "any" or all[id]["place"] == place) and all[id].get("only", "") in (["", "player"] if unit == player else [""]) and Rules.fits_injury(id, unit.injuries))
 	if options.is_empty():
 		return
 	_give_injury(unit, options[rng.randi_range(0, options.size() - 1)])
+
+
+## Kova osuma vie raajan. Palauttaa false, jos omia raajoja ei ole.
+func _maim(unit: Unit) -> bool:
+	if unit.data.get("thing", false) or _group() == "prologue":
+		return false
+	var own: Array = []
+	for part: String in ["arm", "leg"]:
+		for i in 2 - Rules.stumps(unit.injuries, part).size():
+			own.append(part)
+	if own.is_empty():
+		return false
+	_take_limb(unit, own[rng.randi_range(0, own.size() - 1)])
+	return true
+
+
+func _take_limb(unit: Unit, part: String) -> void:
+	_give_injury(unit, Rules.lose_limb(unit.injuries, part))
+	unit.drop_useless()
+	if unit.aiming != null and (unit.weapons.is_empty() or not unit.can_hold(unit.weapons[0])):
+		_stop_aiming(unit)
+	if unit.arms() < 2:
+		unit.watch = {}
+	if unit.arms() == 0:
+		unit.shots_left = 0
+		unit.hold("")
 
 
 func _give_injury(unit: Unit, id: String) -> void:
@@ -6880,6 +6939,8 @@ func _next_thrown() -> String:
 
 
 func _can_use(id: String) -> bool:
+	if not id in TOOLS and not player.can_hold(id):
+		return false
 	if _free_shot(id, mode if id == weapon else "") != "":
 		return true
 	var data := Rules.weapon(id)

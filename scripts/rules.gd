@@ -244,3 +244,37 @@ static func genitive(name: String) -> String:
 			var first := name[-pair[0].length()]
 			return name.left(-pair[0].length()) + (pair[1].capitalize() if first != first.to_lower() else pair[1])
 	return name + ("n" if name.right(1).to_lower() in ["a", "e", "i", "o", "u", "y", "ä", "ö", "å"] else "in")
+
+
+# --- Raajat (kohta 184) ---
+
+## Menetetyt ja puiset raajat järjestyksessä. part: "arm" tai "leg".
+static func stumps(all: Array, part: String) -> Array:
+	return all.filter(func(id: String) -> bool: return section("injuries")[id].get("only", "") == "limb" and section("injuries")[id]["limb"] == part)
+
+
+## Puuttuvat raajat, joilla ei ole puista korviketta.
+static func missing(all: Array, part: String) -> int:
+	return all.count("kasi_pois" if part == "arm" else "jalka_pois")
+
+
+## Mahtuuko vamma vielä: menetettyyn raajaan ei voi saada uutta vammaa.
+static func fits_injury(id: String, all: Array) -> bool:
+	var injury: Dictionary = section("injuries")[id]
+	var most := int(injury["max"])
+	if injury.has("limb"):
+		most = mini(most, 2 - stumps(all, injury["limb"]).size())
+	return injury.get("only", "") != "limb" and all.count(id) < most
+
+
+## Vammat, jotka lääkäri tai lääkärinlaukku voi parantaa.
+static func curable(all: Array) -> Array:
+	return all.filter(func(id: String) -> bool: return section("injuries")[id].get("only", "") != "limb")
+
+
+## Raaja lähtee, ja sen aiemmat vammat sen mukana. Palauttaa uuden vamman tunnuksen.
+static func lose_limb(all: Array, part: String) -> String:
+	for id: String in section("injuries"):
+		if section("injuries")[id].get("limb", "") == part and section("injuries")[id].get("only", "") != "limb":
+			all.erase(id)
+	return "kasi_pois" if part == "arm" else "jalka_pois"

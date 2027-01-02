@@ -190,12 +190,19 @@
     "end": "Viisi ratsastajaa katosi yöhön. Farmi on poissa, eikä kultakalakaan selvinnyt.\nAseenkantolupa on taskussasi. Loput on sinun käsissäsi."
   },
   "farm": {
-    "bed": { "name": "Sänky", "price": 600, "text": "Lepo omassa sängyssä on ilmainen." },
-    "forge": { "name": "Paja", "price": 1200, "text": "Parannuksen arpominen uudelleen maksaa 50 $ eikä 75 $.", "reroll": 50 },
-    "stable": { "name": "Talli", "price": 1200, "text": "Vihelletty hevonen saapuu yhdessä vuorossa.", "horse_turns": 1 },
-    "clinic": { "name": "Lääkärin huone", "price": 1800, "text": "Vamman hoito maksaa 100 $ eikä 150 $.", "doctor": 100 },
-    "house": { "name": "Talo", "price": 4000, "text": "Oma koti. Eläkkeellä kuistille tulee keinutuolit ja kukat." }
+    "bed": { "name": "Sänky", "price": 750, "needs": { "planks": 10, "nails": 5 }, "text": "Lepo omassa sängyssä on ilmainen." },
+    "forge": { "name": "Paja", "price": 1500, "needs": { "planks": 5, "nails": 5, "stones": 15, "metal": 10 }, "text": "Parannuksen arpominen uudelleen maksaa 50 $ eikä 75 $.", "reroll": 50 },
+    "stable": { "name": "Talli", "price": 1500, "needs": { "planks": 20, "nails": 15, "metal": 5 }, "text": "Vihelletty hevonen saapuu yhdessä vuorossa.", "horse_turns": 1 },
+    "clinic": { "name": "Lääkärin huone", "price": 2250, "needs": { "planks": 20, "nails": 15, "stones": 10, "metal": 5 }, "text": "Vamman hoito maksaa 100 $ eikä 150 $.", "doctor": 100 },
+    "house": { "name": "Talo", "price": 5000, "needs": { "planks": 40, "nails": 30, "stones": 30, "metal": 10 }, "text": "Oma koti. Eläkkeellä kuistille tulee keinutuolit ja kukat." }
   },
+  "building": {
+    "planks": { "name": "Lankkuja", "price": 5 },
+    "nails": { "name": "Nauloja", "price": 2 },
+    "stones": { "name": "Kiviä", "price": 4 },
+    "metal": { "name": "Rautaa", "price": 10 }
+  },
+  "supplies": { "batch": 5, "reward": [3, 6], "armour": 150, "armour_iron": 30 },
   "deeds": { "interest": 0.1, "interest_max": 100, "flowers": 3, "street": 8 },
   "road": { "after": 5, "skulls": 3, "tier": 1 },
   "train": { "tunnel_first": 5, "tunnel_turns": [2, 3], "tunnel_gap": [4, 5], "duck": 0.75, "horse_delay": 3, "uncouple_actions": 2 },
@@ -320,6 +327,7 @@
     "saappaat": { "name": "Ratsastussaappaat", "price": 450, "effects": { "move": 0.5 }, "text": "+0,5 ruutua liikettä toimintoa kohti." },
     "hansikkaat": { "name": "Duellistin hansikkaat", "rare": true, "price": 900, "effects": { "hit": 1 }, "text": "+1 osumiin kaikilla aseilla." },
     "terasliivi": { "name": "Teräsvuorattu liivi", "rare": true, "price": 1000, "effects": { "armor": 0.1 }, "text": "10 % vähemmän vauriota. Toimii yhdessä nahkaliivin kanssa." },
+    "haarniska": { "name": "Levyhaarniska", "rare": true, "scarce": 0.12, "price": 4000, "sell": 400, "effects": { "steel": 35, "move": -1, "range": -2, "sight": -2 }, "text": "-35 kaikesta vauriosta, kestää 150 vauriota. -1 liikettä, -2 optimietäisyyteen ja näköön." },
     "kolikko": { "name": "Onnenkolikko", "rare": true, "price": 800, "effects": { "crit": 0.05 }, "text": "+5 % kriittisen osuman todennäköisyyttä." }
   },
   "perks": {
@@ -411,23 +419,27 @@
     "keskivaihe": { "name": "Keskivaihe", "tier": 1, "supplies": true, "perks": ["sitkea", "hp1", "hp2", "suojassa", "suojaan", "siteet", "sarja", "taito", "taito", "taito", "voima", "kaksi", "sormi", "sormi", "silmaan", "silmaan"] },
     "loppupeli": { "name": "Loppupeli", "tier": 2, "supplies": true, "perks": ["sitkea", "hp1", "hp2", "hp3", "arpinen", "toipuja", "hengahdys", "suojassa", "suojaan", "maihin", "raivo", "siteet", "sarja", "kadet", "taito", "taito", "taito", "vartio", "voima", "voima", "voima", "kaksi", "sormi", "sormi", "sormi", "silmaan", "silmaan", "silmaan", "silmaan", "silmaan", "seuraava", "fan"] }
   },
-  "injury": { "threshold": 40, "chance": 0.35, "wound_hp": 5, "wound_turns": 3 },
+  "injury": { "limb_damage": 100, "limb_chance": 0.25, "limb_price": 300, "threshold": 40, "chance": 0.35, "wound_hp": 5, "wound_turns": 3 },
   "injuries": {
-    "kasi": { "name": "Käsivamma", "place": "torso", "max": 2, "effects": { "hit": -2 }, "text": "-2 osumiin" },
-    "jalka": { "name": "Jalkavamma", "place": "torso", "max": 1, "effects": { "move": -1 }, "text": "-1 liikettä" },
+    "kasi": { "name": "Käsivamma", "place": "torso", "limb": "arm", "max": 2, "effects": { "hit": -2 }, "text": "-2 osumiin" },
+    "jalka": { "name": "Jalkavamma", "place": "torso", "limb": "leg", "max": 1, "effects": { "move": -1 }, "text": "-1 liikettä" },
     "vatsa": { "name": "Vatsavamma", "place": "torso", "max": 1, "effects": { "max_hp": -30 }, "text": "-30 max HP" },
     "rinta": { "name": "Rintavamma", "place": "torso", "max": 1, "effects": { "disadvantage": 1 }, "text": "yksi noppa lisää hyökkäyksiin, huonoin jää" },
-    "kammen": { "name": "Kämmenvamma", "place": "torso", "max": 2, "effects": { "reload_part": -0.25 }, "text": "yksi lataus täyttää vain 75 % lippaasta", "text_two": "yksi lataus täyttää vain 50 % lippaasta" },
+    "kammen": { "name": "Kämmenvamma", "place": "torso", "limb": "arm", "max": 2, "effects": { "reload_part": -0.25 }, "text": "yksi lataus täyttää vain 75 % lippaasta", "text_two": "yksi lataus täyttää vain 50 % lippaasta" },
     "kallo": { "name": "Kallovamma", "place": "head", "max": 1, "effects": { "max_hp": -20, "hit": -1, "xp": -0.2 }, "text": "-20 max HP, -1 osumiin, -20 % XP" },
     "silma": { "name": "Silmävamma", "place": "head", "max": 2, "effects": { "eyes": 1 }, "text": "optimietäisyys puolittuu, molemmat silmät: 0" },
-    "olka": { "name": "Olkavamma", "place": "torso", "max": 2, "effects": { "throw": -1 }, "text": "-1 ruutu heitettävien kantamaan", "text_two": "-2 ruutua heitettävien kantamaan" },
+    "olka": { "name": "Olkavamma", "place": "torso", "limb": "arm", "max": 2, "effects": { "throw": -1 }, "text": "-1 ruutu heitettävien kantamaan", "text_two": "-2 ruutua heitettävien kantamaan" },
     "haava": { "name": "Avohaava", "place": "torso", "max": 1, "effects": { "wound": 1 }, "text": "vuotaa 5 HP vuorossa taistelun 3 ensimmäistä vuoroa, side lopettaa vuodon" },
     "kylki": { "name": "Kylkivamma", "place": "torso", "max": 1, "effects": { "mend": -0.5 }, "text": "siteet ja lääkärinlaukku parantavat puolet" },
     "keuhko": { "name": "Keuhkovamma", "place": "torso", "max": 1, "effects": { "winded": -2 }, "text": "-2 osumiin, jos olet liikkunut samalla vuorolla" },
     "aivo": { "name": "Aivotärähdys", "place": "head", "max": 1, "effects": { "daze": 1 }, "text": "taistelun ensimmäisellä vuorolla vain 1 toiminto" },
     "korva": { "name": "Korvavamma", "place": "head", "max": 2, "effects": { "deaf": 1 }, "text": "kuuloetäisyys puolittuu", "text_two": "ei kuule mitään" },
     "leuka": { "name": "Leukavamma", "place": "head", "max": 1, "only": "player", "effects": { "dearer": 0.1 }, "text": "kaupungin hinnat +10 %" },
-    "palo": { "name": "Palovamma", "place": "torso", "max": 1, "only": "fire", "effects": { "max_hp": -15, "frail": 0.15 }, "text": "-15 max HP, 15 % enemmän vauriota kaikesta" }
+    "palo": { "name": "Palovamma", "place": "torso", "max": 1, "only": "fire", "effects": { "max_hp": -15, "frail": 0.15 }, "text": "-15 max HP, 15 % enemmän vauriota kaikesta" },
+    "kasi_pois": { "name": "Menetetty käsi", "place": "torso", "max": 2, "only": "limb", "limb": "arm", "effects": {}, "text": "et voi käyttää kahden käden aseita", "text_two": "et voi hyökätä" },
+    "puukasi": { "name": "Puukäsi", "place": "torso", "max": 2, "only": "limb", "limb": "arm", "effects": { "hit": -2 }, "text": "-2 osumiin" },
+    "jalka_pois": { "name": "Menetetty jalka", "place": "torso", "max": 2, "only": "limb", "limb": "leg", "effects": { "move": -1 }, "text": "-1 liikettä", "text_two": "liikut 1 ruudun toiminnolla" },
+    "puujalka": { "name": "Puujalka", "place": "torso", "max": 2, "only": "limb", "limb": "leg", "effects": { "move": -0.5 }, "text": "-0,5 liikettä" }
   },
   "materials": {
     "lankku": 100,

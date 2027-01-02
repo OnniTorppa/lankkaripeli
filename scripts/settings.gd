@@ -30,3 +30,19 @@ static func write(changes: Dictionary) -> void:
 ## Testit eivät lue eivätkä muuta pelaajan asetuksia.
 static func locked() -> bool:
 	return DisplayServer.get_name() == "headless" or OS.get_cmdline_args().has("--script")
+
+
+static var _wounds := -1   # näkyvätkö vammat ja arvet, -1 = ei vielä luettu
+
+
+static func wounds() -> bool:
+	if _wounds < 0:
+		_wounds = int(locked() or flag(read(), "wounds", true))
+	return _wounds == 1
+
+
+static func set_wounds(on: bool) -> void:
+	_wounds = int(on)
+	if not locked():
+		write({"wounds": on})
+	(Engine.get_main_loop() as SceneTree).call_group("people", "show_hurt")

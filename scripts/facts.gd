@@ -237,6 +237,8 @@ static func _health() -> Array:
 		Lang.f("Saluunan huone antaa täydet HP:t. Heinissä nukkuminen on ilmaista ja antaa %d HP.", int(Rules.section("campaign")["rough_heal"])),
 		Lang.f("Yksi vähintään %d vaurion osuma jättää vamman %d %%:n todennäköisyydellä.", [int(injury["threshold"]), _percent(injury["chance"])]),
 		Lang.f("Vamma ei parane nukkumalla. Lääkäri parantaa sen hintaan %d $, ja lääkärinlaukulla voit hoitaa sen itse.", Campaign.doctor_price()),
+		Lang.f("Vähintään %d vaurion osuma vartaloon vie raajan %d %%:n todennäköisyydellä, myös vihollisilta. Lääkäri tekee puisen raajan hintaan %d $. Ilman käsiä ei voi hyökätä.", [int(injury["limb_damage"]), _percent(injury["limb_chance"]), Campaign.limb_price()]),
+		Lang.f("Levyhaarniskaa myydään joskus pimeässä kaupassa. Se vähentää %d kaikesta vauriosta ja hajoaa pysäytettyään %d. Korjaa se raudalla muistikirjan sivulla Valmistus.", [int(Rules.section("gear")["haarniska"]["effects"]["steel"]), int(Rules.section("supplies")["armour"])]),
 	]
 	for id: String in Rules.section("injuries"):
 		out.append(Lang.f("%s: %s.", [Rules.section("injuries")[id]["name"], Rules.section("injuries")[id]["text"]]))
@@ -280,6 +282,7 @@ static func _town() -> Array:
 		Lang.t("Lääkäri: parantaa vammat ja myy siteitä ja lääkärinlaukkuja."),
 		Lang.t("Etsintäkuulutukset: vapaana olevat pomot ja heidän palkkionsa."),
 		Lang.t("Farmi: tie kaupungin itäpäästä. Rakennettu huone auttaa koko seikkailun ajan."),
+		Lang.t("Farmin huoneisiin tarvitaan lankkuja, nauloja, kiviä ja rautaa. Niitä saa tehtävistä ja kaupasta, ja ne viedään suoraan farmille."),
 		Lang.t("Hautausmaa: kaatuneet hahmosi."),
 		Lang.f("Asehyllyt vaihtuvat joka vuorokausi. Loppunut tarvike täydentyy %d-%d päivässä.", [days.min(), days.max()]),
 		Lang.f("Myydessä saat %d %% hinnasta. Savupommista, polttopullosta ja lääkärinlaukusta saat vähemmän.", _percent(Rules.section("melee")["sell_part"])),

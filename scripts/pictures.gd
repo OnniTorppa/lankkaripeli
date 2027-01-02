@@ -168,6 +168,10 @@ static func item(id: String) -> Dictionary:
 				for finger in 3:
 					Voxels.box(v, Vector3i(0, 7, z + finger * 2), Vector3i(2, 3 + int(finger == 1), 1), Color("5c4636"))
 				Voxels.box(v, Vector3i(2, 1, z + 1), Vector3i(1, 1, 4), brass)
+		"haarniska":
+			_vest(v, steel, steel.darkened(0.25), brass)
+			for z: int in [-2, 12]:
+				Voxels.box(v, Vector3i(0, 9, z), Vector3i(5, 4, 3), steel.lightened(0.12))
 		"kolikko":
 			_disc(v, Vector3i(0, 7, 0), 7, 2, brass)
 			_disc(v, Vector3i(2, 7, 0), 5, 1, brass.lightened(0.25))
@@ -204,6 +208,22 @@ static func _wound(v: Dictionary, id: String) -> void:
 		for at: Vector3i in v.keys():
 			if (at.x * 5 + at.y * 3 + at.z * 7) % 4 == 0:
 				v[at] = Color("e8641e")
+	var wood := Color("7a4c22")
+	match id:
+		"kasi_pois", "puukasi":
+			for at: Vector3i in v.keys():
+				if at.z >= 11 and at.y < 13:
+					v.erase(at)
+			Voxels.box(v, Vector3i(0, 12, 11), Vector3i(3, 1, 2), red if id == "kasi_pois" else wood)
+			if id == "puukasi":
+				Voxels.box(v, Vector3i(1, 7, 11), Vector3i(1, 5, 2), wood)
+		"jalka_pois", "puujalka":
+			for at: Vector3i in v.keys():
+				if at.z >= 7 and at.y < 5:
+					v.erase(at)
+			Voxels.box(v, Vector3i(0, 4, 7), Vector3i(3, 1, 3), red if id == "jalka_pois" else wood)
+			if id == "puujalka":
+				Voxels.box(v, Vector3i(1, 0, 8), Vector3i(1, 4, 1), wood)
 	for spot: Array in spots.get(id, []):
 		Voxels.box(v, Vector3i(spot[0], spot[1], spot[2]), Vector3i(spot[3], spot[4], spot[5]), red)
 

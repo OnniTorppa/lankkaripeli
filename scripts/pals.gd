@@ -18,7 +18,7 @@ static func _make(rng: RandomNumberGenerator, person: Dictionary) -> Dictionary:
 	var limits: Array = Rules.section("social")["pal_perks"]
 	var perks := Foes.roll(rng, "revolver", false, rng.randi_range(int(limits[0]), int(limits[1])))
 	perks = Foes.roll(rng, "revolver", true, rng.randi_range(int(limits[0]), int(limits[1])), perks)
-	var pal := {"person": person, "perks": perks, "injuries": [], "hp": 0, "gun": "", "trained": false, "seed": rng.randi_range(1, 99999),
+	var pal := {"person": person, "perks": perks, "injuries": [], "scars": [], "hp": 0, "gun": "", "trained": false, "seed": rng.randi_range(1, 99999),
 			"xp": 0, "level": 1, "points": 0, "kills": 0, "kill_points": 0}
 	pal["hp"] = max_hp(pal)
 	return pal
@@ -102,9 +102,10 @@ static func look_of(pal: Dictionary) -> Dictionary:
 
 static func heal(index: int, injury: String) -> bool:
 	var pal: Dictionary = Campaign.state["pals"][index]
-	if not injury in pal["injuries"] or not Campaign.pay(Campaign.doctor_price()):
+	if not injury in Rules.curable(pal["injuries"]) or not Campaign.pay(Campaign.doctor_price()):
 		return false
 	pal["injuries"].erase(injury)
+	pal["scars"] = pal.get("scars", []) + [injury]
 	Campaign.save()
 	return true
 
@@ -256,6 +257,7 @@ static func prepare(unit: Object, pal: Dictionary, models: Dictionary) -> void:
 	Foes.give(unit, pal["perks"], luck, models)
 	if pal["gun"] != "":
 		unit.arm([pal["gun"] + (":3" if pal["gun"] in unit.weapons else "")] + unit.weapons, "", unit.knives, models)
+	unit.scars = pal.get("scars", []).duplicate()
 	unit.equip(effects_of(pal), pal["injuries"].duplicate())
 	unit.display_name = Campaign.name_of(pal)
 	unit.hp = clampi(int(pal["hp"]), 1, unit.max_hp)
